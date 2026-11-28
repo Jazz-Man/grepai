@@ -154,6 +154,19 @@ workspaces:
         path: /path/to/backend
 ```
 
+| Key | What it holds |
+|-----|---------------|
+| `version` | Format version of the file. Only `1` exists. |
+| `workspaces.<name>.name` | Name used by `--workspace` and by the MCP tools. |
+| `workspaces.<name>.store.backend` | `postgres` or `qdrant`. The `gob` store cannot be shared and is rejected. |
+| `workspaces.<name>.store.postgres.dsn`, `store.qdrant.*` | The same keys as in [Storage Options](/grepai/configuration/#storage-options). |
+| `workspaces.<name>.embedder.*` | The same keys as in [Embedder Options](/grepai/configuration/#embedder-options). One embedder for every project of the workspace. |
+| `workspaces.<name>.chunking.custom_extensions` | Extra file extensions, added to each project's own list. The other `chunking` keys are read from each project's config. |
+| `workspaces.<name>.projects[].name` | Project name, used by `--project`. |
+| `workspaces.<name>.projects[].path` | Absolute path of the project root. |
+
+Each project keeps its own `.grepai/config.yaml` for everything except the store and the embedder.
+
 ## CLI Commands
 
 ### Workspace Management

@@ -105,21 +105,30 @@ Edge types:
 
 ## Configuration
 
-All keys live under `rpg:` in `.grepai/config.yaml`. Defaults:
+RPG is configured in the `rpg` section of `.grepai/config.yaml`. The reference for every key, with defaults and valid values, is in [RPG Options](/grepai/configuration/#rpg-options).
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `enabled` | `false` | Build and maintain the graph. |
-| `feature_mode` | `local` | `local` derives verb-object feature labels (such as `validate token`) from symbol names with heuristics. `llm` and `hybrid` ask an LLM instead (both behave the same today) and fall back to `local` on errors. |
-| `llm_provider` | `ollama` | Label for the LLM backend. Requests use the OpenAI-compatible `/chat/completions` API. |
-| `llm_endpoint` | `http://localhost:11434/v1` | Base URL of the OpenAI-compatible API. |
-| `llm_model` | empty | Model name. If `llm_model` or `llm_endpoint` is empty, grepai uses `local`. |
-| `llm_api_key` | empty | API key, if the endpoint needs one. |
-| `llm_timeout_ms` | `8000` | Timeout per LLM request. |
-| `drift_threshold` | `0.35` | During incremental updates, a file moves to a new place in the hierarchy only when its features change by at least this much (`0.0` to `1.0`). |
-| `feature_group_strategy` | `sample` | When building `semantic_sim` edges, how oversized groups of similar symbols are reduced: `sample` (random sample) or `split` (by directory). |
+Three keys decide what the graph looks like:
+
+- `rpg.feature_mode` sets how feature labels are made. `local` derives verb-object labels (such as `validate token`) from symbol names with heuristics. `llm` and `hybrid` ask a chat model instead. A heuristic label can carry keyword noise, for example a file whose feature reads like `operate if`. Treat feature paths as a way to navigate, not as documentation of the code.
+- `rpg.drift_threshold` sets how much the features of an edited file must change before it moves to another place in the hierarchy.
+- `rpg.feature_group_strategy` sets how groups of more than 100 similar symbols are cut down when `semantic_sim` edges are built.
 
 When RPG is enabled, `grepai trace` and `grepai search` results also show the feature path of each symbol or chunk.
+
+### RPG and the watcher
+
+With `grepai watch`, the graph follows an edit in two steps. The nodes of the edited file and its place in the hierarchy are updated as soon as the file is indexed. Its call, import and similarity edges are rebuilt later by a background worker, and the graph is saved to `rpg.gob` after that.
+
+Four keys set the timing. They live under `watch`, are listed in [Watcher Options](/grepai/configuration/#watcher-options), and only take effect when `rpg.enabled` is `true`:
+
+| Key | Sets |
+|-----|------|
+| `watch.rpg_derived_debounce_ms` | how often the worker looks for files whose edges need a rebuild |
+| `watch.rpg_persist_interval_ms` | how often the graph is saved when it has unsaved changes |
+| `watch.rpg_full_reconcile_interval_sec` | how often all call, import and similarity edges are rebuilt, whether or not code changed |
+| `watch.rpg_max_dirty_files_per_batch` | how many changed files are handled in one pass; when more pile up, the next pass is a full rebuild |
+
+The edges of a just-edited file are rebuilt at the worker's next pass, up to `rpg_derived_debounce_ms` later.
 
 ## MCP Parity
 

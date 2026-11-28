@@ -79,3 +79,4 @@ grepai includes an MCP server (`grepai mcp-serve`) that exposes search, trace an
 - [Installation](/grepai/installation/): install grepai and an embedding provider
 - [Quick Start](/grepai/quickstart/): index a project and run your first search
 - [Configuration](/grepai/configuration/): change the embedder, store, chunking and ignore rules
+- [Command Line Interface](/grepai/cli/): every command and flag

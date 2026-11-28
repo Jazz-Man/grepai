@@ -47,7 +47,7 @@ The server registers 14 tools.
 | `grepai_refs_readers` | Find where a property or state symbol is read | `symbol` (required), `compact` (default false), `format`, `workspace`, `project`, `root` |
 | `grepai_refs_writers` | Find where a property or state symbol is written | `symbol` (required), `compact` (default false), `format`, `workspace`, `project`, `root` |
 | `grepai_refs_graph` | Combine readers and writers into a usage graph | `symbol` (required), `compact` (default false), `format`, `workspace`, `project`, `root` |
-| `grepai_index_status` | Report index health: files, chunks, size, provider, model, symbol and RPG status | `verbose`, `format`, `workspace`, `root` |
+| `grepai_index_status` | Report index health: files, chunks, size, provider, model, symbol and RPG status | `format`, `workspace`, `root` |
 | `grepai_list_workspaces` | List workspace names | `format` |
 | `grepai_list_projects` | List the projects in a workspace | `workspace`, `format` |
 | `grepai_rpg_search` | Search [RPG](/grepai/rpg/) nodes | `query` (required), `scope`, `kinds` (default `symbol`), `limit` (default 10), `format`, `workspace`, `project` |
@@ -66,7 +66,15 @@ The server registers 14 tools.
 - `kinds` (`grepai_rpg_search`): comma-separated list of `area`, `category`, `subcategory`, `file`, `symbol`, `chunk`.
 - `direction` (`grepai_rpg_explore`): `forward`, `reverse` or `both`.
 - `edge_types` (`grepai_rpg_explore`): comma-separated list of `feature_parent`, `contains`, `invokes`, `imports`, `maps_to_chunk`, `semantic_sim`.
-- `verbose` (`grepai_index_status`): accepted, but it does not change the output today.
+
+### Reading the results
+
+- `grepai_trace_*` and `grepai_refs_*` match a symbol by its bare name. Symbols with the same name in other files cannot be told apart. A miss returns an empty result, not an error.
+- `grepai_refs_*` extracts property reads and writes from JavaScript and TypeScript files only. In other languages the result is empty.
+- `grepai_rpg_search` scores by word overlap between the query and the feature labels. Use the words of the feature or the area; a paraphrase scores zero. Its results carry the `node_id` that `grepai_rpg_fetch` and `grepai_rpg_explore` need.
+- Before you conclude that code is missing, check `symbols_ready` and `rpg_enabled` in `grepai_index_status`.
+
+The server sends these rules to the client as its instructions, so an agent receives them when its session starts.
 
 `grepai_stats` always uses the project the server started in. The RPG tools use that project too, unless you pass `workspace` (or the server runs with `--workspace`): they then read the graph of one workspace project, set with `project` (optional when the workspace has a single project). RPG must be enabled in that project (see [RPG](/grepai/rpg/)).
 

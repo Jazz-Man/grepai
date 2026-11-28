@@ -171,32 +171,14 @@ See [Call Graph Analysis](/grepai/trace/) for more details.
 
 ### Configuration
 
-Watcher settings in `.grepai/config.yaml`:
+The watcher settings live under `watch` in `.grepai/config.yaml`. The reference for every key, with defaults and minimum values, is in [Watcher Options](/grepai/configuration/#watcher-options).
 
-```yaml
-watch:
-  debounce_ms: 500
-  # Auto-discover and watch linked git worktrees (default: true)
-  discover_worktrees: true
-  # Only used when rpg.enabled is true
-  rpg_derived_debounce_ms: 300
-  rpg_persist_interval_ms: 1000
-  rpg_full_reconcile_interval_sec: 300
-  rpg_max_dirty_files_per_batch: 128
-  # Managed by grepai, see "Fast restarts with last_index_time"
-  # last_index_time: 2026-10-25T14:00:00+02:00
-```
+- `debounce_ms` is the wait after the last file event. There is one timer for all files together, with no upper bound.
+- `last_index_time` is managed by grepai. See [Fast restarts with `last_index_time`](#fast-restarts-with-last_index_time).
+- The four `rpg_*` keys set how the [RPG](/grepai/rpg/) graph follows your edits. They are used only when `rpg.enabled` is `true`.
+- `discover_worktrees` is read from the main worktree's config only. To watch only the main worktree, set it to `false` there. See [Git Worktrees](/grepai/git-worktrees/#disabling-worktree-discovery).
 
-| Key | Default | Notes |
-|-----|---------|-------|
-| `debounce_ms` | `500` | Wait time used to group file events |
-| `discover_worktrees` | `true` | Read from the main worktree's config only |
-| `rpg_derived_debounce_ms` | `300` | Minimum 100 |
-| `rpg_persist_interval_ms` | `1000` | Minimum 200 |
-| `rpg_full_reconcile_interval_sec` | `300` | Minimum 30 |
-| `rpg_max_dirty_files_per_batch` | `128` | Minimum 1 |
-
-To watch only the main worktree, set `discover_worktrees: false` in the **main worktree's** config. See [Git Worktrees](/grepai/git-worktrees/#disabling-worktree-discovery).
+The watcher reads the config when it starts. Restart it after a change, except for `discover_worktrees`, which takes effect on its own.
 
 ### Persistence
 

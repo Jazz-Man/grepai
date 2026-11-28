@@ -268,9 +268,7 @@ trace:
     - .dpr
 ```
 
-| Key | Effect |
-|-----|--------|
-| `enabled_languages` | File extensions to extract symbols from. An empty list falls back to the defaults. |
+The key is described in [Trace Options](/grepai/configuration/#trace-options). An empty list falls back to the defaults.
 
 To keep files out of every index, including the symbol index, use the top-level `ignore` list. Older configs may contain `trace.mode` or `trace.exclude_patterns`: these keys never had any effect and were removed, and grepai ignores them.
 

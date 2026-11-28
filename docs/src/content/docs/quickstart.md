@@ -167,4 +167,4 @@ Claude Code users can also add the optional **[subagent](/grepai/subagent/)** (`
 - [File Watching Guide](/grepai/watch-guide/): how the daemon keeps the index fresh
 - [Call Graph Analysis](/grepai/trace/): find callers and callees with `grepai trace`
 - [Configuration](/grepai/configuration/): change the embedder, storage, chunking and ignore rules
-- [Commands Reference](/grepai/commands/grepai/): every command and flag
+- [Command Line Interface](/grepai/cli/): every command and flag

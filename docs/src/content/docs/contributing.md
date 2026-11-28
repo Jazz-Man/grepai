@@ -61,6 +61,7 @@ make build
 | `make install` | Install `grepai` with `go install` |
 | `make run` | Build, then run `bin/grepai` |
 | `make test` | Run all tests with the race detector (`go test -v -race ./...`) |
+| `make test-ast` | Run all tests with the `treesitter` build tag and the race detector |
 | `make test-cover` | Run tests and write `coverage.out` and `coverage.html` |
 | `make fmt` | Format all Go files with `gofmt -w .` |
 | `make lint` | Run the locally installed `golangci-lint` (v2.15.0 or later) |
@@ -70,10 +71,11 @@ make build
 | `make docs-dev` | Regenerate the CLI pages, then start the docs dev server |
 | `make clean` | Remove `bin/` and coverage files |
 
-The default build has no AST chunking or tree-sitter extraction. To build with them, add the `treesitter` build tag (this needs CGO and a C compiler):
+The default build has no AST chunking or tree-sitter extraction, and `make test` skips the tests of that code. To build with them, add the `treesitter` build tag (this needs CGO and a C compiler). `make test-ast` runs the tests with the same tag:
 
 ```bash
 go build -tags treesitter -o bin/grepai ./cmd/grepai
+make test-ast
 ```
 
 ## Project Structure
