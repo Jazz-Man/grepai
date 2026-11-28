@@ -556,6 +556,35 @@ testdata/golden/
 
 A negation (`!pattern`) in `.grepaiignore` overrides a `.gitignore` at the same level or above. A `.gitignore` in a deeper directory still wins.
 
+### Index Only One Folder
+
+To index one folder and leave out the rest of its parent tree, keep the folders on the way to it out of `.grepaiignore`. grepai skips a directory that `.grepaiignore` ignores without looking inside, so a negation below such a directory has no effect. Exclude the siblings of each folder on the path instead. This file indexes only the hand-written documentation pages of a project:
+
+```gitignore
+/docs/*/
+!/docs/src/
+/docs/src/*/
+!/docs/src/content/
+/docs/src/content/*/
+!/docs/src/content/docs/
+
+/docs/src/content/docs/commands/
+/docs/*.*
+/docs/src/*.*
+```
+
+Each pair of lines ignores everything inside a folder except the next folder on the path. The last three lines exclude the generated command pages, and the files that sit directly in `docs/` and `docs/src/`.
+
+Three shorter versions of this file give the wrong result:
+
+| `.grepaiignore` | What happens |
+|-----------------|--------------|
+| `docs/*` and `!docs/src/content/docs/*` | Nothing under `docs/` is indexed. The first line ignores `docs/src` as well, and grepai does not look inside a directory that `.grepaiignore` ignores. |
+| The same file without the leading slashes | The pages are indexed, and so is every other `docs/src/content/docs/...` path in the project, even where `.gitignore` excludes it. A leading `/` ties a pattern to the project root. |
+| `!docs/src/content/docs/` without the `commands/` line | The negation also cancels `.gitignore` and the `ignore` list for that folder, so the generated pages in `commands/` are indexed too. |
+
+A negation does reach inside a folder that `.gitignore` or the `ignore` list ignores: there grepai descends and checks each file. So `docs` in the `ignore` list, together with `!docs/src/content/docs/` in `.grepaiignore`, works as well.
+
 The watcher builds its ignore rules once, when it starts. After a change to any of these sources, restart `grepai watch`.
 
 ## External Gitignore

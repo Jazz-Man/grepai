@@ -1,15 +1,24 @@
 # Index only the hand-written documentation pages under docs/src/content/docs.
 #
-# The directories on the way to them (docs, docs/src, docs/src/content) are
-# deliberately NOT ignored here: grepai skips an ignored directory without
-# looking inside, so a negation below such a directory never applies. Only
-# their siblings are excluded, level by level.
-docs/*/
-!docs/src/
-docs/src/*/
-!docs/src/content/
-docs/src/content/*/
-!docs/src/content/docs/
-docs/src/content/docs/commands/
-docs/*.*
-docs/src/*.*
+# Leading slashes anchor every pattern to the project root. Without them a
+# pattern also matches the same path deeper in the project, so the negation
+# below would re-include copies of these folders placed anywhere else.
+#
+# The folders on the way to the pages (docs, docs/src, docs/src/content) are
+# deliberately NOT ignored here: grepai skips a directory ignored by
+# .grepaiignore without looking inside, so a negation below it never applies.
+# Only their siblings are excluded, level by level.
+/docs/*/
+!/docs/src/
+/docs/src/*/
+!/docs/src/content/
+/docs/src/content/*/
+!/docs/src/content/docs/
+
+# The negation above also cancels .gitignore for this folder, so the generated
+# command pages are excluded again here.
+/docs/src/content/docs/commands/
+
+# Files that sit directly in docs/ and docs/src/ (package.json, tsconfig.json, ...).
+/docs/*.*
+/docs/src/*.*

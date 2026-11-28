@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Command Line Interface page**: a new page lists every command and flag, the flags the commands share, and which command to use for a task. It is the first entry of the Commands section
 - **Skills page removed**: the AI Agent Skills page and its sidebar entry are gone
 - **Command help**: the `grepai trace` examples no longer use the deprecated `--mode` flag, and `rpg search` is described as a word-overlap search, in `grepai rpg --help` and in the tool list of `grepai mcp-serve`
+- **Ignoring a folder except one subfolder**: the Configuration page shows a working `.grepaiignore` for it and describes the three ways the shorter versions fail
 
 ## [1.2.0] - 2026-10-30
 
