@@ -1,0 +1,15 @@
+# Index only the hand-written documentation pages under docs/src/content/docs.
+#
+# The directories on the way to them (docs, docs/src, docs/src/content) are
+# deliberately NOT ignored here: grepai skips an ignored directory without
+# looking inside, so a negation below such a directory never applies. Only
+# their siblings are excluded, level by level.
+docs/*/
+!docs/src/
+docs/src/*/
+!docs/src/content/
+docs/src/content/*/
+!docs/src/content/docs/
+docs/src/content/docs/commands/
+docs/*.*
+docs/src/*.*
