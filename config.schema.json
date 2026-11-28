@@ -316,7 +316,7 @@
 				"max_traversal_depth": {
 					"type": "integer",
 					"default": 3,
-					"description": "Hierarchy traversal depth bound. Valid range 1-10 when rpg.enabled. Values <= 0 reset to 3."
+					"description": "Accepted for compatibility: no code reads this value. It is still validated (1-10 when rpg.enabled; values <= 0 are replaced by 3 before validation)."
 				},
 				"llm_provider": {
 					"type": "string",
@@ -411,7 +411,7 @@
 						"requesty"
 					],
 					"default": "ollama",
-					"description": "Embedding provider. Empty resets to ollama; unknown values fail at runtime with 'unknown embedding provider'."
+					"description": "Embedding provider. Not filled at load: an empty value fails at runtime with 'unknown embedding provider', and so does an unknown name."
 				},
 				"model": {
 					"type": "string",
@@ -429,7 +429,7 @@
 				"dimensions": {
 					"type": "integer",
 					"minimum": 1,
-					"description": "Vector dimensionality. Local providers (ollama, lmstudio, synthetic) default to 768 when unset. For openai/openrouter/requesty, unset means the model's native dimensions (1536 for *-small, 3072 for *-large, 4096 for qwen3-embedding-8b). Must match what the model actually returns: the embedder identity (provider+model+dimensions+endpoint) is recorded in .grepai/index.meta and a mismatch triggers a rebuild/warning."
+					"description": "Vector dimensionality. Local providers (ollama, lmstudio, synthetic) default to 768 when unset. For openai/openrouter/requesty, unset means the model's native dimensions (1536 for *-small, 3072 for *-large, 4096 for qwen3-embedding-8b). Must match what the model actually returns: the embedder identity (provider+model+dimensions+endpoint) is recorded in .grepai/index-meta.json and a mismatch triggers a rebuild/warning."
 				},
 				"parallelism": {
 					"type": "integer",
@@ -473,7 +473,7 @@
 					"type": "string",
 					"enum": ["gob", "postgres", "qdrant"],
 					"default": "gob",
-					"description": "gob: single-file .grepai/index.gob, per-project, not shareable (warns when too large). postgres: pgvector. qdrant: gRPC client. Empty resets to gob; unknown values fail at store creation."
+					"description": "gob: single-file .grepai/index.gob, per-project, not shareable (warns when too large). postgres: pgvector. qdrant: gRPC client. Not filled at load: an empty value fails at store creation with \"unknown storage backend\", and so does an unknown name."
 				},
 				"postgres": { "$ref": "#/$defs/postgresConfig" },
 				"qdrant": { "$ref": "#/$defs/qdrantConfig" }

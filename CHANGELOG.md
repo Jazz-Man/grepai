@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Nix Package**: the Nix flake (`flake.nix`, `flake.lock`) and the `make nix-hash` helper were removed; this repository no longer provides a Nix install. Homebrew, the install scripts and the release binaries are unaffected
 
+### Documentation
+
+- **Complete Configuration Reference**: the Configuration page now documents every key of `.grepai/config.yaml` with its default, what happens when it is omitted and its valid values, including the `framework_processing`, `watch`, `trace` and `rpg` sections. It also explains the load order (defaults, then validation) and lists the files grepai keeps in `.grepai/`. The watcher, trace and RPG pages link to it instead of repeating key tables
+- **Command Line Interface page**: a new page lists every command and flag, the flags the commands share, and which command to use for a task. It is the first entry of the Commands section
+- **Skills page removed**: the AI Agent Skills page and its sidebar entry are gone
+- **Command help**: the `grepai trace` examples no longer use the deprecated `--mode` flag, and `rpg search` is described as a word-overlap search, in `grepai rpg --help` and in the tool list of `grepai mcp-serve`
+
 ## [1.2.0] - 2026-10-30
 
 This release only contains fixes, but two of them change behavior: read the **Security** migration if you use a custom embedding endpoint with an API key from the environment, and the Qdrant entry if you set `store.qdrant.collection`.

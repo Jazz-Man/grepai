@@ -141,6 +141,5 @@ The skills take care of the rest.
 ---
 
 **Resources:**
-- [Skills Documentation](/grepai/skills/)
 - [grepai-skills Repository](https://github.com/yoanbernabeu/grepai-skills)
 - [Skills Ecosystem](https://skills.sh)

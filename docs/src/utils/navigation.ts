@@ -85,7 +85,6 @@ export const navigation: NavSection[] = [
     items: [
       { label: 'MCP Integration', href: '/grepai/mcp/', order: 1 },
       { label: 'Claude Code Subagent', href: '/grepai/subagent/', order: 2 },
-      { label: 'AI Agent Skills', href: '/grepai/skills/', order: 3 },
     ],
   },
   {
@@ -98,7 +97,10 @@ export const navigation: NavSection[] = [
   },
   {
     title: 'Commands',
-    items: commandItems(),
+    items: [
+      { label: 'Command Line Interface', href: '/grepai/cli/', order: 0 },
+      ...commandItems(),
+    ],
   },
   {
     title: 'Community',
