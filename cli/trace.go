@@ -46,7 +46,7 @@ var traceCmd = &cobra.Command{
 
 Examples:
   grepai trace callers "Login"
-  grepai trace callees "HandleRequest" --mode precise
+  grepai trace callees "HandleRequest" --json
   grepai trace graph "ProcessOrder" --depth 3 --json`,
 }
 
@@ -58,7 +58,7 @@ var traceCallersCmd = &cobra.Command{
 Examples:
   grepai trace callers "Login"
   grepai trace callers "HandleRequest" --json
-  grepai trace callers "ProcessOrder" --mode precise`,
+  grepai trace callers "ProcessOrder" --json --compact`,
 	Args: cobra.ExactArgs(1),
 	RunE: runTraceCallers,
 }

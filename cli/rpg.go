@@ -38,7 +38,7 @@ Use these commands when you need semantic feature context beyond vector search.`
 
 var rpgSearchCmd = &cobra.Command{
 	Use:   "search <query>",
-	Short: "Search RPG nodes by feature semantics",
+	Short: "Search RPG nodes by word overlap with feature and symbol names",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runRPGSearch,
 }
