@@ -51,11 +51,19 @@ Multi-project workspaces use a separate file, `~/.grepai/workspace.yaml`. See [W
 
 ## How Loading Works
 
-Every command loads the nearest `.grepai/config.yaml` and then:
+Every command except `grepai init` loads the nearest `.grepai/config.yaml`, fills in the defaults and validates the result. A file with a problem stops the command. All problems are listed at once, each with the key it belongs to.
 
 1. **Fills defaults.** A missing or zero value takes the default shown in the tables below. Four things are not filled and stay as written: `embedder.provider`, `embedder.model`, `store.backend` and the `ignore` list. The whole `search` section has no load-time defaults: without it, boost, hybrid search and deduplication are all off.
-2. **Validates.** The four `watch.rpg_*` values are checked on every load. The `rpg` values are checked when `rpg.enabled` is `true`. A value outside its range stops the command with a message that names the key, whichever command you run.
-3. **Ignores unknown keys.** grepai does not reject them, but it drops them the next time it saves the file. `grepai watch` and `grepai index` save the file after each successful index save, so a key that this grepai version does not know disappears from it.
+2. **Validates.** These stop the command:
+   - **An option that does not exist**, at any depth, including inside a `search.boost` rule. It is either misspelled or was written by a newer grepai version that this binary does not know yet. Such a key used to be ignored, and was dropped the next time the file was saved.
+   - **A value of the wrong type**, for example `chunking.size: abc`.
+   - **A name outside the ones the key accepts**: `embedder.provider`, `store.backend`, `chunking.strategy` and `framework_processing.mode`. An empty value counts as not set.
+   - **A number out of range**: the minimums of the four `watch.rpg_*` keys, and the `rpg` ranges when `rpg.enabled` is `true`.
+   - **An entry that would be ignored**: a `chunking.custom_extensions` entry without a leading dot, or a `trace.enabled_languages` entry that is not a lowercase extension with a leading dot.
+
+Not checked: whether the embedder endpoint answers, whether an API key or a DSN is present, and whether `external_gitignore` points to a file. grepai reports those when it uses them.
+
+`grepai config validate` runs these checks and nothing else. The MCP tools report the same list as a tool error. See [Command Line Interface](/grepai/cli/#grepai-config) and [MCP Integration](/grepai/mcp/#troubleshooting).
 
 Two keys fail at startup when they are empty, because nothing fills them: `embedder.provider` (`unknown embedding provider`) and `store.backend` (`unknown storage backend`).
 
@@ -346,7 +354,7 @@ See [Vector Stores](/grepai/backends/stores/) for detailed configuration options
 |-----|---------|-------------------|--------------|
 | `size` | `512` | `512` | Chunk budget in tokens; grepai estimates 4 characters per token. With the `ast` strategy the budget is counted in non-whitespace characters. |
 | `overlap` | `50` | `50`, so `0` cannot be set | Tokens shared between neighboring chunks. Not used by `ast`. |
-| `strategy` | `fixed` | `fixed` | `fixed` or `ast`. An unknown name, or `ast` in a build without tree-sitter, falls back to `fixed` and logs a warning. |
+| `strategy` | `fixed` | `fixed` | `fixed` or `ast`. Any other name is rejected when the config is loaded. `ast` in a build without tree-sitter falls back to `fixed` and logs a warning. |
 | `custom_extensions` | empty | empty | Extra file extensions to index, each with the leading dot, matched case-insensitively. Files with these extensions use the fixed chunker. |
 | `max_file_size_bytes` | `1048576` (1 MB) | 1 MB | Largest file size that is indexed, in bytes. It applies to full scans and to watcher updates. |
 
@@ -376,7 +384,7 @@ chunking:
 
 With `ast`, `chunking.size` is still the budget, counted in non-whitespace characters (4 per token), and `chunking.overlap` is not used. Supported files are `.go`, `.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.rs`, `.c`, `.cc`, `.cpp`, `.cs`, `.css`, `.cxx`, `.elm`, `.ex`, `.exs`, `.fs`, `.h`, `.hcl`, `.hpp`, `.html`, `.hxx`, `.java`, `.kt`, `.lua`, `.ml`, `.php`, `.proto`, `.rb`, `.scala`, `.sh`, `.bash`, `.zsh`, `.sql`, `.swift`, `.tf`, `.toml`, `.yaml`, `.yml` and `.zig`. Other files, and files nested too deeply to split, use the fixed chunker.
 
-> **Note:** `ast` requires a build with the `treesitter` build tag and CGO (`go build -tags treesitter ./cmd/grepai`). The prebuilt release binaries do not include it. Without it, or with an unknown strategy name, grepai logs a warning and uses `fixed`.
+> **Note:** `ast` requires a build with the `treesitter` build tag and CGO (`go build -tags treesitter ./cmd/grepai`). The prebuilt release binaries do not include it. Without it, grepai logs a warning and uses `fixed`.
 
 Changing the strategy does not re-chunk files that are already indexed. To apply it to the whole project, delete the index (`rm .grepai/index.gob` for the default GOB store) and run `grepai index` or `grepai watch` again.
 
@@ -433,7 +441,7 @@ The four `rpg_*` keys are validated on every load, but they only take effect whe
 
 All keys except `discover_worktrees` are read when the watcher starts. Restart `grepai watch` after changing them. The same goes for the ignore rules and the rest of the config: the watcher does not reload them.
 
-`config.yaml` itself is rewritten by the watcher, about every 30 seconds while there are changes, to store `last_index_time`. grepai re-reads the file before each write and changes only that key.
+`config.yaml` itself is rewritten by the watcher, about every 30 seconds while there are changes, to store `last_index_time`. grepai re-reads the file before each write and changes only that key. If the file has become invalid in the meantime, for example while you were editing it, the write is skipped and the problem goes to the log. The file stays as it is, and the watcher keeps running with the settings it started with.
 
 ## Search Options
 

@@ -14,12 +14,12 @@ export interface NavSection {
 const commandFiles = Object.keys(import.meta.glob('../content/docs/commands/*.md'));
 
 const commandOrder = [
-  'grepai', 'init', 'index', 'watch', 'search', 'trace', 'refs', 'rpg', 'status', 'stats',
+  'grepai', 'init', 'config', 'index', 'watch', 'search', 'trace', 'refs', 'rpg', 'status', 'stats',
   'workspace', 'agent-setup', 'mcp-serve', 'completion', 'update', 'version',
 ];
 const subcommandOrder = [
   'callers', 'callees', 'readers', 'writers', 'graph', 'search', 'fetch', 'explore',
-  'list', 'show', 'status', 'create', 'add', 'remove', 'delete',
+  'validate', 'list', 'show', 'status', 'create', 'add', 'remove', 'delete',
 ];
 
 function commandItems(): NavItem[] {

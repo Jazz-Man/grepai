@@ -30,11 +30,11 @@ With the default GOB backend, search and trace work immediately from the copied 
 When a grepai command that looks up the project (such as `search`, `trace`, `refs`, `rpg`, `status` or `watch`) runs inside a linked worktree that has no `.grepai/config.yaml`, grepai:
 
 1. **Detects** the linked worktree with `git rev-parse` (so `git` must be installed).
-2. **Checks** that the main worktree has a `.grepai/config.yaml`. If not, nothing happens.
+2. **Checks** that the main worktree has a `.grepai/config.yaml`. If not, nothing happens. If it is invalid, the command stops and lists the problems.
 3. **Copies** `index.gob`, `symbols.gob`, then `config.yaml` from the main worktree into the linked worktree's `.grepai/`.
 4. **Adds** `.grepai/` to the linked worktree's `.gitignore` (creating the file if needed).
 
-A running `grepai watch` in the main worktree does the same for every linked worktree it discovers (see [Disabling Worktree Discovery](#disabling-worktree-discovery)).
+A running `grepai watch` in the main worktree does the same for every linked worktree it discovers (see [Disabling Worktree Discovery](#disabling-worktree-discovery)). It leaves a linked worktree alone whose `.grepai/config.yaml` already exists but is invalid: the file is not replaced, and the watcher reports the problem for that worktree.
 
 The copy is safe against concurrent runs. grepai holds the linked worktree's `.grepai/writer.lock` for the whole copy (waiting up to 5 seconds for it). Each file is written to a synced temporary file, then moved into place atomically. `config.yaml` is copied last and serves as the completion marker: a `.grepai/` with only `writer.lock` or partial files is not considered initialized, and a watcher never loads a half-copied seed. If any step fails, the files from that attempt are removed and a later run retries.
 
@@ -118,7 +118,7 @@ watch:
   discover_worktrees: false
 ```
 
-The watcher re-reads this key on every discovery pass (every 3 seconds), so no restart is needed: worktrees already watched are released on the next pass. The key is only read from the main worktree's config; setting it in a linked worktree's copy has no effect. If the config cannot be parsed, discovery skips that pass and logs a warning.
+The watcher re-reads this key on every discovery pass (every 3 seconds), so no restart is needed: worktrees already watched are released on the next pass. The key is only read from the main worktree's config; setting it in a linked worktree's copy has no effect. If the config is invalid, discovery skips that pass and logs a warning.
 
 This only affects discovery by the main watcher. Running a grepai command inside a linked worktree still auto-initializes it.
 
@@ -128,6 +128,7 @@ This only affects discovery by the main watcher. Running a grepai command inside
 |---------|----------|
 | Auto-init does not trigger | Check that the main worktree has a valid `.grepai/config.yaml` (run `grepai init` there first) and that `git` is installed. For discovery by the main watcher, also check that `watch.discover_worktrees` is not `false`. |
 | `no grepai project found (run 'grepai init' first)` in a worktree | The main worktree is not initialized, or the directory is not a git worktree. Run `grepai init` in the main worktree. |
+| `config of the main worktree cannot be used` in a worktree | The main worktree's `.grepai/config.yaml` is invalid. The error lists the problems. Fix them there, or run `grepai config validate` in the main worktree. |
 | Search returns nothing (PostgreSQL or Qdrant) | The worktree has its own empty scope. Run `grepai watch` in the worktree, or keep a watcher running in the main worktree with discovery enabled. |
 | Search returns stale results (GOB) | Run `grepai watch` in the linked worktree to index its changes. |
 | `watcher is already running in background` | A background watcher already runs for this repository. Check it with `grepai watch --status`, or stop it with `grepai watch --stop`. |

@@ -3,13 +3,14 @@ title: Command Line Interface
 description: Every grepai command and flag - what each command does, its arguments and defaults, the flags they share, and which one to reach for.
 ---
 
-grepai has 15 commands. Some have subcommands. This page lists all of them with every flag, grouped by task. The **Commands** section of the sidebar has one reference page per command, generated from the binary itself.
+grepai has 16 commands. Some have subcommands. This page lists all of them with every flag, grouped by task. The **Commands** section of the sidebar has one reference page per command, generated from the binary itself.
 
 ## Command Overview
 
 | Command | Use it to |
 |---------|-----------|
 | [`grepai init`](#grepai-init) | Create `.grepai/config.yaml` in the current project |
+| [`grepai config`](#grepai-config) | Check `.grepai/config.yaml` for options that do not exist and values that are not allowed |
 | [`grepai index`](#grepai-index) | Build or update the indexes once, then exit |
 | [`grepai watch`](#grepai-watch) | Keep the indexes up to date while you edit |
 | [`grepai search`](#grepai-search) | Find code with a natural-language query |
@@ -28,6 +29,8 @@ grepai has 15 commands. Some have subcommands. This page lists all of them with 
 `grepai` has no global flags. Every flag below belongs to one command. `grepai help <command>` shows the same reference in the terminal.
 
 Most commands need an initialized project: run them from a directory inside one, or pass `--workspace`.
+
+The commands that read `.grepai/config.yaml` refuse to run while the file has a problem, such as an option that does not exist, and list every problem at once. The MCP tools answer with the same list as an error. See [How Loading Works](/grepai/configuration/#how-loading-works).
 
 ## Shared Flags
 
@@ -71,6 +74,16 @@ grepai init [flags]
 | `--yes` | Use the defaults without prompting: `ollama` with `nomic-embed-text`, and the `gob` store. |
 
 Without flags, `grepai init` asks for the provider and the backend. It also adds `.grepai/` to `.gitignore`. See [Configuration](/grepai/configuration/) for every setting it writes, and [Git Worktrees](/grepai/git-worktrees/) for `--inherit`.
+
+### grepai config
+
+`config validate` checks `.grepai/config.yaml` of the current project and lists every problem it finds: an option that does not exist, a value outside the ones an option accepts, a number out of range. It takes no flags and exits with code 1 when it finds a problem.
+
+```text
+grepai config validate
+```
+
+The other commands that read the config run the same checks before they do anything. `config validate` is for after you edit the file by hand: it shows the whole list without starting anything. What is checked is in [How Loading Works](/grepai/configuration/#how-loading-works).
 
 ### grepai agent-setup
 

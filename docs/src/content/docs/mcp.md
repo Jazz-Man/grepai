@@ -277,3 +277,7 @@ Arguments: {}
 
 - The server uses stdio, so there is no port or network setting to check.
 - Run `grepai mcp-serve` in a terminal from the project directory. It should start and wait for input without printing an error. Press Ctrl+C to stop it.
+
+### A tool returns `invalid configuration`
+
+The project's `.grepai/config.yaml` has a problem, such as an option that does not exist or a value it does not accept. Every tool of a single project reports it instead of answering, and the message lists all problems. Fix the file, or run `grepai config validate` to see the same list in a terminal. Calls with a `workspace` use `~/.grepai/workspace.yaml` and do not read the project configs. See [How Loading Works](/grepai/configuration/#how-loading-works).

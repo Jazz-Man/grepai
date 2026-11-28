@@ -15,18 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AST Chunking for 21 More Languages**: the languages map now wires every grammar whose extension the scanner indexes: C (`.c`/`.h`), C++ (`.cpp`/`.cc`/`.cxx`/`.hpp`/`.hxx`), C# (`.cs`), CSS, Elixir (`.ex`/`.exs`), Elm, F# (`.fs`, via the grammar already vendored in `fsharp/`), HCL/Terraform (`.tf`/`.hcl`), HTML, Java, Kotlin, Lua, OCaml (`.ml`), PHP, Protobuf (`.proto`), Ruby, Scala, Shell (`.sh`/`.bash`/`.zsh`), SQL, Swift, TOML and YAML. All are subpackages of the already-required module (plus the vendored F#), so go.mod is unchanged; stock release binaries (CGO_ENABLED=0) are unaffected. Not covered: markdown (different API), svelte (handled by framework_processing), scss/less and other extensions without a grammar
 - **MCP Server Instructions**: the MCP server now sends usage doctrine in the initialize response (embedded from `mcp/instructions.md` via go:embed), so every client session receives the code-discovery routing rules — search before grep, trace for impact, RPG for feature orientation, empty-result semantics — without loading a skill or being told by the dispatcher
 - **Honest MCP Tool Descriptions**: tool descriptions now state how to interpret results instead of only what the tool does: bare-name matching and empty-on-miss for trace, JS/TS-only property refs, word-overlap (not semantic) matching and `node_id` provenance for RPG, callee-side reliability for trace_graph, and the `symbols_ready`/`rpg_enabled` gate fields for index_status. Contract tests pin these claims against the schemas and the instructions
-
-### Removed
-
-- **Dead `verbose` Parameter**: `grepai_index_status` no longer advertises a `verbose` parameter that the handler never read. Re-adding it as a working option remains upstream-compatible
+- **Config Validation Command**: new `grepai config validate` command checks `.grepai/config.yaml` of the current project and lists every problem at once: options that do not exist, values outside the ones a key accepts, and the existing range checks. Every command that reads the config runs the same checks and prints the same list. The `refs` commands and the `trace`, `refs` and `stats` MCP tools used to answer without reading the config; they now report the problem too
 
 ### Changed
 
 - Building from source now requires Go 1.27.3 or later, up from 1.25.5. Installing a released binary is unaffected
 - `golangci-lint` is pinned to v2.15.0 in CI (release binaries built with Go 1.27), and `make lint` / `make pre-commit` now run the locally installed `golangci-lint` (v2.15.0 or later) instead of a Docker container; v2.13.2 could not read Go 1.27 export data
+- **Strict Config Loading**: an unknown key is now an error for every command that reads the config. It used to be ignored, and was dropped the next time `grepai watch` or `grepai index` saved the file. `embedder.provider`, `store.backend`, `chunking.strategy` and `framework_processing.mode` must be one of their documented values when set, `chunking.custom_extensions` entries need a leading dot, and `trace.enabled_languages` entries must be lowercase extensions with one. An empty `embedder.provider` or `store.backend` still loads and still fails later, as before. A command run in a linked worktree without its own config names the problems of the main worktree's config instead of reporting `no grepai project found`, and worktree discovery no longer replaces the config of a linked worktree that exists but is invalid: the file is kept and the worktree's watcher reports the problem
 
 ### Removed
 
+- **Dead `verbose` Parameter**: `grepai_index_status` no longer advertises a `verbose` parameter that the handler never read. Re-adding it as a working option remains upstream-compatible
 - **Nix Package**: the Nix flake (`flake.nix`, `flake.lock`) and the `make nix-hash` helper were removed; this repository no longer provides a Nix install. Homebrew, the install scripts and the release binaries are unaffected
 
 ### Documentation
@@ -36,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Skills page removed**: the AI Agent Skills page and its sidebar entry are gone
 - **Command help**: the `grepai trace` examples no longer use the deprecated `--mode` flag, and `rpg search` is described as a word-overlap search, in `grepai rpg --help` and in the tool list of `grepai mcp-serve`
 - **Ignoring a folder except one subfolder**: the Configuration page shows a working `.grepaiignore` for it and describes the three ways the shorter versions fail
+- **Config validation**: the Configuration page lists what stops a command when the config is loaded, the CLI page documents `grepai config validate`, and the MCP page explains the `invalid configuration` tool error
 
 ## [1.2.0] - 2026-10-30
 
