@@ -125,3 +125,32 @@ func TestDiscoverWorktreesForWatch_UnreadableConfigFailsClosed(t *testing.T) {
 		t.Fatalf("expected no .grepai auto-init in linked worktree when config load fails")
 	}
 }
+
+func TestDiscoverWorktreesForWatch_LeavesInvalidLinkedConfigAlone(t *testing.T) {
+	mainRepo, worktreePath := setupMainRepoForWorktreeDiscovery(t)
+
+	// The linked worktree's own config carries an invalid option.
+	configPath := filepath.Join(worktreePath, ".grepai", "config.yaml")
+	invalidConfig := "watch:\n  debounce_ms: 500\n  rpg_persist_interval_ms: 5\n"
+	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
+		t.Fatalf("failed to create .grepai in linked worktree: %v", err)
+	}
+	if err := os.WriteFile(configPath, []byte(invalidConfig), 0644); err != nil {
+		t.Fatalf("failed to write linked worktree config: %v", err)
+	}
+
+	// Still watched, so that the worktree's own watcher reports the problem...
+	got := discoverWorktreesForWatch(mainRepo)
+	if len(got) != 1 {
+		t.Fatalf("discoverWorktreesForWatch() returned %d worktrees, want 1", len(got))
+	}
+
+	// ...but its config must not be replaced by the main worktree's copy.
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("failed to read linked worktree config: %v", err)
+	}
+	if string(data) != invalidConfig {
+		t.Fatalf("linked worktree config was replaced by the main worktree's copy: %s", data)
+	}
+}

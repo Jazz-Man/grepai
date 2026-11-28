@@ -1164,6 +1164,9 @@ func (s *Server) handleTraceCallers(ctx context.Context, request mcp.CallToolReq
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
+		return mcp.NewToolResultError(cfgErr.Error()), nil
+	}
 
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
 	if err := symbolStore.Load(ctx); err != nil {
@@ -1329,6 +1332,9 @@ func (s *Server) handleTraceCallees(ctx context.Context, request mcp.CallToolReq
 	projectRootToUse := effectiveProjectRoot(s.projectRoot, root)
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
+	}
+	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
+		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
 
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
@@ -1555,6 +1561,9 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
+		return mcp.NewToolResultError(cfgErr.Error()), nil
+	}
 
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
 	if err := symbolStore.Load(ctx); err != nil {
@@ -1648,6 +1657,9 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 		projectRootToUse := effectiveProjectRoot(s.projectRoot, root)
 		if projectRootToUse == "" {
 			return mcp.NewToolResultError("refs requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
+		}
+		if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
+			return mcp.NewToolResultError(cfgErr.Error()), nil
 		}
 		symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
 		if err := symbolStore.Load(ctx); err != nil {
@@ -1776,6 +1788,9 @@ func (s *Server) handleRefsByKind(ctx context.Context, request mcp.CallToolReque
 	projectRootToUse := effectiveProjectRoot(s.projectRoot, root)
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("refs requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
+	}
+	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
+		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
 
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
@@ -2192,6 +2207,24 @@ func effectiveProjectRoot(serverRoot, rootOverride string) string {
 		return rootOverride
 	}
 	return serverRoot
+}
+
+// loadProjectConfig loads the config of the project a tool call resolved to.
+// A project without a config file yields a nil config: tools that read only
+// the symbol index or the stats file have always worked without one. A config
+// that exists but is invalid is returned as an error, so the tool reports the
+// problem instead of answering without the settings the file was meant to
+// provide. The tools that need the config (search, index_status, rpg) call
+// config.Load directly.
+func loadProjectConfig(projectRoot string) (*config.Config, error) {
+	if !config.Exists(projectRoot) {
+		return nil, nil
+	}
+	cfg, err := config.Load(projectRoot)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load configuration: %v", err)
+	}
+	return cfg, nil
 }
 
 // Serve starts the MCP server using stdio transport.
@@ -2611,8 +2644,12 @@ func (s *Server) handleStats(ctx context.Context, request mcp.CallToolRequest) (
 		return mcp.NewToolResultError(fmt.Sprintf("failed to read stats: %v", readErr)), nil
 	}
 
+	cfg, cfgErr := loadProjectConfig(s.projectRoot)
+	if cfgErr != nil {
+		return mcp.NewToolResultError(cfgErr.Error()), nil
+	}
 	provider := ""
-	if cfg, cfgErr := config.Load(s.projectRoot); cfgErr == nil {
+	if cfg != nil {
 		provider = cfg.Embedder.Provider
 	}
 

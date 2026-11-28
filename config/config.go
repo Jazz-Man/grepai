@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -363,42 +364,60 @@ type RPGConfig struct {
 
 // ValidateRPGConfig checks RPG configuration values for validity.
 func ValidateRPGConfig(cfg RPGConfig) error {
+	if problems := rpgProblems(cfg); len(problems) > 0 {
+		return errors.New(problems[0])
+	}
+	return nil
+}
+
+// rpgProblems reports every invalid RPG value, not only the first one.
+func rpgProblems(cfg RPGConfig) []string {
+	var problems []string
 	if cfg.DriftThreshold < 0.0 || cfg.DriftThreshold > 1.0 {
-		return fmt.Errorf("rpg.drift_threshold must be between 0.0 and 1.0, got %.2f", cfg.DriftThreshold)
+		problems = append(problems, fmt.Sprintf("rpg.drift_threshold must be between 0.0 and 1.0, got %.2f", cfg.DriftThreshold))
 	}
 	if cfg.MaxTraversalDepth < 1 || cfg.MaxTraversalDepth > 10 {
-		return fmt.Errorf("rpg.max_traversal_depth must be between 1 and 10, got %d", cfg.MaxTraversalDepth)
+		problems = append(problems, fmt.Sprintf("rpg.max_traversal_depth must be between 1 and 10, got %d", cfg.MaxTraversalDepth))
 	}
 	switch cfg.FeatureMode {
 	case "local", "hybrid", "llm":
 		// valid
 	default:
-		return fmt.Errorf("rpg.feature_mode must be one of: local, hybrid, llm; got %q", cfg.FeatureMode)
+		problems = append(problems, fmt.Sprintf("rpg.feature_mode must be one of: local, hybrid, llm; got %q", cfg.FeatureMode))
 	}
 	switch cfg.FeatureGroupStrategy {
 	case "sample", "split":
 		// valid
 	default:
-		return fmt.Errorf("rpg.feature_group_strategy must be one of: sample, split; got %q", cfg.FeatureGroupStrategy)
+		problems = append(problems, fmt.Sprintf("rpg.feature_group_strategy must be one of: sample, split; got %q", cfg.FeatureGroupStrategy))
 	}
-	return nil
+	return problems
 }
 
 // ValidateWatchConfig checks watch configuration values for validity.
 func ValidateWatchConfig(cfg WatchConfig) error {
-	if cfg.RPGPersistIntervalMs < 200 {
-		return fmt.Errorf("watch.rpg_persist_interval_ms must be >= 200, got %d", cfg.RPGPersistIntervalMs)
-	}
-	if cfg.RPGDerivedDebounceMs < 100 {
-		return fmt.Errorf("watch.rpg_derived_debounce_ms must be >= 100, got %d", cfg.RPGDerivedDebounceMs)
-	}
-	if cfg.RPGFullReconcileIntervalSec < 30 {
-		return fmt.Errorf("watch.rpg_full_reconcile_interval_sec must be >= 30, got %d", cfg.RPGFullReconcileIntervalSec)
-	}
-	if cfg.RPGMaxDirtyFilesPerBatch < 1 {
-		return fmt.Errorf("watch.rpg_max_dirty_files_per_batch must be >= 1, got %d", cfg.RPGMaxDirtyFilesPerBatch)
+	if problems := watchProblems(cfg); len(problems) > 0 {
+		return errors.New(problems[0])
 	}
 	return nil
+}
+
+// watchProblems reports every invalid watch value, not only the first one.
+func watchProblems(cfg WatchConfig) []string {
+	var problems []string
+	if cfg.RPGPersistIntervalMs < 200 {
+		problems = append(problems, fmt.Sprintf("watch.rpg_persist_interval_ms must be >= 200, got %d", cfg.RPGPersistIntervalMs))
+	}
+	if cfg.RPGDerivedDebounceMs < 100 {
+		problems = append(problems, fmt.Sprintf("watch.rpg_derived_debounce_ms must be >= 100, got %d", cfg.RPGDerivedDebounceMs))
+	}
+	if cfg.RPGFullReconcileIntervalSec < 30 {
+		problems = append(problems, fmt.Sprintf("watch.rpg_full_reconcile_interval_sec must be >= 30, got %d", cfg.RPGFullReconcileIntervalSec))
+	}
+	if cfg.RPGMaxDirtyFilesPerBatch < 1 {
+		problems = append(problems, fmt.Sprintf("watch.rpg_max_dirty_files_per_batch must be >= 1, got %d", cfg.RPGMaxDirtyFilesPerBatch))
+	}
+	return problems
 }
 
 func DefaultConfig() *Config {
@@ -534,6 +553,9 @@ func GetRPGIndexPath(projectRoot string) string {
 	return filepath.Join(GetConfigDir(projectRoot), RPGIndexFileName)
 }
 
+// Load reads the config of a project. The file has to be valid as a whole:
+// an unknown option or a value out of range makes Load fail with every
+// problem listed, so each command reports all of them at once.
 func Load(projectRoot string) (*Config, error) {
 	configPath := GetConfigPath(projectRoot)
 
@@ -542,27 +564,19 @@ func Load(projectRoot string) (*Config, error) {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	var cfg Config
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return nil, fmt.Errorf("failed to parse config file: %w", err)
+	cfg, problems, err := parseConfig(data)
+	if err != nil {
+		return nil, err
 	}
 
 	// Apply defaults for missing values (backward compatibility)
 	cfg.applyDefaults()
+	problems = append(problems, cfg.validate()...)
 
-	// Validate watch timing configuration
-	if err := ValidateWatchConfig(cfg.Watch); err != nil {
-		return nil, fmt.Errorf("invalid watch configuration: %w", err)
+	if len(problems) > 0 {
+		return nil, problemsError(configPath, problems)
 	}
-
-	// Validate RPG config when enabled
-	if cfg.RPG.Enabled {
-		if err := ValidateRPGConfig(cfg.RPG); err != nil {
-			return nil, fmt.Errorf("invalid RPG configuration: %w", err)
-		}
-	}
-
-	return &cfg, nil
+	return cfg, nil
 }
 
 // applyDefaults fills in missing configuration values with sensible defaults.
@@ -750,6 +764,11 @@ func FindProjectRoot() (string, error) {
 	// on the worktree's own files.
 	gitInfo, gitErr := git.Detect(cwd)
 	if gitErr == nil && gitInfo.IsWorktree && Exists(gitInfo.MainWorktree) {
+		// A broken config of the main worktree makes the copy roll back, and
+		// the error below would report a missing project. Name the problem.
+		if _, err := Load(gitInfo.MainWorktree); err != nil {
+			return "", fmt.Errorf("config of the main worktree cannot be used (%s): %w", GetConfigPath(gitInfo.MainWorktree), err)
+		}
 		if err := autoInitFromMainWorktree(gitInfo.GitRoot, gitInfo.MainWorktree); err == nil {
 			return gitInfo.GitRoot, nil
 		}
@@ -828,9 +847,9 @@ func autoInitFromMainWorktreeWithCopy(worktreeRoot, mainWorktree string, copyFil
 		cleanup()
 		return err
 	}
-	if !projectConfigIsValid(worktreeRoot) {
+	if _, err := Load(worktreeRoot); err != nil {
 		cleanup()
-		return fmt.Errorf("valid config.yaml not found in main worktree: %s", srcConfig)
+		return fmt.Errorf("config of the main worktree cannot be used (%s): %w", srcConfig, err)
 	}
 
 	// Ensure .grepai/ is in .gitignore

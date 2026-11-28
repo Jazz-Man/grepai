@@ -179,6 +179,12 @@ func runRefs(symbolName string, readers bool) (refsResult, error) {
 			return refsResult{}, fmt.Errorf("failed to find project root: %w", err)
 		}
 
+		// refs reads only the symbol index, but it shares the rule of every
+		// command: the project configuration has to be valid.
+		if _, err := config.Load(projectRoot); err != nil {
+			return refsResult{}, err
+		}
+
 		symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRoot))
 		if err := symbolStore.Load(ctx); err != nil {
 			return refsResult{}, fmt.Errorf("failed to load symbol index: %w", err)

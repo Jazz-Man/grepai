@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -279,6 +280,84 @@ func TestAutoInitWorktreeRollsBackEveryFailedCopyStage(t *testing.T) {
 				t.Fatal("retry did not publish valid config")
 			}
 		})
+	}
+}
+
+// newGitWorktree creates a git repository with one commit and adds a linked
+// worktree for it.
+func newGitWorktree(t *testing.T) (mainDir, worktreeDir string) {
+	t.Helper()
+	root := t.TempDir()
+	mainDir = filepath.Join(root, "main")
+	worktreeDir = filepath.Join(root, "linked")
+	if err := os.MkdirAll(mainDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mainDir, "README.md"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init"},
+		{"config", "user.email", "test@example.com"},
+		{"config", "user.name", "Test User"},
+		{"add", "README.md"},
+		{"commit", "-m", "init"},
+		{"worktree", "add", worktreeDir, "-b", "feature/test"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", mainDir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	return mainDir, worktreeDir
+}
+
+// TestFindProjectRootReportsInvalidMainWorktreeConfig covers the worktree
+// fallback: when the config of the main worktree is broken, a command run
+// inside a linked worktree names the problem instead of reporting no project.
+func TestFindProjectRootReportsInvalidMainWorktreeConfig(t *testing.T) {
+	mainDir, worktreeDir := newGitWorktree(t)
+	if err := os.MkdirAll(GetConfigDir(mainDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(GetConfigPath(mainDir), []byte("trace:\n  exclude_patterns: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	prevWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(worktreeDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(prevWd) })
+
+	_, err = FindProjectRoot()
+	if err == nil || !strings.Contains(err.Error(), "trace.exclude_patterns is not a known option") {
+		t.Fatalf("FindProjectRoot() error = %v, want the problem of the main worktree config", err)
+	}
+	if _, statErr := os.Stat(GetConfigPath(worktreeDir)); !os.IsNotExist(statErr) {
+		t.Fatalf("a config was written into the linked worktree although the copy was not allowed: %v", statErr)
+	}
+}
+
+func TestAutoInitWorktreeReportsInvalidMainConfig(t *testing.T) {
+	mainDir := t.TempDir()
+	worktreeDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(mainDir, ".grepai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mainDir, ".grepai", "config.yaml"), []byte("trace:\n  exclude_patterns: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := autoInitFromMainWorktree(worktreeDir, mainDir)
+	if err == nil || !strings.Contains(err.Error(), "trace.exclude_patterns is not a known option") {
+		t.Fatalf("autoInitFromMainWorktree() error = %v, want the problem of the main worktree config", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(worktreeDir, ".grepai", "config.yaml")); !os.IsNotExist(statErr) {
+		t.Fatalf("invalid config was left behind in the worktree: %v", statErr)
 	}
 }
 

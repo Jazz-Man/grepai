@@ -1051,9 +1051,12 @@ func discoverWorktreesForWatch(projectRoot string) []string {
 				continue
 			}
 			seen[wtPathCanonical] = true
-			// Auto-init .grepai/ if needed (FindProjectRoot does this when called
-			// from within the worktree, but we're not in it, so init manually)
-			if _, loadErr := config.Load(wtPathCanonical); loadErr != nil {
+			// Auto-init .grepai/ where none exists yet (FindProjectRoot does
+			// this when called from within the worktree, but we're not in it,
+			// so init manually). A config that exists but is invalid is left
+			// alone: seeding would replace it with the main worktree's copy,
+			// and the worktree's own watcher then reports the problem (#312).
+			if !config.Exists(wtPathCanonical) {
 				// Auto-init from main
 				if initErr := config.AutoInitWorktree(wtPathCanonical, projectRootCanonical); initErr != nil {
 					log.Printf("Warning: failed to auto-init worktree %s: %v", wtPathCanonical, initErr)

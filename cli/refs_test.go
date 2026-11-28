@@ -98,6 +98,31 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 	}
 }
 
+func TestRunRefs_rejects_invalid_project_config(t *testing.T) {
+	projectRoot := t.TempDir()
+	if err := os.MkdirAll(config.GetConfigDir(projectRoot), 0o755); err != nil {
+		t.Fatalf("mkdir config dir: %v", err)
+	}
+	invalid := "watch:\n  debounce_ms: 500\n  rpg_persist_interval_ms: 5\n"
+	if err := os.WriteFile(config.GetConfigPath(projectRoot), []byte(invalid), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	chdirProject(t, projectRoot)
+
+	origWorkspace := refsWorkspace
+	origProject := refsProject
+	defer func() {
+		refsWorkspace = origWorkspace
+		refsProject = origProject
+	}()
+	refsWorkspace = ""
+	refsProject = ""
+
+	if _, err := runRefs("uid", true); err == nil || !strings.Contains(err.Error(), "watch.rpg_persist_interval_ms must be >= 200, got 5") {
+		t.Fatalf("runRefs() error = %v, want the config problem", err)
+	}
+}
+
 func TestOutputRefsGraphResult_should_output_valid_json(t *testing.T) {
 	oldJSON := refsJSON
 	oldTOON := refsTOON
