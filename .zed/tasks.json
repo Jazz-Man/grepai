@@ -1,13 +1,7 @@
 [
 	{
 		"allow_concurrent_runs": false,
-		"args": [
-			"--dangerously-skip-permissions",
-			"--resume",
-			"grepai",
-			"--allowedTools",
-			"Glob,Grep"
-		],
+		"args": ["--dangerously-skip-permissions", "--resume", "grepai"],
 		"command": "claude",
 		"hide": "never",
 		"label": "claude-code-ide",
