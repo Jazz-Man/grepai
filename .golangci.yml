@@ -38,6 +38,7 @@ linters:
         - -ST1005
   exclusions:
     generated: lax
+    warn-unused: true
     presets:
       - comments
       - common-false-positives
