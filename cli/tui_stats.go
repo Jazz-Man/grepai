@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,6 +30,7 @@ type statsUIModel struct {
 
 func newStatsUIModel(summary stats.Summary, entries []stats.Entry, provider string) statsUIModel {
 	days := stats.HistoryByDay(entries)
+
 	return statsUIModel{
 		theme:    newTUITheme(),
 		summary:  summary,
@@ -92,6 +94,7 @@ func (m statsUIModel) View() string {
 
 func (m statsUIModel) viewSummary() string {
 	t := m.theme
+
 	var sb strings.Builder
 
 	sb.WriteString(t.title.Render("Token Savings — grepai"))
@@ -101,7 +104,7 @@ func (m statsUIModel) viewSummary() string {
 	value := t.text
 
 	sb.WriteString(label.Render("Queries"))
-	sb.WriteString(value.Render(fmt.Sprintf("%d", m.summary.TotalQueries)))
+	sb.WriteString(value.Render(strconv.Itoa(m.summary.TotalQueries)))
 	sb.WriteString("\n")
 
 	sb.WriteString(label.Render("Tokens saved"))
@@ -121,23 +124,28 @@ func (m statsUIModel) viewSummary() string {
 
 	// Command breakdown
 	sb.WriteString("\n")
+
 	cmdParts := []string{}
+
 	for _, k := range []string{"search", "trace-callers", "trace-callees", "trace-graph"} {
 		if v := m.summary.ByCommandType[k]; v > 0 {
 			cmdParts = append(cmdParts, fmt.Sprintf("%s %d", k, v))
 		}
 	}
+
 	if len(cmdParts) > 0 {
 		sb.WriteString(t.muted.Render("By command:  " + strings.Join(cmdParts, " · ")))
 		sb.WriteString("\n")
 	}
 
 	modeParts := []string{}
+
 	for _, k := range []string{"full", "compact", "toon"} {
 		if v := m.summary.ByOutputMode[k]; v > 0 {
 			modeParts = append(modeParts, fmt.Sprintf("%s %d", k, v))
 		}
 	}
+
 	if len(modeParts) > 0 {
 		sb.WriteString(t.muted.Render("By mode:     " + strings.Join(modeParts, " · ")))
 		sb.WriteString("\n")
@@ -151,6 +159,7 @@ func (m statsUIModel) viewSummary() string {
 
 func (m statsUIModel) viewHistory() string {
 	t := m.theme
+
 	var sb strings.Builder
 
 	sb.WriteString(t.title.Render("History — Token Savings"))
@@ -177,6 +186,7 @@ func (m statsUIModel) viewHistory() string {
 			colPct, "────────",
 		),
 	)
+
 	sb.WriteString(header)
 	sb.WriteString("\n")
 	sb.WriteString(sep)
@@ -186,6 +196,7 @@ func (m statsUIModel) viewHistory() string {
 	if m.height > 0 {
 		maxVisible = m.height - 12
 	}
+
 	if maxVisible < 5 {
 		maxVisible = 5
 	}
@@ -194,17 +205,17 @@ func (m statsUIModel) viewHistory() string {
 	if m.selected >= maxVisible {
 		start = m.selected - maxVisible + 1
 	}
-	end := start + maxVisible
-	if end > len(m.days) {
-		end = len(m.days)
-	}
+
+	end := min(start+maxVisible, len(m.days))
 
 	for i := start; i < end; i++ {
 		d := m.days[i]
+
 		pct := 0.0
 		if d.GrepTokens > 0 {
 			pct = float64(d.TokensSaved) / float64(d.GrepTokens) * 100
 		}
+
 		row := fmt.Sprintf("%-*s %-*d %-*s %-*.1f%%",
 			colDate, d.Date,
 			colQueries, d.QueryCount,
@@ -216,6 +227,7 @@ func (m statsUIModel) viewHistory() string {
 		} else {
 			sb.WriteString(t.text.Render("  " + row))
 		}
+
 		sb.WriteString("\n")
 	}
 
@@ -235,5 +247,6 @@ func runStatsUI(summary stats.Summary, entries []stats.Entry, provider string) e
 	m := newStatsUIModel(summary, entries, provider)
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err := p.Run()
+
 	return err
 }
