@@ -94,7 +94,9 @@ func ExampleWritePIDFile() {
 	fmt.Println("PID file written")
 
 	// Clean up when done
-	defer daemon.RemovePIDFile(logDir)
+	if err := daemon.RemovePIDFile(logDir); err != nil {
+		log.Printf("RemovePIDFile: %v", err)
+	}
 }
 
 // ExampleStopProcess demonstrates how to gracefully stop a background process.
@@ -109,6 +111,7 @@ func ExampleStopProcess() {
 
 	if pid == 0 {
 		fmt.Println("No process to stop")
+
 		return
 	}
 

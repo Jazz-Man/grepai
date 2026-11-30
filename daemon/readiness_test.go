@@ -11,9 +11,11 @@ func TestReadyMarkersValidateExpectedPID(t *testing.T) {
 	if err := WriteReadyFile(logDir); err != nil {
 		t.Fatal(err)
 	}
+
 	if !IsReadyForPID(logDir, os.Getpid()) {
 		t.Fatal("current process ready marker was rejected")
 	}
+
 	if IsReadyForPID(logDir, os.Getpid()+1) {
 		t.Fatal("ready marker for another PID was accepted")
 	}
@@ -21,12 +23,15 @@ func TestReadyMarkersValidateExpectedPID(t *testing.T) {
 	if err := WriteWorktreeReadyFile(logDir, "wt"); err != nil {
 		t.Fatal(err)
 	}
+
 	if !IsWorktreeReadyForPID(logDir, "wt", os.Getpid()) {
 		t.Fatal("worktree ready marker PID was rejected")
 	}
+
 	if err := WriteWorkspaceReadyFile(logDir, "ws"); err != nil {
 		t.Fatal(err)
 	}
+
 	if !IsWorkspaceReadyForPID(logDir, "ws", os.Getpid()) {
 		t.Fatal("workspace ready marker PID was rejected")
 	}
@@ -34,6 +39,7 @@ func TestReadyMarkersValidateExpectedPID(t *testing.T) {
 
 func TestStalePIDCleanupAlsoRemovesReadyMarkers(t *testing.T) {
 	logDir := t.TempDir()
+
 	tests := []struct {
 		name      string
 		pidPath   string
@@ -64,13 +70,16 @@ func TestStalePIDCleanupAlsoRemovesReadyMarkers(t *testing.T) {
 			if err := os.WriteFile(tc.pidPath, []byte("-1\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := os.WriteFile(tc.readyPath, []byte("ready\n-1\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+
 			pid, err := tc.cleanup()
 			if err != nil || pid != 0 {
 				t.Fatalf("cleanup = (%d, %v), want (0, nil)", pid, err)
 			}
+
 			if _, err := os.Stat(tc.readyPath); !os.IsNotExist(err) {
 				t.Fatalf("stale ready marker remains: %v", err)
 			}
@@ -83,18 +92,23 @@ func TestStartedMarkerIsNotReady(t *testing.T) {
 	if err := WriteStartedFile(logDir); err != nil {
 		t.Fatal(err)
 	}
+
 	if IsReadyForPID(logDir, os.Getpid()) {
 		t.Fatal("a started marker must not count as ready")
 	}
+
 	if !IsStartedForPID(logDir, os.Getpid()) {
 		t.Fatal("started marker was not recognized")
 	}
+
 	if err := WriteReadyFile(logDir); err != nil {
 		t.Fatal(err)
 	}
+
 	if !IsStartedForPID(logDir, os.Getpid()) || !IsReadyForPID(logDir, os.Getpid()) {
 		t.Fatal("a ready watcher also counts as started")
 	}
+
 	if IsStartedForPID(logDir, os.Getpid()+1) {
 		t.Fatal("started marker for another PID was accepted")
 	}

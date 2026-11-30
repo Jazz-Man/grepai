@@ -1,24 +1,20 @@
 package daemon
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestWorkspacePIDFunctions(t *testing.T) {
 	// Create temp directory for test
-	tmpDir, err := os.MkdirTemp("", "grepai-daemon-test")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 
 	workspaceName := "test-workspace"
 
 	// Test GetWorkspacePIDFile
 	t.Run("GetWorkspacePIDFile", func(t *testing.T) {
 		pidFile := GetWorkspacePIDFile(tmpDir, workspaceName)
+
 		expected := filepath.Join(tmpDir, "grepai-workspace-test-workspace.pid")
 		if pidFile != expected {
 			t.Errorf("expected %s, got %s", expected, pidFile)
@@ -28,6 +24,7 @@ func TestWorkspacePIDFunctions(t *testing.T) {
 	// Test GetWorkspaceLogFile
 	t.Run("GetWorkspaceLogFile", func(t *testing.T) {
 		logFile := GetWorkspaceLogFile(tmpDir, workspaceName)
+
 		expected := filepath.Join(tmpDir, "grepai-workspace-test-workspace.log")
 		if logFile != expected {
 			t.Errorf("expected %s, got %s", expected, logFile)
@@ -37,6 +34,7 @@ func TestWorkspacePIDFunctions(t *testing.T) {
 	// Test GetWorkspaceReadyFile
 	t.Run("GetWorkspaceReadyFile", func(t *testing.T) {
 		readyFile := GetWorkspaceReadyFile(tmpDir, workspaceName)
+
 		expected := filepath.Join(tmpDir, "grepai-workspace-test-workspace.ready")
 		if readyFile != expected {
 			t.Errorf("expected %s, got %s", expected, readyFile)
@@ -49,6 +47,7 @@ func TestWorkspacePIDFunctions(t *testing.T) {
 		if err != nil {
 			t.Errorf("expected no error for non-existent file, got %v", err)
 		}
+
 		if pid != 0 {
 			t.Errorf("expected pid 0 for non-existent file, got %d", pid)
 		}
@@ -90,6 +89,7 @@ func TestWorkspacePIDFunctions(t *testing.T) {
 		if err != nil {
 			t.Errorf("expected no error, got %v", err)
 		}
+
 		if pid != 0 {
 			t.Errorf("expected pid 0, got %d", pid)
 		}
@@ -151,9 +151,11 @@ func TestWorkspaceFileNaming(t *testing.T) {
 			if got := GetWorkspacePIDFile(logDir, tt.workspaceName); got != tt.wantPID {
 				t.Errorf("GetWorkspacePIDFile() = %v, want %v", got, tt.wantPID)
 			}
+
 			if got := GetWorkspaceLogFile(logDir, tt.workspaceName); got != tt.wantLog {
 				t.Errorf("GetWorkspaceLogFile() = %v, want %v", got, tt.wantLog)
 			}
+
 			if got := GetWorkspaceReadyFile(logDir, tt.workspaceName); got != tt.wantReady {
 				t.Errorf("GetWorkspaceReadyFile() = %v, want %v", got, tt.wantReady)
 			}

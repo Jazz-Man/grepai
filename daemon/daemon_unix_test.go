@@ -1,5 +1,4 @@
 //go:build !windows
-// +build !windows
 
 package daemon
 
@@ -20,6 +19,7 @@ func TestLivenessCheckStart_ClosesOnReadError(t *testing.T) {
 	if err := l.pr.Close(); err != nil {
 		t.Fatalf("failed to close read pipe: %v", err)
 	}
+
 	ch := l.start(0)
 
 	select {

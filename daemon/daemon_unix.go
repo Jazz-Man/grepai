@@ -1,5 +1,4 @@
 //go:build !windows
-// +build !windows
 
 package daemon
 
@@ -26,6 +25,7 @@ func IsProcessRunning(pid int) bool {
 
 	// On Unix, Signal(0) checks if the process exists without actually sending a signal
 	err = process.Signal(syscall.Signal(0))
+
 	return err == nil
 }
 
@@ -37,6 +37,7 @@ func lockFile(f *os.File) error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return fmt.Errorf("failed to acquire lock: %w", err)
 	}
+
 	return nil
 }
 
@@ -61,6 +62,7 @@ func newLivenessCheck() (*livenessCheck, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create liveness pipe: %w", err)
 	}
+
 	return &livenessCheck{pr: pr, pw: pw}, nil
 }
 
@@ -72,6 +74,7 @@ func (l *livenessCheck) configureCmd(cmd *exec.Cmd) {
 // Returns a channel that is closed when the child exits.
 func (l *livenessCheck) start(_ int) <-chan struct{} {
 	l.pw.Close()
+
 	ch := make(chan struct{})
 	go func() {
 		buf := make([]byte, 1)
@@ -79,9 +82,11 @@ func (l *livenessCheck) start(_ int) <-chan struct{} {
 			// Ignore read errors: liveness only needs unblocking on exit/close.
 			_ = err
 		}
+
 		l.pr.Close()
 		close(ch)
 	}()
+
 	return ch
 }
 

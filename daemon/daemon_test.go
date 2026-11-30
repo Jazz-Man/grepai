@@ -26,20 +26,15 @@ func TestGetDefaultLogDir(t *testing.T) {
 		if !filepath.IsAbs(logDir) {
 			t.Errorf("Expected absolute path, got: %s", logDir)
 		}
+
 		if !contains(logDir, "Library/Logs/grepai") {
 			t.Errorf("Expected path to contain 'Library/Logs/grepai', got: %s", logDir)
 		}
-	case "windows":
+	default: // Windows, Linux and other Unix-like
 		if !filepath.IsAbs(logDir) {
 			t.Errorf("Expected absolute path, got: %s", logDir)
 		}
-		if !contains(logDir, "grepai") {
-			t.Errorf("Expected path to contain 'grepai', got: %s", logDir)
-		}
-	default: // Linux and other Unix-like
-		if !filepath.IsAbs(logDir) {
-			t.Errorf("Expected absolute path, got: %s", logDir)
-		}
+
 		if !contains(logDir, "grepai") {
 			t.Errorf("Expected path to contain 'grepai', got: %s", logDir)
 		}
@@ -163,6 +158,7 @@ func TestPIDFileLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Errorf("Expected no PID, got %d", pid)
 	}
@@ -177,6 +173,7 @@ func TestPIDFileLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != os.Getpid() {
 		t.Errorf("Expected PID %d, got %d", os.Getpid(), pid)
 	}
@@ -196,6 +193,7 @@ func TestPIDFileLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Errorf("Expected no PID after removal, got %d", pid)
 	}
@@ -212,21 +210,24 @@ func TestConcurrentPIDAccess(t *testing.T) {
 
 	// Concurrent reads should all succeed
 	done := make(chan bool, 10)
-	for i := 0; i < 10; i++ {
+
+	for range 10 {
 		go func() {
 			pid, err := ReadPIDFile(logDir)
 			if err != nil {
 				t.Errorf("Concurrent ReadPIDFile() failed: %v", err)
 			}
+
 			if pid != os.Getpid() {
 				t.Errorf("Concurrent ReadPIDFile() got wrong PID: %d", pid)
 			}
+
 			done <- true
 		}()
 	}
 
 	// Wait for all goroutines
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
@@ -250,6 +251,7 @@ func TestRemovePIDFile_ReleasesLock(t *testing.T) {
 	if _, err := os.Stat(pidPath); os.IsNotExist(err) {
 		t.Fatal("PID file was not created")
 	}
+
 	if _, err := os.Stat(lockPath); os.IsNotExist(err) {
 		t.Fatal("Lock file was not created")
 	}
@@ -264,9 +266,11 @@ func TestRemovePIDFile_ReleasesLock(t *testing.T) {
 	if _, err := os.Stat(pidPath); !os.IsNotExist(err) {
 		t.Error("PID file still exists after removal")
 	}
+
 	if err := WritePIDFile(logDir); err != nil {
 		t.Fatalf("WritePIDFile() after removal failed, lock not released: %v", err)
 	}
+
 	if err := RemovePIDFile(logDir); err != nil {
 		t.Fatalf("RemovePIDFile() failed: %v", err)
 	}
@@ -277,6 +281,7 @@ func TestRemovePIDFile_ReleasesLock(t *testing.T) {
 // the main and workspace locks shortly after the daemon started.
 func TestPIDLocksSurviveGC(t *testing.T) {
 	logDir := t.TempDir()
+
 	cases := []struct {
 		name   string
 		write  func() error
@@ -291,11 +296,14 @@ func TestPIDLocksSurviveGC(t *testing.T) {
 			if err := tc.write(); err != nil {
 				t.Fatalf("first write failed: %v", err)
 			}
+
 			t.Cleanup(func() { _ = tc.remove() })
-			for i := 0; i < 3; i++ {
+
+			for range 3 {
 				runtime.GC()
 				time.Sleep(10 * time.Millisecond)
 			}
+
 			if err := tc.write(); err == nil {
 				t.Fatal("second write succeeded after GC: the PID lock was released while the daemon runs")
 			}
@@ -311,6 +319,7 @@ func TestWorktreePIDLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadWorktreePIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Fatalf("ReadWorktreePIDFile() = %d, want 0", pid)
 	}
@@ -323,6 +332,7 @@ func TestWorktreePIDLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadWorktreePIDFile() failed: %v", err)
 	}
+
 	if pid != os.Getpid() {
 		t.Fatalf("ReadWorktreePIDFile() = %d, want %d", pid, os.Getpid())
 	}
@@ -331,6 +341,7 @@ func TestWorktreePIDLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRunningWorktreePID() failed: %v", err)
 	}
+
 	if runningPID != os.Getpid() {
 		t.Fatalf("GetRunningWorktreePID() = %d, want %d", runningPID, os.Getpid())
 	}
@@ -343,6 +354,7 @@ func TestWorktreePIDLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadWorktreePIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Fatalf("ReadWorktreePIDFile() = %d after remove, want 0", pid)
 	}
@@ -357,12 +369,14 @@ func TestWriteWorktreePIDFileHoldsLockUntilRemoved(t *testing.T) {
 	if err := WriteWorktreePIDFile(logDir, worktreeID); err != nil {
 		t.Fatalf("WriteWorktreePIDFile() failed: %v", err)
 	}
+
 	t.Cleanup(func() { _ = RemoveWorktreePIDFile(logDir, worktreeID) })
 
 	// A second writer opens its own handle, like a second daemon process would.
 	if err := WriteWorktreePIDFile(logDir, worktreeID); err == nil {
 		t.Fatal("second WriteWorktreePIDFile() succeeded while the first daemon holds the lock")
 	}
+
 	pid, err := ReadWorktreePIDFile(logDir, worktreeID)
 	if err != nil || pid != os.Getpid() {
 		t.Fatalf("ReadWorktreePIDFile() = %d, %v; want %d, nil", pid, err, os.Getpid())
@@ -373,6 +387,7 @@ func TestWriteWorktreePIDFileHoldsLockUntilRemoved(t *testing.T) {
 	if err := RemoveWorktreePIDFile(logDir, worktreeID); err != nil {
 		t.Fatalf("RemoveWorktreePIDFile() failed: %v", err)
 	}
+
 	if err := WriteWorktreePIDFile(logDir, worktreeID); err != nil {
 		t.Fatalf("WriteWorktreePIDFile() after removal failed: %v", err)
 	}
@@ -391,7 +406,9 @@ func TestRemoveWorktreePIDFileByNonOwnerKeepsLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open lock file: %v", err)
 	}
+
 	t.Cleanup(func() { holder.Close() })
+
 	if err := lockFile(holder); err != nil {
 		t.Fatalf("failed to lock: %v", err)
 	}
@@ -399,8 +416,10 @@ func TestRemoveWorktreePIDFileByNonOwnerKeepsLock(t *testing.T) {
 	if err := RemoveWorktreePIDFile(logDir, worktreeID); err != nil {
 		t.Fatalf("RemoveWorktreePIDFile() failed: %v", err)
 	}
+
 	if err := WriteWorktreePIDFile(logDir, worktreeID); err == nil {
 		_ = RemoveWorktreePIDFile(logDir, worktreeID)
+
 		t.Fatal("WriteWorktreePIDFile() succeeded while another daemon holds the lock")
 	}
 }
@@ -433,6 +452,7 @@ func TestGetRunningWorktreePIDCleansStaleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRunningWorktreePID() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Fatalf("GetRunningWorktreePID() = %d, want 0 for stale PID", pid)
 	}
@@ -455,6 +475,7 @@ func TestWorktreeReadyFileLifecycle(t *testing.T) {
 	if err := WriteWorktreeReadyFile(logDir, worktreeID); err != nil {
 		t.Fatalf("WriteWorktreeReadyFile() failed: %v", err)
 	}
+
 	if !IsWorktreeReady(logDir, worktreeID) {
 		t.Fatal("IsWorktreeReady() should be true after write")
 	}
@@ -462,6 +483,7 @@ func TestWorktreeReadyFileLifecycle(t *testing.T) {
 	if err := RemoveWorktreeReadyFile(logDir, worktreeID); err != nil {
 		t.Fatalf("RemoveWorktreeReadyFile() failed: %v", err)
 	}
+
 	if IsWorktreeReady(logDir, worktreeID) {
 		t.Fatal("IsWorktreeReady() should be false after remove")
 	}
@@ -469,6 +491,7 @@ func TestWorktreeReadyFileLifecycle(t *testing.T) {
 
 func TestSpawnBackgroundErrors(t *testing.T) {
 	base := t.TempDir()
+
 	logDirFile := filepath.Join(base, "not-a-dir")
 	if err := os.WriteFile(logDirFile, []byte("x"), 0600); err != nil {
 		t.Fatalf("failed to create log dir blocker file: %v", err)
@@ -477,6 +500,7 @@ func TestSpawnBackgroundErrors(t *testing.T) {
 	if _, _, err := SpawnBackground(logDirFile, []string{"watch"}); err == nil {
 		t.Fatal("SpawnBackground() should fail when logDir is a file")
 	}
+
 	if _, _, err := SpawnWorktreeBackground(logDirFile, "wt", nil); err == nil {
 		t.Fatal("SpawnWorktreeBackground() should fail when logDir is a file")
 	}
@@ -511,9 +535,11 @@ func TestWorktreePathHelpers(t *testing.T) {
 	if got := GetWorktreePIDFile(logDir, worktreeID); got != wantPID {
 		t.Fatalf("GetWorktreePIDFile() = %q, want %q", got, wantPID)
 	}
+
 	if got := GetWorktreeLogFile(logDir, worktreeID); got != wantLog {
 		t.Fatalf("GetWorktreeLogFile() = %q, want %q", got, wantLog)
 	}
+
 	if got := GetWorktreeReadyFile(logDir, worktreeID); got != wantReady {
 		t.Fatalf("GetWorktreeReadyFile() = %q, want %q", got, wantReady)
 	}
@@ -521,10 +547,12 @@ func TestWorktreePathHelpers(t *testing.T) {
 
 func TestReadWorktreePIDFileNotExists(t *testing.T) {
 	logDir := t.TempDir()
+
 	pid, err := ReadWorktreePIDFile(logDir, "missing")
 	if err != nil {
 		t.Fatalf("ReadWorktreePIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Fatalf("ReadWorktreePIDFile() = %d, want 0", pid)
 	}
@@ -546,10 +574,12 @@ func TestRemoveWorktreeReadyFileNotExists(t *testing.T) {
 
 func TestGetRunningWorktreePIDNotExists(t *testing.T) {
 	logDir := t.TempDir()
+
 	pid, err := GetRunningWorktreePID(logDir, "missing")
 	if err != nil {
 		t.Fatalf("GetRunningWorktreePID() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Fatalf("GetRunningWorktreePID() = %d, want 0", pid)
 	}
@@ -559,6 +589,7 @@ func TestReadWorktreePIDFileCurrentPIDManualWrite(t *testing.T) {
 	logDir := t.TempDir()
 	worktreeID := "wt-manual"
 	pidPath := GetWorktreePIDFile(logDir, worktreeID)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write PID file: %v", err)
@@ -568,6 +599,7 @@ func TestReadWorktreePIDFileCurrentPIDManualWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadWorktreePIDFile() failed: %v", err)
 	}
+
 	if pid != os.Getpid() {
 		t.Fatalf("ReadWorktreePIDFile() = %d, want %d", pid, os.Getpid())
 	}
@@ -576,6 +608,8 @@ func TestReadWorktreePIDFileCurrentPIDManualWrite(t *testing.T) {
 // Helper functions
 
 func skipIfWindows(t *testing.T) {
+	t.Helper()
+
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping on Windows: cannot delete locked files")
 	}

@@ -1,7 +1,10 @@
-// Package daemon provides workspace daemon management for multi-project indexing.
+// This file holds the workspace daemon: several projects indexed by one
+// background process. The package itself is described in daemon.go.
+
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,7 +54,8 @@ func WriteWorkspacePIDFile(logDir, workspaceName string) error {
 	// Try to acquire exclusive lock (non-blocking)
 	if err := lockFile(lockFh); err != nil {
 		lockFh.Close()
-		return fmt.Errorf("another grepai workspace watch process is starting (lock held)")
+
+		return errors.New("another grepai workspace watch process is starting (lock held)")
 	}
 
 	// Write PID atomically using temp file + rename
@@ -61,17 +65,20 @@ func WriteWorkspacePIDFile(logDir, workspaceName string) error {
 
 	if err := os.WriteFile(tmpPath, []byte(content), 0600); err != nil {
 		lockFh.Close()
+
 		return fmt.Errorf("failed to write PID file: %w", err)
 	}
 
 	if err := os.Rename(tmpPath, pidPath); err != nil {
 		os.Remove(tmpPath)
 		lockFh.Close()
+
 		return fmt.Errorf("failed to rename PID file: %w", err)
 	}
 
 	// Keep the lock held while this daemon runs (see holdPIDLock).
 	holdPIDLock(lockPath, lockFh)
+
 	return nil
 }
 
@@ -84,10 +91,12 @@ func ReadWorkspacePIDFile(logDir, workspaceName string) (int, error) {
 		if os.IsNotExist(err) {
 			return 0, nil
 		}
+
 		return 0, fmt.Errorf("failed to read PID file: %w", err)
 	}
 
 	pidStr := strings.TrimSpace(string(data))
+
 	pid, err := strconv.Atoi(pidStr)
 	if err != nil {
 		return 0, fmt.Errorf("invalid PID in file: %w", err)
@@ -118,6 +127,7 @@ func GetRunningWorkspacePID(logDir, workspaceName string) (int, error) {
 	if !IsProcessRunning(pid) {
 		_ = RemoveWorkspacePIDFile(logDir, workspaceName)
 		_ = RemoveWorkspaceReadyFile(logDir, workspaceName)
+
 		return 0, nil
 	}
 
@@ -127,10 +137,12 @@ func GetRunningWorkspacePID(logDir, workspaceName string) (int, error) {
 // WriteWorkspaceReadyFile writes the ready marker file for a workspace.
 func WriteWorkspaceReadyFile(logDir, workspaceName string) error {
 	readyPath := GetWorkspaceReadyFile(logDir, workspaceName)
+
 	content := fmt.Sprintf("ready\n%d\n", os.Getpid())
 	if err := os.WriteFile(readyPath, []byte(content), 0600); err != nil {
 		return fmt.Errorf("failed to write ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -140,6 +152,7 @@ func RemoveWorkspaceReadyFile(logDir, workspaceName string) error {
 	if err := os.Remove(readyPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -147,6 +160,7 @@ func RemoveWorkspaceReadyFile(logDir, workspaceName string) error {
 func IsWorkspaceReady(logDir, workspaceName string) bool {
 	readyPath := GetWorkspaceReadyFile(logDir, workspaceName)
 	_, err := os.Stat(readyPath)
+
 	return err == nil
 }
 
@@ -157,7 +171,8 @@ func SpawnWorkspaceBackground(logDir, workspaceName string, extraArgs []string) 
 	}
 
 	// Build args for background process
-	args := []string{"watch", "--workspace", workspaceName}
+	args := make([]string, 0, 3+len(extraArgs))
+	args = append(args, "watch", "--workspace", workspaceName)
 	args = append(args, extraArgs...)
 
 	// Use workspace-specific log file

@@ -48,6 +48,8 @@
 package daemon
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -95,11 +97,13 @@ func GetDefaultLogDir() (string, error) {
 		if base := os.Getenv("LOCALAPPDATA"); base != "" {
 			return filepath.Join(base, "grepai", "logs"), nil
 		}
+
 		return filepath.Join(homeDir, "AppData", "Local", "grepai", "logs"), nil
 	default: // Linux and other Unix-like systems
 		if base := os.Getenv("XDG_STATE_HOME"); base != "" {
 			return filepath.Join(base, "grepai", "logs"), nil
 		}
+
 		return filepath.Join(homeDir, ".local", "state", "grepai", "logs"), nil
 	}
 }
@@ -130,7 +134,8 @@ func WritePIDFile(logDir string) error {
 	// This prevents multiple processes from starting simultaneously
 	if err := lockFile(lockFh); err != nil {
 		lockFh.Close()
-		return fmt.Errorf("another grepai watch process is starting (lock held)")
+
+		return errors.New("another grepai watch process is starting (lock held)")
 	}
 
 	// Write PID atomically using temp file + rename
@@ -140,12 +145,14 @@ func WritePIDFile(logDir string) error {
 
 	if err := os.WriteFile(tmpPath, []byte(content), 0600); err != nil {
 		lockFh.Close()
+
 		return fmt.Errorf("failed to write PID file: %w", err)
 	}
 
 	if err := os.Rename(tmpPath, pidPath); err != nil {
 		os.Remove(tmpPath)
 		lockFh.Close()
+
 		return fmt.Errorf("failed to rename PID file: %w", err)
 	}
 
@@ -173,10 +180,12 @@ func ReadPIDFile(logDir string) (int, error) {
 		if os.IsNotExist(err) {
 			return 0, nil
 		}
+
 		return 0, fmt.Errorf("failed to read PID file: %w", err)
 	}
 
 	pidStr := strings.TrimSpace(string(data))
+
 	pid, err := strconv.Atoi(pidStr)
 	if err != nil {
 		return 0, fmt.Errorf("invalid PID in file: %w", err)
@@ -189,6 +198,7 @@ func ReadPIDFile(logDir string) (int, error) {
 // holds for it, if any. See releasePIDLock for why the lock file is kept.
 func RemovePIDFile(logDir string) error {
 	pidPath := filepath.Join(logDir, pidFileName)
+
 	return removePIDFileAndReleaseLock(pidPath)
 }
 
@@ -211,6 +221,7 @@ func GetRunningPID(logDir string) (int, error) {
 		// Stale PID file - clean it up (best effort, ignore errors)
 		_ = RemovePIDFile(logDir)
 		_ = RemoveReadyFile(logDir)
+
 		return 0, nil
 	}
 
@@ -222,10 +233,12 @@ func GetRunningPID(logDir string) (int, error) {
 // after all initialization is complete (embedder, store, initial scan).
 func WriteReadyFile(logDir string) error {
 	readyPath := filepath.Join(logDir, readyFileName)
+
 	content := fmt.Sprintf("ready\n%d\n", os.Getpid())
 	if err := os.WriteFile(readyPath, []byte(content), 0600); err != nil {
 		return fmt.Errorf("failed to write ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -235,6 +248,7 @@ func RemoveReadyFile(logDir string) error {
 	if err := os.Remove(readyPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -242,6 +256,7 @@ func RemoveReadyFile(logDir string) error {
 func IsReady(logDir string) bool {
 	readyPath := filepath.Join(logDir, readyFileName)
 	_, err := os.Stat(readyPath)
+
 	return err == nil
 }
 
@@ -268,6 +283,7 @@ func SpawnBackground(logDir string, args []string) (int, <-chan struct{}, error)
 	}
 
 	logPath := filepath.Join(logDir, logFileName)
+
 	return spawnBackgroundWithLog(logDir, logPath, args)
 }
 
@@ -329,7 +345,8 @@ func WriteWorktreePIDFile(logDir, worktreeID string) error {
 	// Try to acquire exclusive lock (non-blocking)
 	if err := lockFile(lockFh); err != nil {
 		lockFh.Close()
-		return fmt.Errorf("another grepai worktree watch process is starting (lock held)")
+
+		return errors.New("another grepai worktree watch process is starting (lock held)")
 	}
 
 	// Write PID atomically using temp file + rename
@@ -339,12 +356,14 @@ func WriteWorktreePIDFile(logDir, worktreeID string) error {
 
 	if err := os.WriteFile(tmpPath, []byte(content), 0600); err != nil {
 		lockFh.Close()
+
 		return fmt.Errorf("failed to write PID file: %w", err)
 	}
 
 	if err := os.Rename(tmpPath, pidPath); err != nil {
 		os.Remove(tmpPath)
 		lockFh.Close()
+
 		return fmt.Errorf("failed to rename PID file: %w", err)
 	}
 
@@ -382,6 +401,7 @@ func releasePIDLock(lockPath string) {
 	lockFh, ok := heldPIDLocks[lockPath]
 	delete(heldPIDLocks, lockPath)
 	heldPIDLocksMu.Unlock()
+
 	if ok {
 		lockFh.Close()
 	}
@@ -393,9 +413,11 @@ func releasePIDLock(lockPath string) {
 func removePIDFileAndReleaseLock(pidPath string) error {
 	err := os.Remove(pidPath)
 	releasePIDLock(pidPath + ".lock")
+
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove PID file: %w", err)
 	}
+
 	return nil
 }
 
@@ -408,10 +430,12 @@ func ReadWorktreePIDFile(logDir, worktreeID string) (int, error) {
 		if os.IsNotExist(err) {
 			return 0, nil
 		}
+
 		return 0, fmt.Errorf("failed to read PID file: %w", err)
 	}
 
 	pidStr := strings.TrimSpace(string(data))
+
 	pid, err := strconv.Atoi(pidStr)
 	if err != nil {
 		return 0, fmt.Errorf("invalid PID in file: %w", err)
@@ -442,6 +466,7 @@ func GetRunningWorktreePID(logDir, worktreeID string) (int, error) {
 	if !IsProcessRunning(pid) {
 		_ = RemoveWorktreePIDFile(logDir, worktreeID)
 		_ = RemoveWorktreeReadyFile(logDir, worktreeID)
+
 		return 0, nil
 	}
 
@@ -451,10 +476,12 @@ func GetRunningWorktreePID(logDir, worktreeID string) (int, error) {
 // WriteWorktreeReadyFile writes the ready marker file for a worktree.
 func WriteWorktreeReadyFile(logDir, worktreeID string) error {
 	readyPath := GetWorktreeReadyFile(logDir, worktreeID)
+
 	content := fmt.Sprintf("ready\n%d\n", os.Getpid())
 	if err := os.WriteFile(readyPath, []byte(content), 0600); err != nil {
 		return fmt.Errorf("failed to write ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -464,6 +491,7 @@ func RemoveWorktreeReadyFile(logDir, worktreeID string) error {
 	if err := os.Remove(readyPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove ready file: %w", err)
 	}
+
 	return nil
 }
 
@@ -471,6 +499,7 @@ func RemoveWorktreeReadyFile(logDir, worktreeID string) error {
 func IsWorktreeReady(logDir, worktreeID string) bool {
 	readyPath := GetWorktreeReadyFile(logDir, worktreeID)
 	_, err := os.Stat(readyPath)
+
 	return err == nil
 }
 
@@ -503,13 +532,16 @@ func spawnBackgroundWithLog(logDir, logPath string, args []string) (int, <-chan 
 	liveness, err := newLivenessCheck()
 	if err != nil {
 		logFile.Close()
+
 		return 0, nil, err
 	}
 
-	cmd := exec.Command(executable, args...)
+	// The child has to outlive this process, so its context is never canceled.
+	cmd := exec.CommandContext(context.Background(), executable, args...) //nolint:gosec // G204: this binary again, started with the caller's own arguments
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	cmd.Stdin = nil
+
 	cmd.Env = append(os.Environ(), "GREPAI_BACKGROUND=1")
 	cmd.SysProcAttr = sysProcAttr()
 	liveness.configureCmd(cmd)
@@ -517,10 +549,12 @@ func spawnBackgroundWithLog(logDir, logPath string, args []string) (int, <-chan 
 	if err := cmd.Start(); err != nil {
 		logFile.Close()
 		liveness.cleanup()
+
 		return 0, nil, fmt.Errorf("failed to start background process: %w", err)
 	}
 
 	logFile.Close()
+
 	exitCh := liveness.start(cmd.Process.Pid)
 
 	return cmd.Process.Pid, exitCh, nil

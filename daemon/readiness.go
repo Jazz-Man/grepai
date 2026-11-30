@@ -21,24 +21,29 @@ func readMarker(path string) (state string, pid int, ok bool) {
 	if err != nil {
 		return "", 0, false
 	}
+
 	fields := strings.Fields(string(data))
 	if len(fields) != 2 {
 		return "", 0, false
 	}
+
 	pid, err = strconv.Atoi(fields[1])
 	if err != nil {
 		return "", 0, false
 	}
+
 	return fields[0], pid, true
 }
 
 func readyFileMatchesPID(path string, expectedPID int) bool {
 	state, pid, ok := readMarker(path)
+
 	return ok && state == markerReady && pid == expectedPID
 }
 
 func startedFileMatchesPID(path string, expectedPID int) bool {
 	state, pid, ok := readMarker(path)
+
 	return ok && (state == markerStarted || state == markerReady) && pid == expectedPID
 }
 
@@ -47,6 +52,7 @@ func writeStartedMarker(path string) error {
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		return fmt.Errorf("failed to write started marker: %w", err)
 	}
+
 	return nil
 }
 
