@@ -1,14 +1,15 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbletea"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/yoanbernabeu/grepai/config"
@@ -68,7 +69,7 @@ func init() {
 	statusCmd.Flags().BoolVar(&statusNoUI, "no-ui", false, "Print plain text summary instead of interactive UI")
 }
 
-// Styles
+// Styles.
 var (
 	titleStyle = lipgloss.NewStyle().
 			Bold(true).
@@ -106,12 +107,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "esc":
 			switch m.state {
-			case viewFiles:
+			case viewFiles, viewTokenSavings:
 				m.state = viewStats
 			case viewChunks:
 				m.state = viewFiles
-			case viewTokenSavings:
-				m.state = viewStats
+			case viewStats:
+				// Already in the first view.
 			}
 
 		case "s":
@@ -127,6 +128,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case viewFiles:
 				if len(m.files) > 0 {
 					ctx := context.Background()
+
 					chunks, err := m.st.GetChunksForFile(ctx, m.files[m.selectedFile].Path)
 					if err != nil {
 						m.err = err
@@ -136,6 +138,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						m.state = viewChunks
 					}
 				}
+			case viewChunks, viewTokenSavings:
+				// Enter does nothing in these views.
 			}
 
 		case "up", "k":
@@ -152,6 +156,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.savingsSelected > 0 {
 					m.savingsSelected--
 				}
+			case viewStats:
+				// Nothing to move up.
 			}
 
 		case "down", "j":
@@ -168,6 +174,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.savingsSelected < len(m.savingsDays)-1 {
 					m.savingsSelected++
 				}
+			case viewStats:
+				// Nothing to move down.
 			}
 		}
 
@@ -205,35 +213,39 @@ func (m model) viewStats() string {
 	sb.WriteString("\n\n")
 
 	sb.WriteString(normalStyle.Render("Files indexed:    "))
-	sb.WriteString(fmt.Sprintf("%d\n", m.stats.TotalFiles))
+	fmt.Fprintf(&sb, "%d\n", m.stats.TotalFiles)
 
 	sb.WriteString(normalStyle.Render("Total chunks:     "))
-	sb.WriteString(fmt.Sprintf("%d\n", m.stats.TotalChunks))
+	fmt.Fprintf(&sb, "%d\n", m.stats.TotalChunks)
 
 	sb.WriteString(normalStyle.Render("Index size:       "))
-	sb.WriteString(fmt.Sprintf("%s\n", formatBytes(m.stats.IndexSize)))
+	sb.WriteString(formatBytes(m.stats.IndexSize) + "\n")
 
 	sb.WriteString(normalStyle.Render("Last updated:     "))
+
 	if m.stats.LastUpdated.IsZero() {
 		sb.WriteString("Never\n")
 	} else {
-		sb.WriteString(fmt.Sprintf("%s\n", m.stats.LastUpdated.Format("2006-01-02 15:04:05")))
+		sb.WriteString(m.stats.LastUpdated.Format("2006-01-02 15:04:05") + "\n")
 	}
 
 	sb.WriteString(normalStyle.Render("Provider:         "))
-	sb.WriteString(fmt.Sprintf("%s (%s)\n", m.cfg.Embedder.Provider, m.cfg.Embedder.Model))
+	fmt.Fprintf(&sb, "%s (%s)\n", m.cfg.Embedder.Provider, m.cfg.Embedder.Model)
 
 	sb.WriteString(normalStyle.Render("Watcher status:   "))
+
 	if m.watchRunning {
-		sb.WriteString(fmt.Sprintf("running (PID %d)\n", m.watchPID))
+		fmt.Fprintf(&sb, "running (PID %d)\n", m.watchPID)
 	} else {
 		sb.WriteString("not running\n")
 	}
+
 	sb.WriteString(normalStyle.Render("Watcher logs:     "))
+
 	if m.watchLogFile == "" {
 		sb.WriteString("N/A\n")
 	} else {
-		sb.WriteString(fmt.Sprintf("%s\n", m.watchLogFile))
+		sb.WriteString(m.watchLogFile + "\n")
 	}
 
 	sb.WriteString("\n")
@@ -253,6 +265,7 @@ func (m model) viewFiles() string {
 	if m.height > 0 {
 		maxVisible = m.height - 10
 	}
+
 	if maxVisible < 5 {
 		maxVisible = 5
 	}
@@ -261,10 +274,8 @@ func (m model) viewFiles() string {
 	if m.selectedFile >= maxVisible {
 		start = m.selectedFile - maxVisible + 1
 	}
-	end := start + maxVisible
-	if end > len(m.files) {
-		end = len(m.files)
-	}
+
+	end := min(start+maxVisible, len(m.files))
 
 	for i := start; i < end; i++ {
 		f := m.files[i]
@@ -275,6 +286,7 @@ func (m model) viewFiles() string {
 		} else {
 			sb.WriteString(normalStyle.Render("  " + line))
 		}
+
 		sb.WriteString("\n")
 	}
 
@@ -296,6 +308,7 @@ func (m model) viewChunks() string {
 		sb.WriteString(titleStyle.Render("No chunks"))
 		sb.WriteString("\n\n")
 		sb.WriteString(helpStyle.Render("[Esc] Back  [q] Quit"))
+
 		return boxStyle.Render(sb.String())
 	}
 
@@ -320,10 +333,12 @@ func (m model) viewChunks() string {
 	}
 
 	lines := strings.Split(content, "\n")
+
 	maxLines := 12
 	if m.height > 0 {
 		maxLines = m.height - 15
 	}
+
 	if maxLines < 5 {
 		maxLines = 5
 	}
@@ -332,12 +347,14 @@ func (m model) viewChunks() string {
 		if i >= maxLines {
 			sb.WriteString(dimStyle.Render("..."))
 			sb.WriteString("\n")
+
 			break
 		}
 		// Truncate long lines
 		if len(line) > 70 {
 			line = line[:67] + "..."
 		}
+
 		sb.WriteString(dimStyle.Render(line))
 		sb.WriteString("\n")
 	}
@@ -358,6 +375,7 @@ func (m model) viewTokenSavingsView() string {
 		sb.WriteString(dimStyle.Render("No stats recorded yet."))
 		sb.WriteString("\n\n")
 		sb.WriteString(helpStyle.Render("[Esc] Back  [q] Quit"))
+
 		return boxStyle.Render(sb.String())
 	}
 
@@ -365,20 +383,22 @@ func (m model) viewTokenSavingsView() string {
 	label := normalStyle.Width(20)
 
 	sb.WriteString(label.Render("Queries"))
-	sb.WriteString(fmt.Sprintf("%d\n", s.TotalQueries))
+	fmt.Fprintf(&sb, "%d\n", s.TotalQueries)
 	sb.WriteString(label.Render("Tokens saved"))
-	sb.WriteString(fmt.Sprintf("%s\n", formatInt(s.TokensSaved)))
+	sb.WriteString(formatInt(s.TokensSaved) + "\n")
 	sb.WriteString(label.Render("Savings"))
-	sb.WriteString(fmt.Sprintf("%.1f%%\n", s.SavingsPct))
+	fmt.Fprintf(&sb, "%.1f%%\n", s.SavingsPct)
+
 	if s.CostSavedUSD != nil {
 		sb.WriteString(label.Render("Cost saved"))
-		sb.WriteString(fmt.Sprintf("~$%.4f", *s.CostSavedUSD))
+		fmt.Fprintf(&sb, "~$%.4f", *s.CostSavedUSD)
 		sb.WriteString(dimStyle.Render("  (cloud provider)"))
 		sb.WriteString("\n")
 	}
 
 	if len(m.savingsDays) > 0 {
 		sb.WriteString("\n")
+
 		colDate := 16
 		colQ := 10
 		colSaved := 16
@@ -394,24 +414,26 @@ func (m model) viewTokenSavingsView() string {
 		if m.height > 0 {
 			maxVisible = m.height - 20
 		}
+
 		if maxVisible < 3 {
 			maxVisible = 3
 		}
+
 		start := 0
 		if m.savingsSelected >= maxVisible {
 			start = m.savingsSelected - maxVisible + 1
 		}
-		end := start + maxVisible
-		if end > len(m.savingsDays) {
-			end = len(m.savingsDays)
-		}
+
+		end := min(start+maxVisible, len(m.savingsDays))
 
 		for i := start; i < end; i++ {
 			d := m.savingsDays[i]
+
 			pct := 0.0
 			if d.GrepTokens > 0 {
 				pct = float64(d.TokensSaved) / float64(d.GrepTokens) * 100
 			}
+
 			row := fmt.Sprintf("%-*s %-*d %-*s %-*.1f%%",
 				colDate, d.Date,
 				colQ, d.QueryCount,
@@ -423,6 +445,7 @@ func (m model) viewTokenSavingsView() string {
 			} else {
 				sb.WriteString(normalStyle.Render("  " + row))
 			}
+
 			sb.WriteString("\n")
 		}
 	}
@@ -450,16 +473,20 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 	// Initialize store
 	var st store.VectorStore
+
 	switch cfg.Store.Backend {
 	case "gob":
 		indexPath := config.GetIndexPath(projectRoot)
+
 		gobStore := store.NewGOBStore(indexPath)
 		if err := gobStore.Load(ctx); err != nil {
 			return fmt.Errorf("failed to load index: %w", err)
 		}
+
 		st = gobStore
 	case "postgres":
 		var err error
+
 		st, err = store.NewPostgresStore(ctx, cfg.Store.Postgres.DSN, projectRoot, cfg.Embedder.GetDimensions(), cfg.Embedder.CacheNamespace())
 		if err != nil {
 			return fmt.Errorf("failed to connect to postgres: %w", err)
@@ -469,8 +496,11 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		if collectionName == "" {
 			collectionName = store.SanitizeCollectionName(projectRoot)
 		}
+
 		namespace := store.QdrantProjectNamespace(cfg.Store.Qdrant.Collection, projectRoot)
+
 		var err error
+
 		st, err = store.NewQdrantStoreWithNamespace(ctx, cfg.Store.Qdrant.Endpoint, cfg.Store.Qdrant.Port, cfg.Store.Qdrant.UseTLS, collectionName, cfg.Store.Qdrant.APIKey, cfg.Embedder.GetDimensions(), namespace, true)
 		if err != nil {
 			return fmt.Errorf("failed to connect to qdrant: %w", err)
@@ -478,6 +508,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	default:
 		return fmt.Errorf("unknown storage backend: %s", cfg.Store.Backend)
 	}
+
 	defer st.Close()
 
 	// Get index stats
@@ -487,8 +518,11 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	}
 
 	// Load token savings stats (non-fatal)
-	var savingsSummary *stats.Summary
-	var savingsDays []stats.DaySummary
+	var (
+		savingsSummary *stats.Summary
+		savingsDays    []stats.DaySummary
+	)
+
 	statsPath := stats.StatsPath(projectRoot)
 	if entries, serr := stats.ReadAll(statsPath); serr == nil && len(entries) > 0 {
 		s := stats.Summarize(entries, cfg.Embedder.Provider)
@@ -501,6 +535,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 	if !useUI {
 		fmt.Print(renderStatusSummary(cfg, indexStats, watchStatus))
+
 		return nil
 	}
 
@@ -528,6 +563,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	// Run TUI
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err = p.Run()
+
 	return err
 }
 
@@ -535,15 +571,18 @@ func formatBytes(b int64) string {
 	if b == 0 {
 		return "N/A"
 	}
+
 	const unit = 1024
 	if b < unit {
 		return fmt.Sprintf("%d B", b)
 	}
+
 	div, exp := int64(unit), 0
 	for n := b / unit; n >= unit; n /= unit {
 		div *= unit
 		exp++
 	}
+
 	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
@@ -551,6 +590,7 @@ func truncatePath(path string, maxLen int) string {
 	if len(path) <= maxLen {
 		return path
 	}
+
 	return "..." + path[len(path)-maxLen+3:]
 }
 
@@ -569,12 +609,15 @@ func resolveWatcherRuntimeStatus(projectRoot string) watcherRuntimeStatus {
 	if err != nil {
 		return status
 	}
+
 	if len(logDirs) == 0 {
 		return status
 	}
 
 	cwd, err := os.Getwd()
+
 	var worktreeID string
+
 	if err == nil {
 		gitInfo, gitErr := git.Detect(cwd)
 		if gitErr == nil && gitInfo.WorktreeID != "" {
@@ -584,9 +627,11 @@ func resolveWatcherRuntimeStatus(projectRoot string) watcherRuntimeStatus {
 
 	for idx, logDir := range logDirs {
 		status.logDir = logDir
+
 		status.worktreeID = worktreeID
 		if worktreeID != "" {
 			pid, _ := daemon.GetRunningWorktreePID(logDir, worktreeID)
+
 			logFile := daemon.GetWorktreeLogFile(logDir, worktreeID)
 			if pid == 0 {
 				legacyPID, _ := daemon.GetRunningPID(logDir)
@@ -595,6 +640,7 @@ func resolveWatcherRuntimeStatus(projectRoot string) watcherRuntimeStatus {
 					logFile = filepath.Join(logDir, "grepai-watch.log")
 				}
 			}
+
 			status.pid = pid
 			status.running = pid > 0
 			status.logFile = logFile
@@ -604,6 +650,7 @@ func resolveWatcherRuntimeStatus(projectRoot string) watcherRuntimeStatus {
 			status.running = pid > 0
 			status.logFile = filepath.Join(logDir, "grepai-watch.log")
 		}
+
 		if status.running || idx == len(logDirs)-1 {
 			return status
 		}
@@ -619,6 +666,7 @@ func resolveWatcherCandidateLogDirs(projectRoot string) ([]string, error) {
 	}
 
 	logDirs := make([]string, 0, 2)
+
 	if projectRoot != "" {
 		hintedLogDir, readErr := readWatchLogDirHint(projectRoot)
 		if readErr == nil && hintedLogDir != "" {
@@ -630,29 +678,35 @@ func resolveWatcherCandidateLogDirs(projectRoot string) ([]string, error) {
 	}
 
 	logDirs = append(logDirs, defaultLogDir)
+
 	return logDirs, nil
 }
 
 func renderStatusSummary(cfg *config.Config, stats *store.IndexStats, watch watcherRuntimeStatus) string {
 	var sb strings.Builder
 	sb.WriteString("grepai index status\n")
-	sb.WriteString(fmt.Sprintf("Files indexed: %d\n", stats.TotalFiles))
-	sb.WriteString(fmt.Sprintf("Total chunks: %d\n", stats.TotalChunks))
-	sb.WriteString(fmt.Sprintf("Index size: %s\n", formatBytes(stats.IndexSize)))
+	fmt.Fprintf(&sb, "Files indexed: %d\n", stats.TotalFiles)
+	fmt.Fprintf(&sb, "Total chunks: %d\n", stats.TotalChunks)
+	fmt.Fprintf(&sb, "Index size: %s\n", formatBytes(stats.IndexSize))
+
 	if stats.LastUpdated.IsZero() {
 		sb.WriteString("Last updated: Never\n")
 	} else {
-		sb.WriteString(fmt.Sprintf("Last updated: %s\n", stats.LastUpdated.Format("2006-01-02 15:04:05")))
+		fmt.Fprintf(&sb, "Last updated: %s\n", stats.LastUpdated.Format("2006-01-02 15:04:05"))
 	}
-	sb.WriteString(fmt.Sprintf("Provider: %s (%s)\n", cfg.Embedder.Provider, cfg.Embedder.Model))
+
+	fmt.Fprintf(&sb, "Provider: %s (%s)\n", cfg.Embedder.Provider, cfg.Embedder.Model)
+
 	if watch.running {
-		sb.WriteString(fmt.Sprintf("Watcher: running (PID %d)\n", watch.pid))
+		fmt.Fprintf(&sb, "Watcher: running (PID %d)\n", watch.pid)
 	} else {
 		sb.WriteString("Watcher: not running\n")
 	}
+
 	if watch.logFile != "" {
-		sb.WriteString(fmt.Sprintf("Watcher log: %s\n", watch.logFile))
+		fmt.Fprintf(&sb, "Watcher log: %s\n", watch.logFile)
 	}
+
 	return sb.String()
 }
 
@@ -669,8 +723,10 @@ func loadStatusFiles(
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(files, func(i, j int) bool {
-		return files[i].Path < files[j].Path
+
+	slices.SortFunc(files, func(a, b store.FileStats) int {
+		return cmp.Compare(a.Path, b.Path)
 	})
+
 	return files, nil
 }
