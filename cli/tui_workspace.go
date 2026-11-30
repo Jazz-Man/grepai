@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -57,6 +58,7 @@ func (m workspaceCreateModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c", "q":
 			m.canceled = true
 			m.done = true
+
 			return m, tea.Quit
 		case "up", "k":
 			if m.step == workspaceStepBackend {
@@ -79,11 +81,14 @@ func (m workspaceCreateModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				ws := buildWorkspaceFromSelection(m.workspaceName, m.backendIdx, m.providerIdx)
 				m.result = ws
 				m.done = true
+
 				return m, tea.Quit
 			}
+
 			m.step++
 		}
 	}
+
 	return m, nil
 }
 
@@ -91,6 +96,7 @@ func (m workspaceCreateModel) View() string {
 	if m.width == 0 {
 		return "Loading workspace wizard..."
 	}
+
 	phases := []string{"Backend", "Provider", "Review"}
 	header := m.theme.panel.Width(m.width - 2).Render(strings.Join([]string{
 		m.theme.title.Render("workspace create UI"),
@@ -99,6 +105,7 @@ func (m workspaceCreateModel) View() string {
 	rail := m.theme.panel.Width(m.width - 2).Render(renderLifecycleRail(m.theme, phases, int(m.step)))
 	body := m.theme.panel.Width(m.width - 2).Height(m.height - 9).Render(m.renderStep())
 	footer := m.theme.panel.Width(m.width - 2).Render(m.theme.help.Render("up/down choose | enter next | b back | a apply(review) | q cancel"))
+
 	return lipgloss.JoinVertical(lipgloss.Left, header, rail, body, footer)
 }
 
@@ -106,49 +113,61 @@ func (m workspaceCreateModel) renderStep() string {
 	switch m.step {
 	case workspaceStepBackend:
 		options := []string{"postgres", "qdrant"}
-		lines := []string{m.theme.subtitle.Render("Select storage backend"), ""}
+		lines := make([]string, 0, 2+len(options))
+		lines = append(lines, m.theme.subtitle.Render("Select storage backend"), "")
+
 		for i, opt := range options {
 			prefix := "  "
+
 			style := m.theme.text
 			if i == m.backendIdx {
 				prefix = "> "
 				style = m.theme.highlight
 			}
+
 			lines = append(lines, prefix+style.Render(opt))
 		}
+
 		return strings.Join(lines, "\n")
 	case workspaceStepProvider:
 		options := []string{"ollama", "openai", "lmstudio"}
 		lines := []string{m.theme.subtitle.Render("Select embedding provider"), ""}
+
 		for i, opt := range options {
 			prefix := "  "
+
 			style := m.theme.text
 			if i == m.providerIdx {
 				prefix = "> "
 				style = m.theme.highlight
 			}
+
 			lines = append(lines, prefix+style.Render(opt))
 		}
+
 		return strings.Join(lines, "\n")
 	case workspaceStepReview:
 		ws := buildWorkspaceFromSelection(m.workspaceName, m.backendIdx, m.providerIdx)
+
 		lines := []string{
 			m.theme.subtitle.Render("Review"),
 			"",
-			m.theme.text.Render(fmt.Sprintf("Backend:  %s", ws.Store.Backend)),
-			m.theme.text.Render(fmt.Sprintf("Provider: %s", ws.Embedder.Provider)),
-			m.theme.text.Render(fmt.Sprintf("Model:    %s", ws.Embedder.Model)),
+			m.theme.text.Render("Backend:  " + ws.Store.Backend),
+			m.theme.text.Render("Provider: " + ws.Embedder.Provider),
+			m.theme.text.Render("Model:    " + ws.Embedder.Model),
 		}
 		switch ws.Store.Backend {
 		case "postgres":
-			lines = append(lines, m.theme.text.Render(fmt.Sprintf("DSN:      %s", ws.Store.Postgres.DSN)))
+			lines = append(lines, m.theme.text.Render("DSN:      "+ws.Store.Postgres.DSN))
 		case "qdrant":
 			lines = append(lines,
-				m.theme.text.Render(fmt.Sprintf("Qdrant endpoint: %s", ws.Store.Qdrant.Endpoint)),
+				m.theme.text.Render("Qdrant endpoint: "+ws.Store.Qdrant.Endpoint),
 				m.theme.text.Render(fmt.Sprintf("Qdrant port:     %d", ws.Store.Qdrant.Port)),
 			)
 		}
+
 		lines = append(lines, "", m.theme.info.Render("Press A (or Enter) to create workspace."))
+
 		return strings.Join(lines, "\n")
 	default:
 		return ""
@@ -162,6 +181,7 @@ func buildWorkspaceFromSelection(name string, backendIdx, providerIdx int) *conf
 	}
 
 	provider := "ollama"
+
 	switch providerIdx {
 	case 1:
 		provider = "openai"
@@ -176,23 +196,28 @@ func buildWorkspaceFromSelection(name string, backendIdx, providerIdx int) *conf
 			Projects: []config.ProjectEntry{},
 		}
 	}
+
 	return ws
 }
 
 func createWorkspaceTUI(workspaceName string) (*config.Workspace, error) {
 	model := newWorkspaceCreateModel(workspaceName)
 	program := tea.NewProgram(model, tea.WithAltScreen())
+
 	finalModel, err := program.Run()
 	if err != nil {
 		return nil, err
 	}
+
 	result, ok := finalModel.(workspaceCreateModel)
 	if !ok {
-		return nil, fmt.Errorf("unexpected workspace create model type")
+		return nil, errors.New("unexpected workspace create model type")
 	}
+
 	if result.canceled || result.result == nil {
-		return nil, fmt.Errorf("workspace creation canceled")
+		return nil, errors.New("workspace creation canceled")
 	}
+
 	return result.result, nil
 }
 
@@ -218,6 +243,7 @@ func newWorkspaceStatusModel(cfg *config.WorkspaceConfig, onlyName string) works
 		if onlyName != "" && ws.Name != onlyName {
 			continue
 		}
+
 		model.workspaces = append(model.workspaces, ws)
 		model.entries = append(model.entries, fmt.Sprintf("%s (%s, %d projects)", ws.Name, ws.Store.Backend, len(ws.Projects)))
 	}
@@ -251,6 +277,7 @@ func (m workspaceStatusModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+
 	return m, nil
 }
 
@@ -258,6 +285,7 @@ func (m workspaceStatusModel) View() string {
 	if m.width == 0 {
 		return "Loading workspace status UI..."
 	}
+
 	if len(m.workspaces) == 0 {
 		return renderActionCard(
 			m.theme,
@@ -269,22 +297,19 @@ func (m workspaceStatusModel) View() string {
 	}
 
 	contentWidth := m.width - 2
-	contentHeight := m.height - 5
-	if contentHeight < 6 {
-		contentHeight = 6
-	}
+
+	contentHeight := max(m.height-5, 6)
 	if contentWidth < 60 {
 		topH, bottomH := panelHeights(contentHeight)
 		listPanel := renderSelectableList(m.theme, "Workspaces", m.entries, m.selected, contentWidth, topH)
 		detailPanel := m.renderWorkspaceDetail(contentWidth, bottomH)
 		footer := m.theme.panel.Width(contentWidth).Render(m.theme.help.Render("up/down select | q quit"))
+
 		return lipgloss.JoinVertical(lipgloss.Left, listPanel, detailPanel, footer)
 	}
 
-	leftW := int(float64(contentWidth) * 0.45)
-	if leftW < 30 {
-		leftW = 30
-	}
+	leftW := max(int(float64(contentWidth)*0.45), 30)
+
 	rightW := contentWidth - leftW
 	if rightW < 30 {
 		rightW = 30
@@ -294,6 +319,7 @@ func (m workspaceStatusModel) View() string {
 	listPanel := renderSelectableList(m.theme, "Workspaces", m.entries, m.selected, leftW, contentHeight)
 	detailPanel := m.renderWorkspaceDetail(rightW, contentHeight)
 	footer := m.theme.panel.Width(contentWidth).Render(m.theme.help.Render("up/down select | q quit"))
+
 	return lipgloss.JoinVertical(lipgloss.Left, lipgloss.JoinHorizontal(lipgloss.Top, listPanel, detailPanel), footer)
 }
 
@@ -302,8 +328,8 @@ func (m workspaceStatusModel) renderWorkspaceDetail(width, height int) string {
 	lines := []string{
 		m.theme.subtitle.Render("Workspace Detail"),
 		"",
-		m.theme.text.Render(fmt.Sprintf("Name: %s", ws.Name)),
-		m.theme.text.Render(fmt.Sprintf("Backend: %s", ws.Store.Backend)),
+		m.theme.text.Render("Name: " + ws.Name),
+		m.theme.text.Render("Backend: " + ws.Store.Backend),
 		m.theme.text.Render(fmt.Sprintf("Provider: %s (%s)", ws.Embedder.Provider, ws.Embedder.Model)),
 		m.theme.text.Render(fmt.Sprintf("Projects: %d", len(ws.Projects))),
 	}
@@ -311,24 +337,32 @@ func (m workspaceStatusModel) renderWorkspaceDetail(width, height int) string {
 	if m.logDir != "" {
 		pid, _ := daemon.GetRunningWorkspacePID(m.logDir, ws.Name)
 		if pid > 0 {
-			lines = append(lines, m.theme.ok.Render(fmt.Sprintf("Watcher: running (PID %d)", pid)))
-			lines = append(lines, m.theme.text.Render(fmt.Sprintf("Log file: %s", daemon.GetWorkspaceLogFile(m.logDir, ws.Name))))
+			lines = append(lines,
+				m.theme.ok.Render(fmt.Sprintf("Watcher: running (PID %d)", pid)),
+				m.theme.text.Render("Log file: "+daemon.GetWorkspaceLogFile(m.logDir, ws.Name)),
+			)
 		} else {
 			lines = append(lines, m.theme.muted.Render("Watcher: not running"))
 		}
 	}
 
 	lines = append(lines, "")
+
 	for _, p := range ws.Projects {
 		exists := "ok"
 		style := m.theme.ok
+
 		if _, err := os.Stat(p.Path); os.IsNotExist(err) {
 			exists = "missing"
 			style = m.theme.danger
 		}
-		lines = append(lines, fmt.Sprintf("- %s", p.Name))
-		lines = append(lines, fmt.Sprintf("  %s %s", style.Render(exists), m.theme.muted.Render(p.Path)))
+
+		lines = append(lines,
+			"- "+p.Name,
+			fmt.Sprintf("  %s %s", style.Render(exists), m.theme.muted.Render(p.Path)),
+		)
 	}
+
 	return m.theme.panel.Width(width).Height(height).Render(strings.Join(lines, "\n"))
 }
 
@@ -337,8 +371,10 @@ func runWorkspaceStatusUI(cfg *config.WorkspaceConfig, args []string) error {
 	if len(args) > 0 {
 		onlyName = args[0]
 	}
+
 	model := newWorkspaceStatusModel(cfg, onlyName)
 	program := tea.NewProgram(model, tea.WithAltScreen())
 	_, err := program.Run()
+
 	return err
 }
