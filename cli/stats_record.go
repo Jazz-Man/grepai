@@ -22,6 +22,7 @@ func recordStatsEntry(projectRoot string, entry stats.Entry) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+
 		_ = stats.NewRecorder(projectRoot).Record(ctx, entry)
 	}()
 
