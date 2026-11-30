@@ -75,6 +75,7 @@ linters:
     - err113 # 200 of 203 findings need a new sentinel error; 3 carry a fix
     - musttag # 2: YAML-first config structs that are also read from JSON
     - nilnil # 16: (nil, nil) means "not found" in this module
+    - intrange # modernize makes the same rewrite where it is safe; on the 16 loops with an int() bound intrange's fixer drops the conversion and the build breaks
     - noinlineerr # its fixer redeclares err and breaks the build; 880 of 1,430 findings carry no fix
     - recvcheck # 4: Bubble Tea models mix receiver types
     - testableexamples # 6: daemon start-up examples that have no output
@@ -113,10 +114,13 @@ linters:
     misspell:
       locale: US
     staticcheck:
-      # Every check. ST1000 and ST1020 to ST1022 are hidden by the comments
-      # exclusion preset.
+      # Every check but one. ST1000 and ST1020 to ST1022 are hidden by the
+      # comments exclusion preset.
       checks:
         - all
+        # Its fix turns a break that leaves a loop into a break that leaves the
+        # new switch. TestRegexExtractor_ExtractReferences_FSharp caught it.
+        - -QF1003
     gocritic:
       enabled-tags:
         - diagnostic
