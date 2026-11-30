@@ -1,11 +1,11 @@
 ---
 # grepai-1px6
 title: 'Optimize prompt: strict golangci-lint configuration'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-11-29T09:28:36Z
-updated_at: 2026-11-30T11:33:49Z
+updated_at: 2026-11-30T12:10:24Z
 ---
 
 Turn the owner's draft instructions (strictest adequate golangci-lint rules for grepai: performance and security first, API misuse second, warn to error and info to warning, false-positive policy) into a production-ready prompt, grounded in verified facts about the installed linter (v2.15.0), the current .golangci.yml and the wiring in Makefile and CI.
@@ -181,11 +181,11 @@ Reopened by the owner on 2026-11-29. The steps are those of `<procedure>` in the
 - [x] Decisions: the owner answered on 2026-11-30 (CI untouched, autofix A+B, git rule, the rest as proposed)
 - [x] Step 1, inventory: a row for each of the 115 linters (tier, autofix, deprecated, decision, reason)
 - [x] Step 2, measure: raw run grouped by linter; a sample of each linter's findings sorted
-- [ ] Step 3, decide: decision table filled; trigger snippets for tier 1 and 2 rules that report nothing
+- [x] Step 3, decide: decision table filled; trigger snippets for tier 1 and 2 rules that report nothing
 - [x] Step 4, `.golangci.yml` written, a comment on every non-default decision
-- [ ] Step 5, findings closed in code, tier by tier; `make test-ast` after each batch
-- [ ] Step 6, acceptance: config verify, make lint, proof of life, nolint directives, tests, diff stat
-- [ ] Step 7, report; a follow-up bean offered for each open item
+- [x] Step 5, findings closed in code, tier by tier; `make test-ast` after each batch
+- [x] Step 6, acceptance: config verify, make lint, proof of life, nolint directives, tests, diff stat
+- [x] Step 7, report; a follow-up bean offered for each open item
 
 ## Decision table (proposal, 2026-11-30)
 
@@ -303,3 +303,57 @@ A copy of the scratch directory is in `~/.cache/grepai-lint-work/lintwork` (`/tm
 The five agents started (the spawn works again): cli part 1, cli part 2, config with daemon, stats, updater and internal/fileutil, trace with store, framework and indexer, embedder with rpg and mcp. While they run, done outside their packages: the three `git` sites of G204 carry a `nolint` with the reason; the `fsharp` and `zig` bindings use a block comment for the cgo preamble (the line-comment form tripped three comment linters) and a blank line before `return`; the comment in `git/remote.go` that gocritic took for commented-out code is reworded. `Makefile`: `lint` runs twice (the second time with `--build-tags treesitter`), `fmt` runs `golangci-lint fmt`, `pre-commit` reuses `lint`. `CONTRIBUTING.md` says that `make lint` needs a C compiler.
 
 Still to do by hand after the agents, all in their packages: `exhaustive` outside tests (cli/status.go, cli/tui_init.go, config/validate.go), gosec G122 in `indexer/scanner.go` (os.Root), G204 in `cli/watch.go`, G115 and G101 in tests, `exec.Command` to `exec.CommandContext` in `daemon/daemon.go`, the gocritic findings (append chains, prealloc, defer in a loop, two lipgloss styles by pointer, and the small test ones), `makezero` in `indexer/indexer.go`, the revive findings that are not mechanical, `ST1005`, `S1017`, the remaining `QF1001`, the doc comments, `unused` (`intPtr`), `wastedassign`, `fatcontext`, `mirror`, the `real` variable, `thelper`. Then a last pass of wsl_v5 and nlreturn, `golangci-lint fmt`, the CHANGELOG entry and the acceptance.
+
+## Summary of Changes
+
+Done on 2026-11-30, on branch `feature/lint`.
+
+### Result
+
+- Added afterwards at the request of the owner: `print-issued-lines: false`, so the lint output has one line per finding without the source line (6 findings: 12 lines instead of 18). `config verify` passes and `make lint` is green.
+- `.golangci.yml` runs 60 of the 115 linters of golangci-lint 2.15.0; each of the other 55 is off with its reason in the config. Six exclusion rules and two presets (`comments`, `std-error-handling`) remain. `golangci-lint config verify` passes.
+- The full config reports 0 issues with the `treesitter` tag and without it. `make lint` runs both and is green.
+- 268 Go files changed, about 8,200 lines added and 1,600 removed, 152 of the files tests.
+- Tests: in the agent sandbox `make test` and `make test-ast` fail on the same 20 tests as before any change (they run `git init` or create `vendor`, which the sandbox refuses). The owner's native `make test && make test-ast` exited 0.
+
+### Configuration
+
+- `linters.default: all`. Off: 3 deprecated, 8 for libraries the module does not use, 5 that need a policy the project does not have, 29 style linters without a fixer, 10 whose findings were all one kind of false positive (contextcheck, containedctx, dupword, err113, musttag, nilnil, intrange, noinlineerr, recvcheck, testableexamples).
+- govet: every analyzer but `shadow` and `fieldalignment`. staticcheck: every check but QF1003. gosec: G104, G304 and G602 off with reasons; G204 stays on with a `nolint` and a reason on the four `git` calls and the daemon self-start; permission rules accept 0755 directories and 0755 and 0644 files. gocritic: diagnostic and performance tags, copy threshold 512 bytes, TUI models excluded. revive: the default rules plus 38. nolintlint asks for the linter name and a reason.
+- `severity.default: error`, `uniq-by-line: false`, no issue limits, `relative-path-mode: gitroot`, goimports as the formatter.
+
+### Fixers
+
+Applied one linter at a time with a build after each: errorlint, perfsprint, protogetter, staticcheck (QF1001 and QF1012), modernize, usestdlibvars, canonicalheader, copyloopvar, nolintlint, godot, tagalign, embeddedstructfieldcheck, nlreturn, wsl_v5.
+
+Five fixers produced code that was wrong; each step was undone and the linter switched off with its reason: intrange dropped an `int()` conversion from a loop bound, the fatcontext fix left a variable unused, staticcheck QF1003 turned a `break` out of a loop into a `break` out of a switch (caught by `TestRegexExtractor_ExtractReferences_FSharp`), dupword edited six string literals in test fixtures, noinlineerr redeclared `err`.
+
+### Hand fixes
+
+231 mechanical ones by five agents on lists that shared no file (checked errors in tests, `t.TempDir` and `t.Setenv`, `slices` sorting, formatting calls without arguments, exhaustive switches in tests). The rest by hand, among them:
+
+- gosec G122: the scanner reads through `os.Root`, and `TestScanner_SymlinkLeavingRootIsNotIndexed` pins it. A link that leaves the project is skipped and listed as `symbolic link not followed`.
+- `defer` out of two loops, one `fatcontext`, the operation context of the mutation fence created before its closure and released on failure, `context.Context` first in `startProjectWatch`, two `lipgloss` styles passed by pointer, `makezero` in the chunk merge, three `int` to `int32` narrowing conversions in tests, capitalized Ollama error messages, doc comments, a second package comment in `daemon`, a comment gocritic took for code.
+- Eight `//nolint` directives in the tree carry a reason; none was added by an agent. Two helper cleanups left behind by the fixers were rewritten by hand (`formatInt`, the builders in the AST chunker test).
+
+### Makefile, docs
+
+- `lint` runs twice, the second time with `--build-tags treesitter`; `fmt` runs `golangci-lint fmt`; `pre-commit` reuses `lint`.
+- `go` runs through `rtk` when it is installed, with the exit code passing through: `make test` went from thousands of lines to 67. Plain `go` under `CI=true`, without `rtk` on the machine, and with `NO_RTK=1`. `golangci-lint` is not routed: rtk 1.2.1 answers 0 for a run with findings and prints one line of them.
+- `CONTRIBUTING.md` says that `make lint` needs a C compiler; `AGENTS.md` names `NO_RTK=1`; the CHANGELOG has the entries.
+
+### Verification record
+
+- Proof of life on a scratch package with one violation per linter, deleted afterwards: 31 linters reported. gosec reported G101, G103, G115, G116, G118, G122, G204, G301, G302, G306, G404 and G702.
+- Not triggered by a sample although enabled: gosec G307 and G703, asasalint, nosprintfhostport, nilnesserr, reassign.
+- Raw string literals compared with HEAD: only the struct tag alignment in `cli/workspace.go` and the four removed tags in `config/config.go`.
+- Smoke run of the new binary on the existing index: `version`, `config validate`, `search`, `trace callers` answer.
+- Not done: CI was out of scope by the owner's decision; the MCP server and the watcher still run the binary from before the change until they are restarted.
+
+## Follow-ups offered, not created
+
+- Links with an absolute target are not followed even when they point inside the project (a rule of `os.Root`); a resolve-and-confine fallback would keep them.
+- Content reads outside the scanner still follow links: the snippet read in `rpg/query.go` and the ignore files in `indexer/gitignore.go`.
+- An import policy for depguard, forbidigo, gomodguard_v2 and importas.
+- `cli/watch.go` keeps a function under `//nolint:unused` for a refactor announced by upstream.
+- `warn-unused: true` prints six lines when a lint run covers none of the excluded paths, for example `golangci-lint run ./stats/...`; a full run prints none.
