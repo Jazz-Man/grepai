@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: normal
 created_at: 2026-11-29T09:28:36Z
-updated_at: 2026-11-29T09:52:58Z
+updated_at: 2026-11-29T10:04:12Z
 ---
 
 Turn the owner's draft instructions (strictest adequate golangci-lint rules for grepai: performance and security first, API misuse second, warn to error and info to warning, false-positive policy) into a production-ready prompt, grounded in verified facts about the installed linter (v2.15.0), the current .golangci.yml and the wiring in Makefile and CI.
@@ -103,7 +103,7 @@ Send the eight questions in <decisions> in one message first. Then:
 2. Measure. Run all linters once for raw counts: a scratch config outside the repo (`version: "2"`, `linters.default: all`, no exclusions), flags `--max-issues-per-linter 0 --max-same-issues 0 --output.json.path=<file>`, then group the JSON by linter. Fall back to `--enable-only <name>` for a linter that fails. Read a sample of each linter's findings and sort it: true positive, false positive, style.
 3. Decide. Fill the table. For each tier 1 and 2 rule that reports nothing, write the snippet that would trigger it.
 4. Write the config. A comment on every non-default decision, with the tier and the reason. The reasons live in the config; there is no second document.
-5. Close the findings in code. First the fixers: under the final config, run `golangci-lint run --fix` and `golangci-lint fmt`. Then the rest by hand, tier by tier. Before the fixer pass, copy the Go sources to a directory outside the repo: git is read-only for you, so there is no `git checkout` to undo with. Run `make test-ast` after each batch. If a batch breaks the tests, find the linter behind it with `golangci-lint run --enable-only <linter> --fix`.
+5. Close the findings in code, one linter at a time (owner, 2026-11-29). Enable the linter in the config, run `golangci-lint run --fix` and `golangci-lint fmt`, read the diff, and move to the next. Linters with autofix come first: the fixer does the work. Then the rest by hand, tier by tier. After each linter, build with and without the `treesitter` tag and run `make lint`. After each tier, run `make test-ast`; if it breaks, the linters of that tier are the suspects.
 6. Verify (<acceptance>).
 7. Report (<output_format>).
 
@@ -161,7 +161,8 @@ Wrong: gosec reports 393 times, so `gosec.excludes` gets G104 and G304. Right: r
 </output_format>
 
 <constraints>
-- git is read-only for you; the owner commits.
+- git (owner, 2026-11-29): merge, rebase, reset, revert, checkout, switch, stash, cherry-pick, restore and clean are yours to use. Staging, commits and pushes stay with the owner.
+- Before you rely on a git undo, test it: `git reset -q --soft HEAD` must exit 0. In a sandbox that denies writes under `.git` it fails with `Operation not permitted`, and `git clean` is the only one of the ten that works. Then no step may need undoing: one linter per step, and every diff read.
 - Dependencies are read-only. Do not install, upgrade or pin golangci-lint, and do not add it to `go.mod`.
 - Never run `grepai index` or `grepai watch`.
 - CI/CD is out of scope (owner, 2026-11-29). Do not edit `.github/workflows/`; the pipeline will be reworked later. The config still has to be valid for the CI version, v2.15.0.
