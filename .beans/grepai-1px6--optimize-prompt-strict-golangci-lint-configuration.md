@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: normal
 created_at: 2026-11-29T09:28:36Z
-updated_at: 2026-11-30T10:50:41Z
+updated_at: 2026-11-30T11:33:49Z
 ---
 
 Turn the owner's draft instructions (strictest adequate golangci-lint rules for grepai: performance and security first, API misuse second, warn to error and info to warning, false-positive policy) into a production-ready prompt, grounded in verified facts about the installed linter (v2.15.0), the current .golangci.yml and the wiring in Makefile and CI.
@@ -182,7 +182,7 @@ Reopened by the owner on 2026-11-29. The steps are those of `<procedure>` in the
 - [x] Step 1, inventory: a row for each of the 115 linters (tier, autofix, deprecated, decision, reason)
 - [x] Step 2, measure: raw run grouped by linter; a sample of each linter's findings sorted
 - [ ] Step 3, decide: decision table filled; trigger snippets for tier 1 and 2 rules that report nothing
-- [ ] Step 4, `.golangci.yml` written, a comment on every non-default decision
+- [x] Step 4, `.golangci.yml` written, a comment on every non-default decision
 - [ ] Step 5, findings closed in code, tier by tier; `make test-ast` after each batch
 - [ ] Step 6, acceptance: config verify, make lint, proof of life, nolint directives, tests, diff stat
 - [ ] Step 7, report; a follow-up bean offered for each open item
@@ -261,3 +261,45 @@ On with no finding (32): asasalint, asciicheck, bidichk, bodyclose, durationchec
 4. About 640 code-changing fixes (modernize, perfsprint, intrange, staticcheck, errorlint, protogetter, canonicalheader, usestdlibvars), verified by tests after each batch.
 5. Tests get the same strictness: 164 of the 430 hand edits are in tests.
 6. The `treesitter` run adds 399 findings that the untagged run cannot see.
+
+## Progress log
+
+### 2026-11-30, before a session restart
+
+Working tree: branch `feature/lint`, 264 files changed, nothing committed (the owner commits). It builds with and without the `treesitter` tag. `make test-ast` and `go test -race ./...` fail on exactly the 20 tests that fail before any change in the agent sandbox (they run `git init` or create a `vendor` directory; natively they pass).
+
+Done:
+
+- `.golangci.yml` rewritten as proposed, plus four linters switched off after measurement: noinlineerr, intrange, dupword and staticcheck QF1003 (reasons in the config comments). `golangci-lint config verify` passes.
+- Fixers applied one linter at a time, both tag sets, with a build after each: errorlint, perfsprint, protogetter, staticcheck (QF1001 and QF1012), modernize, usestdlibvars, canonicalheader, copyloopvar, nolintlint, godot, tagalign, embeddedstructfieldcheck, nlreturn, wsl_v5; then `golangci-lint fmt` (goimports).
+- What the fixers broke and what was done: intrange dropped an `int()` conversion (step undone); the fatcontext fix left a variable unused (undone); staticcheck QF1003 turned a `break` out of a loop into a `break` out of a switch (eight conversions reverted by hand, QF1003 off); dupword edited six string literals in test fixtures (restored from HEAD, dupword off).
+
+Remaining: 356 findings, all by hand. Regenerate the list from the repo root with both tag sets, because the untagged run misses 7 files and the tagged run misses 2:
+
+    golangci-lint run --build-tags treesitter --output.json.path=a.json ./...
+    golangci-lint run --output.json.path=b.json ./...
+
+By linter: revive 100, errcheck 87, usetesting 56, gocritic 24, exhaustive 20, wsl_v5 19, gosec 12, prealloc 8, staticcheck 6, godoclint 4, godot 3, makezero 3, nlreturn 2, predeclared 2, thelper 2, unused 2, wastedassign 2, fatcontext 1, mirror 1, noctx 1, nolintlint 1.
+
+Plan for the rest:
+
+1. The mechanical classes by package, in parallel agents on five lists that share no file: cli part 1, cli part 2, config with daemon, stats, updater and internal/fileutil, trace with store, framework and indexer, embedder with rpg and mcp. One agent (cli part 1) ran for a minute and was stopped when the session was restarted; its files compile and 35 of its 59 findings remain. Fix per class: errcheck in tests to a `t.Fatalf` check; usetesting to `t.TempDir`, `t.Chdir`, `t.Setenv`; use-slices-sort to `slices.Sort` or `slices.SortFunc` with `cmp.Compare` (`cmp.Or` for several keys); unnecessary-format to `errors.New`, `t.Fatal`, `t.Error`, `fmt.Print`; exhaustive in tests to a `default:` clause.
+2. The rest by hand, tier by tier. The one real security finding is gosec G122 at `indexer/scanner.go` (a read through a symlink inside the WalkDir callback): fix with `os.Root`. The four git sites of G204 get a `//nolint:gosec` with the reason; `daemon/daemon.go` switches `exec.Command` to `exec.CommandContext`.
+3. Then wsl_v5 and nlreturn once more for the new lines, `golangci-lint fmt`, the Makefile `lint` target run twice (the second time with `--build-tags treesitter`), a CHANGELOG entry, and the acceptance: both tag sets at 0 issues, proof of life for the tier 1 and 2 linters that report nothing, the nolint directives, the tests against the sandbox baseline, `make build` and a smoke run.
+
+Environment facts for the agent sandbox:
+
+- Set `GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint" GOCACHE="$TMPDIR/gocache" GO_TELEMETRY_DIR="$TMPDIR/gotelemetry" GOTOOLCHAIN=local` for every Go and golangci-lint command.
+- Scratch files live under `$TMPDIR/lintwork` and may be gone after a restart; everything there can be regenerated. `cmp.sh <label>` compares `test-<label>-{ast,notag}.log` with the baseline logs. `rawlits/` builds a checker that lists Go files whose raw string literals differ from HEAD (expected: `cli/workspace.go` only, a struct tag alignment). `steps/` holds the cumulative diff after every fixer step; `hand/` holds the agent lists.
+- A `go.mod` cannot be created under `$TMPDIR` (the sandbox denies dependency manifests), so there is no scratch copy of the module: measure with `-c <scratch config>` against the real tree.
+- Process substitution fails in this shell, and zsh treats unquoted parentheses in `case` patterns as globbing: write such logic as a bash script.
+
+Stop for a system reboot, 2026-11-30. Nothing is running. The tree is as described above (it builds; the tests fail only on the 20 sandbox tests). Two more attempts to start the five agents failed with `fork failed: Device not configured`, before any agent ran, so all five lists are still to do.
+
+A copy of the scratch directory is in `~/.cache/grepai-lint-work/lintwork` (`/tmp` may not survive the reboot): `steps/` with the cumulative diff after every fixer step, the baseline test logs, the scripts (`cmp.sh`, `build.sh`, `step.sh`, `runsteps.sh`, the jq filters), `rawlits/main.go`, the measurement JSON files, and `hand/` with the five agent lists and the baseline failing tests. After the reboot, point `$TMPDIR/lintwork` at that copy or work from it directly; the Go and golangci-lint caches have to be rebuilt (the first `make test-ast` takes a few minutes).
+
+### 2026-11-30, after the reboot
+
+The five agents started (the spawn works again): cli part 1, cli part 2, config with daemon, stats, updater and internal/fileutil, trace with store, framework and indexer, embedder with rpg and mcp. While they run, done outside their packages: the three `git` sites of G204 carry a `nolint` with the reason; the `fsharp` and `zig` bindings use a block comment for the cgo preamble (the line-comment form tripped three comment linters) and a blank line before `return`; the comment in `git/remote.go` that gocritic took for commented-out code is reworded. `Makefile`: `lint` runs twice (the second time with `--build-tags treesitter`), `fmt` runs `golangci-lint fmt`, `pre-commit` reuses `lint`. `CONTRIBUTING.md` says that `make lint` needs a C compiler.
+
+Still to do by hand after the agents, all in their packages: `exhaustive` outside tests (cli/status.go, cli/tui_init.go, config/validate.go), gosec G122 in `indexer/scanner.go` (os.Root), G204 in `cli/watch.go`, G115 and G101 in tests, `exec.Command` to `exec.CommandContext` in `daemon/daemon.go`, the gocritic findings (append chains, prealloc, defer in a loop, two lipgloss styles by pointer, and the small test ones), `makezero` in `indexer/indexer.go`, the revive findings that are not mechanical, `ST1005`, `S1017`, the remaining `QF1001`, the doc comments, `unused` (`intPtr`), `wastedassign`, `fatcontext`, `mirror`, the `real` variable, `thelper`. Then a last pass of wsl_v5 and nlreturn, `golangci-lint fmt`, the CHANGELOG entry and the acceptance.
