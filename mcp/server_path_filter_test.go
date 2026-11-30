@@ -10,7 +10,7 @@ import (
 	storelib "github.com/yoanbernabeu/grepai/store"
 )
 
-// MockMCPStore is a mock VectorStore for MCP tests
+// MockMCPStore is a mock VectorStore for MCP tests.
 type MockMCPStore struct {
 	chunks map[string]storelib.Chunk
 }
@@ -25,6 +25,7 @@ func (m *MockMCPStore) SaveChunks(ctx context.Context, chunks []storelib.Chunk) 
 	for _, chunk := range chunks {
 		m.chunks[chunk.ID] = chunk
 	}
+
 	return nil
 }
 
@@ -34,22 +35,26 @@ func (m *MockMCPStore) DeleteByFile(ctx context.Context, filePath string) error 
 			delete(m.chunks, id)
 		}
 	}
+
 	return nil
 }
 
 func (m *MockMCPStore) Search(ctx context.Context, queryVector []float32, limit int, opts storelib.SearchOptions) ([]storelib.SearchResult, error) {
 	results := make([]storelib.SearchResult, 0)
+
 	for _, chunk := range m.chunks {
 		// Filter by path prefix if provided
 		if opts.PathPrefix != "" && len(chunk.FilePath) < len(opts.PathPrefix) {
 			continue
 		}
+
 		if opts.PathPrefix != "" && chunk.FilePath[:len(opts.PathPrefix)] != opts.PathPrefix {
 			continue
 		}
 
 		// Simple similarity score based on vector
 		score := float32(0)
+
 		for i := range queryVector {
 			if i < len(chunk.Vector) {
 				score += queryVector[i] * chunk.Vector[i]
@@ -65,6 +70,7 @@ func (m *MockMCPStore) Search(ctx context.Context, queryVector []float32, limit 
 			break
 		}
 	}
+
 	return results, nil
 }
 
@@ -82,17 +88,21 @@ func (m *MockMCPStore) DeleteDocument(ctx context.Context, filePath string) erro
 
 func (m *MockMCPStore) ListDocuments(ctx context.Context) ([]string, error) {
 	seen := make(map[string]struct{})
+
 	docs := make([]string, 0, len(m.chunks))
 	for _, chunk := range m.chunks {
 		if chunk.FilePath == "" {
 			continue
 		}
+
 		if _, ok := seen[chunk.FilePath]; ok {
 			continue
 		}
+
 		seen[chunk.FilePath] = struct{}{}
 		docs = append(docs, chunk.FilePath)
 	}
+
 	return docs, nil
 }
 
@@ -125,10 +135,11 @@ func (m *MockMCPStore) GetAllChunks(ctx context.Context) ([]storelib.Chunk, erro
 	for _, chunk := range m.chunks {
 		chunks = append(chunks, chunk)
 	}
+
 	return chunks, nil
 }
 
-// MockMCPEmbedder is a mock embedder for MCP tests
+// MockMCPEmbedder is a mock embedder for MCP tests.
 type MockMCPEmbedder struct{}
 
 func (m *MockMCPEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
@@ -140,6 +151,7 @@ func (m *MockMCPEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]f
 	for i := range texts {
 		result[i] = []float32{0.9, 0.1, 0.0}
 	}
+
 	return result, nil
 }
 
@@ -151,7 +163,7 @@ func (m *MockMCPEmbedder) Close() error {
 	return nil
 }
 
-// TestMCPSearchWithPathParameter tests the path parameter in MCP search
+// TestMCPSearchWithPathParameter tests the path parameter in MCP search.
 func TestMCPSearchWithPathParameter(t *testing.T) {
 	ctx := context.Background()
 	mockStore := NewMockMCPStore()
@@ -271,6 +283,7 @@ func TestMCPSearchWithPathParameter(t *testing.T) {
 				for _, r := range results {
 					resultFiles[r.Chunk.FilePath] = true
 				}
+
 				for _, file := range tt.wantFiles {
 					if !resultFiles[file] {
 						t.Errorf("expected file %s not in results", file)
@@ -291,7 +304,7 @@ func TestMCPSearchWithPathParameter(t *testing.T) {
 	}
 }
 
-// TestMCPSearchPathWithLimit tests path filtering combined with result limit
+// TestMCPSearchPathWithLimit tests path filtering combined with result limit.
 func TestMCPSearchPathWithLimit(t *testing.T) {
 	ctx := context.Background()
 	mockStore := NewMockMCPStore()

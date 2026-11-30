@@ -22,6 +22,7 @@ func TestHandleTraceCallersFromStores_should_resolve_symbols_like_cli(t *testing
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := ss.SaveFile(ctx, "b.php", []trace.Symbol{
 		{Name: "execute", Kind: "method", File: "b.php", Line: 3, Language: "php"},
 		{Name: "handle", Kind: "method", File: "b.php", Line: 10, Language: "php"},
@@ -37,6 +38,7 @@ func TestHandleTraceCallersFromStores_should_resolve_symbols_like_cli(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		var out struct {
 			Symbol  *trace.Symbol `json:"symbol"`
 			Callers []struct {
@@ -46,12 +48,15 @@ func TestHandleTraceCallersFromStores_should_resolve_symbols_like_cli(t *testing
 		if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &out); err != nil {
 			t.Fatal(err)
 		}
+
 		refs, _ := ss.LookupCallers(ctx, "execute")
 		syms, _ := ss.LookupSymbol(ctx, "execute")
+
 		want := trace.PickTargetSymbol(syms, refs)
 		if out.Symbol == nil || out.Symbol.File != want.File || want.File != "b.php" {
 			t.Fatalf("compact=%v: target symbol %+v, CLI picks %s", compact, out.Symbol, want.File)
 		}
+
 		if len(out.Callers) != 1 || out.Callers[0].Symbol.File != "b.php" {
 			t.Fatalf("compact=%v: caller symbol should be resolved in b.php, got %+v", compact, out.Callers)
 		}
@@ -63,12 +68,14 @@ func TestHandleTraceCallersFromStores_should_resolve_symbols_like_cli(t *testing
 func TestHandleTraceCallersFromStores_should_resolve_callers_in_their_own_store(t *testing.T) {
 	ctx := context.Background()
 	api := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
+
 	web := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	if err := web.SaveFile(ctx, "src/main.go", []trace.Symbol{
 		{Name: "handle", Kind: "function", File: "src/main.go", Line: 3, Language: "go"},
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := api.SaveFile(ctx, "src/main.go", []trace.Symbol{
 		{Name: "handle", Kind: "function", File: "src/main.go", Line: 40, Language: "go"},
 		{Name: "save", Kind: "function", File: "src/main.go", Line: 60, Language: "go"},
@@ -79,14 +86,17 @@ func TestHandleTraceCallersFromStores_should_resolve_callers_in_their_own_store(
 	}
 
 	s := &Server{}
+
 	res, err := s.handleTraceCallersFromStores(ctx, "", "save", false, "json", []trace.SymbolStore{web, api})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var out trace.TraceResult
 	if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &out); err != nil {
 		t.Fatal(err)
 	}
+
 	if len(out.Callers) != 1 || out.Callers[0].Symbol.Line != 40 {
 		t.Fatalf("expected caller handle at src/main.go:40 from its own store, got %+v", out.Callers)
 	}

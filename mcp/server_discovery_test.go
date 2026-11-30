@@ -16,7 +16,6 @@ import (
 func TestDiscoveryToolsCompile(t *testing.T) {
 	// This test primarily checks that the code compiles and the Server type
 	// has the new handler methods.
-
 	server := &Server{
 		projectRoot:   "/tmp/test",
 		workspaceName: "test",
@@ -32,9 +31,9 @@ func TestDiscoveryToolsCompile(t *testing.T) {
 	// 3. The signatures match what MCP expects
 }
 
-// TestEncodeOutput verifies the output formatting for both JSON and TOON formats
+// TestEncodeOutput verifies the output formatting for both JSON and TOON formats.
 func TestEncodeOutput(t *testing.T) {
-	data := map[string]interface{}{
+	data := map[string]any{
 		"name":   "test",
 		"value":  42,
 		"active": true,
@@ -67,8 +66,10 @@ func TestEncodeOutput(t *testing.T) {
 			output, err := encodeOutput(data, tt.format)
 			if (err != nil) != tt.expectErr {
 				t.Errorf("encodeOutput() error = %v, expectErr %v", err, tt.expectErr)
+
 				return
 			}
+
 			if len(output) == 0 {
 				t.Error("encodeOutput() returned empty string")
 			}
@@ -113,6 +114,7 @@ func TestHandleListWorkspaces_OnlyReturnsWorkspaceInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleListWorkspaces returned error: %v", err)
 	}
+
 	if len(result.Content) == 0 {
 		t.Fatal("handleListWorkspaces returned no content")
 	}
@@ -126,6 +128,7 @@ func TestHandleListWorkspaces_OnlyReturnsWorkspaceInfo(t *testing.T) {
 	if err := json.Unmarshal([]byte(textContent.Text), &workspaces); err != nil {
 		t.Fatalf("failed to decode JSON response: %v", err)
 	}
+
 	if len(workspaces) != 2 {
 		t.Fatalf("expected 2 workspaces, got %d", len(workspaces))
 	}
@@ -134,6 +137,7 @@ func TestHandleListWorkspaces_OnlyReturnsWorkspaceInfo(t *testing.T) {
 		if _, ok := ws["name"]; !ok {
 			t.Fatalf("workspace entry missing name: %#v", ws)
 		}
+
 		if _, hasProjects := ws["projects"]; hasProjects {
 			t.Fatalf("workspace entry should not include projects: %#v", ws)
 		}
@@ -172,6 +176,7 @@ func TestHandleListProjects_DefaultsToServerWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleListProjects returned error: %v", err)
 	}
+
 	if len(result.Content) == 0 {
 		t.Fatal("handleListProjects returned no content")
 	}
@@ -185,17 +190,21 @@ func TestHandleListProjects_DefaultsToServerWorkspace(t *testing.T) {
 	if err := json.Unmarshal([]byte(textContent.Text), &projects); err != nil {
 		t.Fatalf("failed to decode JSON response: %v", err)
 	}
+
 	if len(projects) != 2 {
 		t.Fatalf("expected 2 projects, got %d", len(projects))
 	}
 
 	projectNames := map[string]bool{}
+
 	for _, p := range projects {
 		name, hasName := p["name"].(string)
+
 		path, hasPath := p["path"].(string)
 		if !hasName || !hasPath || name == "" || path == "" {
 			t.Fatalf("invalid project entry: %#v", p)
 		}
+
 		projectNames[name] = true
 	}
 
@@ -232,6 +241,7 @@ func TestHandleSearch_NoWorkspaceHint_WhenWorkspacesConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleSearch returned error: %v", err)
 	}
+
 	if len(result.Content) == 0 {
 		t.Fatal("handleSearch returned no content")
 	}
@@ -244,6 +254,7 @@ func TestHandleSearch_NoWorkspaceHint_WhenWorkspacesConfigured(t *testing.T) {
 	if !strings.Contains(textContent.Text, "no workspace was provided") {
 		t.Fatalf("expected workspace guidance in error, got: %s", textContent.Text)
 	}
+
 	if !strings.Contains(textContent.Text, "provide the workspace parameter") {
 		t.Fatalf("expected workspace parameter guidance in error, got: %s", textContent.Text)
 	}
@@ -265,6 +276,7 @@ func TestHandleSearch_NoWorkspaceHint_WhenNoWorkspacesConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleSearch returned error: %v", err)
 	}
+
 	if len(result.Content) == 0 {
 		t.Fatal("handleSearch returned no content")
 	}
@@ -277,6 +289,7 @@ func TestHandleSearch_NoWorkspaceHint_WhenNoWorkspacesConfigured(t *testing.T) {
 	if !strings.Contains(textContent.Text, "failed to read config file") {
 		t.Fatalf("expected fallback config error, got: %s", textContent.Text)
 	}
+
 	if strings.Contains(textContent.Text, "no workspace was provided") {
 		t.Fatalf("workspace hint should not appear when no workspaces are configured: %s", textContent.Text)
 	}

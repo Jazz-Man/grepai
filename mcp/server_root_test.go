@@ -38,16 +38,21 @@ func TestRegisterTools_rootParameterOnProjectTools(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s tool not registered", name)
 		}
+
 		propRaw, ok := tool.Tool.InputSchema.Properties["root"]
 		if !ok {
 			t.Errorf("%s: expected root property in schema", name)
+
 			continue
 		}
+
 		propMap, ok := propRaw.(map[string]any)
 		if !ok {
 			t.Errorf("%s: root property is not an object, got %T", name, propRaw)
+
 			continue
 		}
+
 		if desc, _ := propMap["description"].(string); !strings.Contains(desc, "Absolute project root path") {
 			t.Errorf("%s: unexpected root description: %q", name, desc)
 		}
@@ -66,6 +71,7 @@ func TestRegisterTools_rootParameterOnProjectTools(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s tool not registered", name)
 		}
+
 		if _, ok := tool.Tool.InputSchema.Properties["root"]; ok {
 			t.Errorf("%s: unexpected root property in schema", name)
 		}
@@ -96,12 +102,14 @@ func TestNewServer_advertises_tool_capabilities(t *testing.T) {
 					"clientInfo":      map[string]any{"name": "test-client", "version": "0.0.1"},
 				},
 			}
+
 			raw, err := json.Marshal(initRequest)
 			if err != nil {
 				t.Fatalf("failed to marshal initialize request: %v", err)
 			}
 
 			response := s.mcpServer.HandleMessage(context.Background(), raw)
+
 			wire, err := json.Marshal(response)
 			if err != nil {
 				t.Fatalf("failed to marshal initialize response: %v", err)
@@ -120,12 +128,15 @@ func TestNewServer_advertises_tool_capabilities(t *testing.T) {
 			if err := json.Unmarshal(wire, &parsed); err != nil {
 				t.Fatalf("failed to decode initialize response: %v (%s)", err, wire)
 			}
+
 			if parsed.Result.Capabilities.Tools == nil {
 				t.Fatalf("expected tools capability in initialize response, got: %s", wire)
 			}
+
 			if parsed.Result.Instructions == "" {
 				t.Fatalf("expected non-empty server instructions in initialize response, got: %s", wire)
 			}
+
 			for _, key := range []string{"grepai_search", "grepai_trace_callers", "Fall back"} {
 				if !strings.Contains(parsed.Result.Instructions, key) {
 					t.Errorf("server instructions missing routing key %q", key)
@@ -138,6 +149,7 @@ func TestNewServer_advertises_tool_capabilities(t *testing.T) {
 // TestResolveProjectContext covers the workspace/root resolution rules.
 func TestResolveProjectContext(t *testing.T) {
 	existingDir := t.TempDir()
+
 	existingFile := filepath.Join(t.TempDir(), "file.txt")
 	if err := os.WriteFile(existingFile, []byte("x"), 0o644); err != nil {
 		t.Fatalf("failed to write temp file: %v", err)
@@ -145,10 +157,12 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("no_params_returns_empty_context", func(t *testing.T) {
 		s := &Server{}
+
 		workspace, root, err := s.resolveProjectContext(refsTestRequest(map[string]any{}), "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if workspace != "" || root != "" {
 			t.Fatalf("expected empty workspace/root, got %q/%q", workspace, root)
 		}
@@ -156,10 +170,12 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("auto_injects_server_workspace", func(t *testing.T) {
 		s := &Server{workspaceName: "acme"}
+
 		workspace, root, err := s.resolveProjectContext(refsTestRequest(map[string]any{}), "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if workspace != "acme" || root != "" {
 			t.Fatalf("expected auto-injected workspace, got %q/%q", workspace, root)
 		}
@@ -167,15 +183,18 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("explicit_root_wins_over_server_workspace", func(t *testing.T) {
 		s := &Server{workspaceName: "acme"}
+
 		workspace, root, err := s.resolveProjectContext(refsTestRequest(map[string]any{
 			"root": existingDir,
 		}), "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if workspace != "" {
 			t.Fatalf("expected no workspace when root override is used, got %q", workspace)
 		}
+
 		if root != existingDir {
 			t.Fatalf("root = %q, want %q", root, existingDir)
 		}
@@ -183,6 +202,7 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("explicit_workspace_and_root_conflict", func(t *testing.T) {
 		s := &Server{}
+
 		_, _, err := s.resolveProjectContext(refsTestRequest(map[string]any{
 			"workspace": "acme",
 			"root":      existingDir,
@@ -194,16 +214,19 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("relative_root_is_resolved_to_absolute", func(t *testing.T) {
 		s := &Server{}
+
 		want, err := filepath.Abs(".")
 		if err != nil {
 			t.Fatalf("filepath.Abs failed: %v", err)
 		}
+
 		_, root, err := s.resolveProjectContext(refsTestRequest(map[string]any{
 			"root": ".",
 		}), "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if root != want {
 			t.Fatalf("root = %q, want %q", root, want)
 		}
@@ -211,6 +234,7 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("missing_root_is_rejected", func(t *testing.T) {
 		s := &Server{}
+
 		_, _, err := s.resolveProjectContext(refsTestRequest(map[string]any{
 			"root": filepath.Join(t.TempDir(), "does-not-exist"),
 		}), "")
@@ -221,6 +245,7 @@ func TestResolveProjectContext(t *testing.T) {
 
 	t.Run("file_root_is_rejected", func(t *testing.T) {
 		s := &Server{}
+
 		_, _, err := s.resolveProjectContext(refsTestRequest(map[string]any{
 			"root": existingFile,
 		}), "")
@@ -235,6 +260,7 @@ func TestResolveProjectContext(t *testing.T) {
 // the client passes an explicit root (per-launch project detection).
 func TestHandleTraceCallers_rootOverride_loads_index_from_root(t *testing.T) {
 	ctx := context.Background()
+
 	projectRoot := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(projectRoot, config.ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
@@ -248,6 +274,7 @@ func TestHandleTraceCallers_rootOverride_loads_index_from_root(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveFile failed: %v", err)
 	}
+
 	if err := symbolStore.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
@@ -310,6 +337,7 @@ func TestHandleRefsReaders_rootOverride(t *testing.T) {
 	if err := json.Unmarshal([]byte(textResultPayload(t, result)), &payload); err != nil {
 		t.Fatalf("failed to decode payload: %v", err)
 	}
+
 	if len(payload.Readers) != 1 {
 		t.Fatalf("expected 1 reader via root override, got %d", len(payload.Readers))
 	}
@@ -338,6 +366,7 @@ func TestHandleSearch_rejects_workspace_and_root_combination(t *testing.T) {
 // index path from the explicit root, not from the server startup project.
 func TestCreateStoreForRoot_gobBackend(t *testing.T) {
 	ctx := context.Background()
+
 	projectRoot := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(projectRoot, config.ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
@@ -363,13 +392,16 @@ func TestCreateStoreForRoot_gobBackend(t *testing.T) {
 // internal/auth/login.go under the given feature path.
 func setupTraceProjectWithRPG(t *testing.T, featurePath string) string {
 	t.Helper()
+
 	ctx := context.Background()
+
 	projectRoot := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(projectRoot, config.ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
 
 	cfg := config.DefaultConfig()
+
 	cfg.RPG.Enabled = true
 	if err := cfg.Save(projectRoot); err != nil {
 		t.Fatalf("save config: %v", err)
@@ -383,6 +415,7 @@ func setupTraceProjectWithRPG(t *testing.T, featurePath string) string {
 	}); err != nil {
 		t.Fatalf("SaveFile failed: %v", err)
 	}
+
 	if err := symbolStore.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
@@ -392,11 +425,13 @@ func setupTraceProjectWithRPG(t *testing.T, featurePath string) string {
 	area := &rpg.Node{ID: "area:" + featurePath, Kind: rpg.KindArea, Feature: featurePath}
 	file := &rpg.Node{ID: "file:internal/auth/login.go", Kind: rpg.KindFile, Path: "internal/auth/login.go"}
 	sym := &rpg.Node{ID: "sym:internal/auth/login.go:Login", Kind: rpg.KindSymbol, Path: "internal/auth/login.go", SymbolName: "Login"}
+
 	g.AddNode(area)
 	g.AddNode(file)
 	g.AddNode(sym)
 	g.AddEdge(&rpg.Edge{From: area.ID, To: file.ID, Type: rpg.EdgeFeatureParent})
 	g.AddEdge(&rpg.Edge{From: file.ID, To: sym.ID, Type: rpg.EdgeContains})
+
 	if err := rpgStore.Persist(ctx); err != nil {
 		t.Fatalf("persist RPG graph: %v", err)
 	}
@@ -436,10 +471,12 @@ func TestTraceTools_rootOverride_enrich_from_root_RPG(t *testing.T) {
 				if tt.root != "" {
 					args["root"] = tt.root
 				}
+
 				result, err := tool.handler(ctx, refsTestRequest(args))
 				if err != nil {
 					t.Fatalf("handler returned error: %v", err)
 				}
+
 				payload := textResultPayload(t, result)
 				if !strings.Contains(payload, tt.want) || strings.Contains(payload, tt.not) {
 					t.Fatalf("root=%q: expected feature path %q (not %q), got %s", tt.root, tt.want, tt.not, payload)

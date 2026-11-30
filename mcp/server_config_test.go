@@ -14,9 +14,11 @@ import (
 // writeInvalidConfig puts a config with one invalid option into projectRoot.
 func writeInvalidConfig(t *testing.T, projectRoot string) {
 	t.Helper()
+
 	if err := os.MkdirAll(filepath.Join(projectRoot, config.ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	invalid := "embedder:\n  provider: ollamaa\n"
 	if err := os.WriteFile(config.GetConfigPath(projectRoot), []byte(invalid), 0o644); err != nil {
 		t.Fatalf("write config: %v", err)
@@ -67,9 +69,11 @@ func TestTools_reject_invalid_project_config(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s returned error: %v", tc.tool, err)
 			}
+
 			if !result.IsError {
 				t.Fatalf("%s answered with a result although the project config is invalid: %q", tc.tool, textResultPayload(t, result))
 			}
+
 			if got := textResultPayload(t, result); !strings.Contains(got, want) {
 				t.Fatalf("%s error = %q, want it to contain %q", tc.tool, got, want)
 			}
@@ -91,6 +95,7 @@ func TestHandleTraceCallers_without_config_file_still_answers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleTraceCallers returned error: %v", err)
 	}
+
 	if result.IsError {
 		t.Fatalf("handleTraceCallers error = %q, want the symbol index to be used without a config file", textResultPayload(t, result))
 	}

@@ -54,6 +54,7 @@ func listToolsViaWire(t *testing.T, s *Server) []advertisedTool {
 	if err := json.Unmarshal(wire, &parsed); err != nil {
 		t.Fatalf("decode tools/list response: %v (%s)", err, wire)
 	}
+
 	if len(parsed.Result.Tools) == 0 {
 		t.Fatalf("expected advertised tools, got: %s", wire)
 	}
@@ -66,19 +67,23 @@ func listToolsViaWire(t *testing.T, s *Server) []advertisedTool {
 			Properties:  tt.InputSchema.Properties,
 		})
 	}
+
 	return tools
 }
 
 func advertisedToolsByName(t *testing.T) map[string]advertisedTool {
 	t.Helper()
+
 	s, err := NewServer("")
 	if err != nil {
 		t.Fatalf("NewServer failed: %v", err)
 	}
+
 	byName := make(map[string]advertisedTool)
 	for _, tool := range listToolsViaWire(t, s) {
 		byName[tool.Name] = tool
 	}
+
 	return byName
 }
 
@@ -108,8 +113,10 @@ func TestToolDescriptions_ContainBehaviorContracts(t *testing.T) {
 		tool, ok := byName[name]
 		if !ok {
 			t.Errorf("tool %q is not advertised", name)
+
 			continue
 		}
+
 		for _, phrase := range wantPhrases {
 			if !strings.Contains(tool.Description, phrase) {
 				t.Errorf("%s: description no longer contains %q — update the description or this contract", name, phrase)
@@ -127,6 +134,7 @@ func TestIndexStatusSchema_HasNoVerboseParam(t *testing.T) {
 	if tool.Properties == nil {
 		t.Fatal("grepai_index_status has no input schema properties")
 	}
+
 	if _, ok := tool.Properties["verbose"]; ok {
 		t.Error("grepai_index_status advertises a 'verbose' parameter that the handler does not read")
 	}
@@ -140,6 +148,7 @@ func TestIndexStatusJSON_HasGateFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal IndexStatus: %v", err)
 	}
+
 	for _, field := range []string{"symbols_ready", "rpg_enabled"} {
 		if !strings.Contains(string(wire), `"`+field+`"`) {
 			t.Errorf("IndexStatus JSON no longer carries the %q gate field", field)
@@ -159,6 +168,7 @@ func TestInstructions_MentionEveryTool(t *testing.T) {
 		if exempt[name] {
 			continue
 		}
+
 		if !strings.Contains(serverInstructions, name) {
 			t.Errorf("server instructions do not mention tool %q — add routing for it or extend the exempt list", name)
 		}

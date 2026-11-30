@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,7 @@ func TestCompactStructDefinitions(t *testing.T) {
 		if strings.Contains(jsonStr, "content") {
 			t.Errorf("Compact struct should not contain 'content' field, got: %s", jsonStr)
 		}
+
 		if !strings.Contains(jsonStr, "file_path") {
 			t.Errorf("Compact struct should contain 'file_path' field, got: %s", jsonStr)
 		}
@@ -89,6 +91,7 @@ func TestCompactStructDefinitions(t *testing.T) {
 		if strings.Contains(jsonStr, "context") {
 			t.Errorf("Compact struct should not contain 'context' field, got: %s", jsonStr)
 		}
+
 		if !strings.Contains(jsonStr, "file") {
 			t.Errorf("Compact struct should contain 'file' field, got: %s", jsonStr)
 		}
@@ -128,11 +131,11 @@ func TestCompactStructMarshaling(t *testing.T) {
 		}
 
 		if !strings.Contains(string(fullJSON), "content") {
-			t.Errorf("Full JSON should contain 'content' field")
+			t.Error("Full JSON should contain 'content' field")
 		}
 
 		if strings.Contains(string(compactJSON), "content") {
-			t.Errorf("Compact JSON should not contain 'content' field")
+			t.Error("Compact JSON should not contain 'content' field")
 		}
 	})
 }
@@ -181,7 +184,7 @@ func TestNonCompactSearchResult(t *testing.T) {
 	}
 }
 
-// TestServerCreateStore_GOBBackend tests createStore with gob backend
+// TestServerCreateStore_GOBBackend tests createStore with gob backend.
 func TestServerCreateStore_GOBBackend(t *testing.T) {
 	s := &Server{
 		projectRoot: "/tmp/test-project",
@@ -191,8 +194,8 @@ func TestServerCreateStore_GOBBackend(t *testing.T) {
 	cfg.Store.Backend = "gob"
 
 	ctx := context.Background()
-	store, err := s.createStore(ctx, cfg)
 
+	store, err := s.createStore(ctx, cfg)
 	if err != nil {
 		t.Fatalf("createStore returned error: %v", err)
 	}
@@ -204,7 +207,7 @@ func TestServerCreateStore_GOBBackend(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestServerCreateStore_UnknownBackend tests that createStore returns error for unknown backend
+// TestServerCreateStore_UnknownBackend tests that createStore returns error for unknown backend.
 func TestServerCreateStore_UnknownBackend(t *testing.T) {
 	s := &Server{
 		projectRoot: "/tmp/test-project",
@@ -214,8 +217,8 @@ func TestServerCreateStore_UnknownBackend(t *testing.T) {
 	cfg.Store.Backend = "unknown-backend"
 
 	ctx := context.Background()
-	_, err := s.createStore(ctx, cfg)
 
+	_, err := s.createStore(ctx, cfg)
 	if err == nil {
 		t.Fatal("expected error for unknown backend, got nil")
 	}
@@ -239,9 +242,10 @@ func TestRegisterTools_IndexStatusSchema(t *testing.T) {
 	s.registerTools()
 
 	tools := s.mcpServer.ListTools()
+
 	indexStatus, ok := tools["grepai_index_status"]
 	if !ok {
-		t.Fatalf("grepai_index_status tool not registered")
+		t.Fatal("grepai_index_status tool not registered")
 	}
 
 	schema := indexStatus.Tool.InputSchema
@@ -254,7 +258,7 @@ func TestRegisterTools_IndexStatusSchema(t *testing.T) {
 	// property proving the schema is populated.
 	prop, ok := schema.Properties["format"]
 	if !ok {
-		t.Fatalf("expected format property in schema")
+		t.Fatal("expected format property in schema")
 	}
 
 	propMap, ok := prop.(map[string]any)
@@ -273,9 +277,11 @@ func TestNewServerWithWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewServerWithWorkspace error: %v", err)
 		}
+
 		if srv.workspaceName != "test" {
 			t.Errorf("expected workspace test, got %s", srv.workspaceName)
 		}
+
 		if srv.projectRoot != "" {
 			t.Errorf("expected empty projectRoot, got %s", srv.projectRoot)
 		}
@@ -286,9 +292,11 @@ func TestNewServerWithWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewServerWithWorkspace error: %v", err)
 		}
+
 		if srv.workspaceName != "test" {
 			t.Errorf("expected workspace test, got %s", srv.workspaceName)
 		}
+
 		if srv.projectRoot != "/tmp/project" {
 			t.Errorf("expected project /tmp/project, got %s", srv.projectRoot)
 		}
@@ -337,6 +345,7 @@ func helperGetToolSchemaProperties(t *testing.T, toolName string) map[string]any
 	s.registerTools()
 
 	tools := s.mcpServer.ListTools()
+
 	tool, ok := tools[toolName]
 	if !ok {
 		t.Fatalf("tool %q not registered", toolName)
@@ -348,9 +357,8 @@ func helperGetToolSchemaProperties(t *testing.T, toolName string) map[string]any
 	}
 
 	props := make(map[string]any, len(schema.Properties))
-	for k, v := range schema.Properties {
-		props[k] = v
-	}
+	maps.Copy(props, schema.Properties)
+
 	return props
 }
 
@@ -362,6 +370,7 @@ func TestRegisterTools_should_include_workspace_param_on_trace_callers(t *testin
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_trace_callers schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_trace_callers schema")
 	}
@@ -375,6 +384,7 @@ func TestRegisterTools_should_include_workspace_param_on_trace_callees(t *testin
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_trace_callees schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_trace_callees schema")
 	}
@@ -388,6 +398,7 @@ func TestRegisterTools_should_include_workspace_param_on_trace_graph(t *testing.
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_trace_graph schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_trace_graph schema")
 	}
@@ -399,6 +410,7 @@ func TestRegisterTools_should_include_workspace_param_on_refs_readers(t *testing
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_refs_readers schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_refs_readers schema")
 	}
@@ -410,6 +422,7 @@ func TestRegisterTools_should_include_workspace_param_on_refs_writers(t *testing
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_refs_writers schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_refs_writers schema")
 	}
@@ -421,6 +434,7 @@ func TestRegisterTools_should_include_workspace_param_on_refs_graph(t *testing.T
 	if _, ok := props["workspace"]; !ok {
 		t.Error("expected 'workspace' property in grepai_refs_graph schema")
 	}
+
 	if _, ok := props["project"]; !ok {
 		t.Error("expected 'project' property in grepai_refs_graph schema")
 	}
@@ -442,6 +456,7 @@ func TestRegisterTools_should_document_search_path_scope_and_examples(t *testing
 	s.registerTools()
 
 	tools := s.mcpServer.ListTools()
+
 	searchTool, ok := tools["grepai_search"]
 	if !ok {
 		t.Fatalf("tool %q not registered", "grepai_search")
@@ -451,22 +466,26 @@ func TestRegisterTools_should_document_search_path_scope_and_examples(t *testing
 	if !strings.Contains(desc, "path starts with the project name") {
 		t.Fatalf("search tool description missing whole-workspace example: %q", desc)
 	}
+
 	if !strings.Contains(desc, "path relative to that project") {
 		t.Fatalf("search tool description missing single-project example: %q", desc)
 	}
 
 	pathPropRaw, ok := searchTool.Tool.InputSchema.Properties["path"]
 	if !ok {
-		t.Fatalf("path property missing from grepai_search schema")
+		t.Fatal("path property missing from grepai_search schema")
 	}
+
 	pathProp, ok := pathPropRaw.(map[string]any)
 	if !ok {
 		t.Fatalf("path property is not object, got %T", pathPropRaw)
 	}
+
 	pathDesc, _ := pathProp["description"].(string)
 	if !strings.Contains(pathDesc, "relative to that project root") {
 		t.Fatalf("path description missing single-project guidance: %q", pathDesc)
 	}
+
 	if !strings.Contains(pathDesc, "must start with the project name") {
 		t.Fatalf("path description missing whole-workspace guidance: %q", pathDesc)
 	}
@@ -523,16 +542,20 @@ func refsTestRequest(args map[string]any) mcp.CallToolRequest {
 
 func textResultPayload(t *testing.T, result *mcp.CallToolResult) string {
 	t.Helper()
+
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
+
 	if len(result.Content) == 0 {
 		t.Fatal("expected non-empty MCP content")
 	}
+
 	textContent, ok := result.Content[0].(mcp.TextContent)
 	if !ok {
 		t.Fatalf("expected text content, got %T", result.Content[0])
 	}
+
 	return textContent.Text
 }
 
@@ -545,6 +568,7 @@ func seedRefsTestStore(t *testing.T) string {
 	}
 
 	ctx := context.Background()
+
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRoot))
 	if err := symbolStore.SaveFile(ctx, "src/store.ts",
 		[]trace.Symbol{
@@ -557,6 +581,7 @@ func seedRefsTestStore(t *testing.T) string {
 	); err != nil {
 		t.Fatalf("SaveFile failed: %v", err)
 	}
+
 	if err := symbolStore.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
@@ -612,15 +637,19 @@ func TestHandleRefsTools_return_expected_readers_and_graph(t *testing.T) {
 	if err := json.Unmarshal([]byte(textResultPayload(t, readersResult)), &readersPayload); err != nil {
 		t.Fatalf("failed to decode readers payload: %v", err)
 	}
+
 	if readersPayload.Query != "uid" {
 		t.Fatalf("query = %q, want uid", readersPayload.Query)
 	}
+
 	if len(readersPayload.Readers) != 1 {
 		t.Fatalf("expected 1 reader, got %d", len(readersPayload.Readers))
 	}
+
 	if readersPayload.Readers[0].Access != trace.RefKindRead {
 		t.Fatalf("reader access = %q, want %q", readersPayload.Readers[0].Access, trace.RefKindRead)
 	}
+
 	if readersPayload.Readers[0].Symbol.Name != "uidConsumer" {
 		t.Fatalf("reader symbol = %q, want uidConsumer", readersPayload.Readers[0].Symbol.Name)
 	}
@@ -641,9 +670,11 @@ func TestHandleRefsTools_return_expected_readers_and_graph(t *testing.T) {
 	if err := json.Unmarshal([]byte(textResultPayload(t, graphResult)), &graphPayload); err != nil {
 		t.Fatalf("failed to decode graph payload: %v", err)
 	}
+
 	if len(graphPayload.Readers) != 1 || len(graphPayload.Writers) != 1 {
 		t.Fatalf("expected 1 reader and 1 writer, got %d/%d", len(graphPayload.Readers), len(graphPayload.Writers))
 	}
+
 	if graphPayload.Writers[0].Access != trace.RefKindWrite {
 		t.Fatalf("writer access = %q, want %q", graphPayload.Writers[0].Access, trace.RefKindWrite)
 	}
@@ -654,6 +685,7 @@ func TestValidateWorkspacePathForProjects_should_return_structured_hint_for_inva
 	if err := os.MkdirAll(filepath.Join(projectRoot, "MM32", "src"), 0755); err != nil {
 		t.Fatalf("failed to create MM32/src: %v", err)
 	}
+
 	if err := os.MkdirAll(filepath.Join(projectRoot, "src"), 0755); err != nil {
 		t.Fatalf("failed to create src: %v", err)
 	}
@@ -683,13 +715,17 @@ func TestValidateWorkspacePathForProjects_should_return_structured_hint_for_inva
 	if !ok || len(roots) == 0 {
 		t.Fatalf("expected non-empty selected_project_roots, got %#v", hint["selected_project_roots"])
 	}
+
 	foundRoot := false
+
 	for _, r := range roots {
 		if root, ok := r.(string); ok && root == projectRoot {
 			foundRoot = true
+
 			break
 		}
 	}
+
 	if !foundRoot {
 		t.Fatalf("expected selected_project_roots to include %q, got %#v", projectRoot, roots)
 	}
@@ -698,13 +734,17 @@ func TestValidateWorkspacePathForProjects_should_return_structured_hint_for_inva
 	if !ok || len(examples) == 0 {
 		t.Fatalf("expected non-empty example_valid_paths, got %#v", hint["example_valid_paths"])
 	}
+
 	hasMM32Src := false
+
 	for _, e := range examples {
 		if example, ok := e.(string); ok && example == "MM32/src" {
 			hasMM32Src = true
+
 			break
 		}
 	}
+
 	if !hasMM32Src {
 		t.Fatalf("expected MM32/src in example_valid_paths, got %#v", examples)
 	}
@@ -731,6 +771,7 @@ func TestValidateWorkspacePathForProjects_should_accept_valid_project_relative_p
 
 func TestWorkspacePathHasIndexedFiles_should_detect_matching_paths(t *testing.T) {
 	ctx := context.Background()
+
 	mockStore := NewMockMCPStore()
 	if err := mockStore.SaveChunks(ctx, []store.Chunk{
 		{
@@ -749,6 +790,7 @@ func TestWorkspacePathHasIndexedFiles_should_detect_matching_paths(t *testing.T)
 	if err != nil {
 		t.Fatalf("workspacePathHasIndexedFiles returned error: %v", err)
 	}
+
 	if !found {
 		t.Fatal("expected matching indexed files for MM32/src")
 	}
@@ -756,6 +798,7 @@ func TestWorkspacePathHasIndexedFiles_should_detect_matching_paths(t *testing.T)
 
 func TestWorkspacePathHasIndexedFiles_should_report_no_match_for_invalid_path(t *testing.T) {
 	ctx := context.Background()
+
 	mockStore := NewMockMCPStore()
 	if err := mockStore.SaveChunks(ctx, []store.Chunk{
 		{
@@ -774,6 +817,7 @@ func TestWorkspacePathHasIndexedFiles_should_report_no_match_for_invalid_path(t 
 	if err != nil {
 		t.Fatalf("workspacePathHasIndexedFiles returned error: %v", err)
 	}
+
 	if found {
 		t.Fatal("expected no indexed files for invalid path prefix")
 	}
@@ -826,12 +870,15 @@ func TestWorkspaceIndexStatus_should_marshal_correctly(t *testing.T) {
 	if decoded.Workspace != "my-workspace" {
 		t.Errorf("expected workspace 'my-workspace', got %q", decoded.Workspace)
 	}
+
 	if len(decoded.Projects) != 2 {
 		t.Fatalf("expected 2 projects, got %d", len(decoded.Projects))
 	}
+
 	if decoded.Projects[0].TotalSymbols != 42 {
 		t.Errorf("expected project-a total_symbols=42, got %d", decoded.Projects[0].TotalSymbols)
 	}
+
 	if decoded.Projects[1].SymbolsReady {
 		t.Error("expected project-b symbols_ready=false")
 	}
@@ -885,6 +932,7 @@ func TestHandleTraceCallersFromStores_should_aggregate_across_stores(t *testing.
 	if !strings.Contains(text, "HandleAuth") {
 		t.Errorf("expected result to contain caller 'HandleAuth', got: %s", text)
 	}
+
 	if !strings.Contains(text, "ProcessAuth") {
 		t.Errorf("expected result to contain caller 'ProcessAuth', got: %s", text)
 	}
@@ -940,6 +988,7 @@ func TestHandleTraceCalleesFromStores_should_aggregate_across_stores(t *testing.
 	if !strings.Contains(text, "ValidateInput") {
 		t.Errorf("expected result to contain callee 'ValidateInput', got: %s", text)
 	}
+
 	if !strings.Contains(text, "SendResponse") {
 		t.Errorf("expected result to contain callee 'SendResponse', got: %s", text)
 	}
@@ -950,6 +999,7 @@ func TestRPGProjectRootResolvesWorkspaceProject(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	apiPath, webPath := t.TempDir(), t.TempDir()
+
 	wsCfg := &config.WorkspaceConfig{Version: 1}
 	if err := wsCfg.AddWorkspace(config.Workspace{
 		Name:     "acme",
@@ -957,6 +1007,7 @@ func TestRPGProjectRootResolvesWorkspaceProject(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := config.SaveWorkspaceConfig(wsCfg); err != nil {
 		t.Fatal(err)
 	}
@@ -969,9 +1020,11 @@ func TestRPGProjectRootResolvesWorkspaceProject(t *testing.T) {
 	if root, err := s.rpgProjectRoot(req(map[string]any{})); err != nil || root != "/server/project" {
 		t.Fatalf("without workspace: got %q, %v", root, err)
 	}
+
 	if root, err := s.rpgProjectRoot(req(map[string]any{"workspace": "acme", "project": "web"})); err != nil || root != webPath {
 		t.Fatalf("workspace project: got %q, %v", root, err)
 	}
+
 	if _, err := s.rpgProjectRoot(req(map[string]any{"workspace": "acme"})); err == nil || !strings.Contains(err.Error(), "api, web") {
 		t.Fatalf("expected an error listing the projects, got %v", err)
 	}
