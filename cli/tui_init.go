@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -72,12 +73,15 @@ func newInitUIModel(cwd string, baseCfg *config.Config, gitInfo *git.DetectInfo,
 	if providerIdx < 0 && baseCfg != nil {
 		providerIdx = optionIndex(initProviderOptions, baseCfg.Embedder.Provider)
 	}
+
 	if backendIdx < 0 && baseCfg != nil {
 		backendIdx = optionIndex(initBackendOptions, baseCfg.Store.Backend)
 	}
+
 	if providerIdx < 0 {
 		providerIdx = 0
 	}
+
 	if backendIdx < 0 {
 		backendIdx = 0
 	}
@@ -115,6 +119,7 @@ func (m initUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c":
 			m.canceled = true
 			m.done = true
+
 			return m, tea.Quit
 		}
 	}
@@ -130,6 +135,7 @@ func (m initUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "q": // Allow q to quit only in non-input steps
 			m.canceled = true
 			m.done = true
+
 			return m, tea.Quit
 		case "up", "k":
 			m.moveSelection(-1)
@@ -145,9 +151,12 @@ func (m initUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					m.result = cfg
 				}
+
 				m.done = true
+
 				return m, tea.Quit
 			}
+
 			m.stepForward()
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 			// Allow direct selection by number (1-based index)
@@ -155,6 +164,7 @@ func (m initUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.selectByIndex(idx)
 		}
 	}
+
 	return m, nil
 }
 
@@ -175,16 +185,20 @@ func (m initUIModel) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "enter":
 				m.stepForward()
+
 				return m, nil
 			case "esc", "b":
 				m.stepBack()
+
 				return m, nil
 			case "q":
 				m.canceled = true
 				m.done = true
+
 				return m, tea.Quit
 			}
 		}
+
 		return m, nil
 	}
 
@@ -194,8 +208,10 @@ func (m initUIModel) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			if m.focusIndex == len(inputs)-1 {
 				m.stepForward()
+
 				return m, nil
 			}
+
 			m.focusIndex++
 		case "up", "shift+tab":
 			m.focusIndex--
@@ -206,6 +222,7 @@ func (m initUIModel) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// But we already use 'esc' for back.
 		case "esc":
 			m.stepBack()
+
 			return m, nil
 		}
 	}
@@ -213,6 +230,7 @@ func (m initUIModel) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.focusIndex > len(inputs)-1 {
 		m.focusIndex = len(inputs) - 1
 	}
+
 	if m.focusIndex < 0 {
 		m.focusIndex = 0
 	}
@@ -220,10 +238,13 @@ func (m initUIModel) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := make([]tea.Cmd, 0, len(inputs))
 	for i := range inputs {
 		inputs[i].Blur()
+
 		if i == m.focusIndex {
 			inputs[i].Focus()
 		}
+
 		var cmd tea.Cmd
+
 		inputs[i], cmd = inputs[i].Update(msg)
 		cmds = append(cmds, cmd)
 	}
@@ -250,6 +271,7 @@ func (m initUIModel) View() string {
 	if !m.allowInherit {
 		// If inherit is skipped
 		phases = []string{"Env", "Provider", "Config", "Backend", "Config", "RPG", "Mode", "Config", "Review"}
+
 		if m.step > initStepEnv {
 			current = int(m.step) - 1
 		}
@@ -270,7 +292,9 @@ func (m initUIModel) View() string {
 	if m.step == initStepProviderConfig || m.step == initStepBackendConfig || m.step == initStepRPGConfig {
 		help = "tab/shift+tab nav | enter next/submit | esc back | ctrl+c cancel"
 	}
+
 	footer := m.theme.panel.Width(m.width - 2).Render(m.theme.help.Render(help))
+
 	return strings.Join([]string{header, rail, body, footer}, "\n")
 }
 
@@ -280,6 +304,7 @@ func (m *initUIModel) moveSelection(delta int) {
 		if !m.allowInherit {
 			return
 		}
+
 		m.inherit = !m.inherit
 	case initStepProvider:
 		m.providerIdx = wrapIndex(m.providerIdx+delta, len(initProviderOptions))
@@ -289,6 +314,8 @@ func (m *initUIModel) moveSelection(delta int) {
 		m.rpgEnabled = !m.rpgEnabled
 	case initStepRPGMode:
 		m.rpgUseLLM = !m.rpgUseLLM
+	case initStepEnv, initStepProviderConfig, initStepBackendConfig, initStepRPGConfig, initStepReview:
+		// Nothing to select on these steps.
 	}
 }
 
@@ -302,6 +329,9 @@ func (m *initUIModel) selectByIndex(idx int) {
 		if idx >= 0 && idx < len(initBackendOptions) {
 			m.backendIdx = idx
 		}
+	case initStepEnv, initStepInherit, initStepProviderConfig, initStepBackendConfig,
+		initStepRPG, initStepRPGMode, initStepRPGConfig, initStepReview:
+		// No list to select from on these steps.
 	}
 }
 
@@ -310,14 +340,18 @@ func (m *initUIModel) stepForward() {
 	case initStepEnv:
 		if m.allowInherit {
 			m.step = initStepInherit
+
 			return
 		}
+
 		m.step = initStepProvider
 	case initStepInherit:
 		if m.inherit {
 			m.step = initStepReview
+
 			return
 		}
+
 		m.step = initStepProvider
 	case initStepProvider:
 		m.initProviderInputs()
@@ -344,6 +378,8 @@ func (m *initUIModel) stepForward() {
 		}
 	case initStepRPGConfig:
 		m.step = initStepReview
+	case initStepReview:
+		// The last step.
 	}
 }
 
@@ -352,8 +388,10 @@ func (m *initUIModel) stepBack() {
 	case initStepReview:
 		if m.allowInherit && m.inherit {
 			m.step = initStepInherit
+
 			return
 		}
+
 		if m.rpgEnabled {
 			if m.rpgUseLLM {
 				m.step = initStepRPGConfig
@@ -378,11 +416,15 @@ func (m *initUIModel) stepBack() {
 	case initStepProvider:
 		if m.allowInherit {
 			m.step = initStepInherit
+
 			return
 		}
+
 		m.step = initStepEnv
 	case initStepInherit:
 		m.step = initStepEnv
+	case initStepEnv:
+		// The first step.
 	}
 }
 
@@ -415,6 +457,7 @@ func (m *initUIModel) initBackendInputs() {
 	m.focusIndex = 0
 
 	backend := initBackendOptions[m.backendIdx]
+
 	backendDefaults := config.DefaultStoreForBackend(backend)
 	switch backend {
 	case "gob":
@@ -458,6 +501,7 @@ func (m *initUIModel) initRPGInputs() {
 	provider := initProviderOptions[m.providerIdx]
 	if provider == "ollama" {
 		defProvider = "ollama"
+
 		if len(m.providerInputs) > 0 {
 			// Ollama embedding endpoint usually lacks /v1, but chat endpoint might need it depending on library
 			// But config.go defaults to /v1 for LLM.
@@ -512,15 +556,17 @@ func (m initUIModel) renderStepContent() string {
 		if m.inherit {
 			choice = "Yes"
 		}
+
 		lines := []string{
 			m.theme.subtitle.Render("Inherit Main Worktree Configuration"),
 			"",
-			m.theme.text.Render(fmt.Sprintf("Main worktree: %s", m.worktreeInfo.MainWorktree)),
-			m.theme.text.Render(fmt.Sprintf("Worktree ID:   %s", m.worktreeInfo.WorktreeID)),
-			m.theme.text.Render(fmt.Sprintf("Use inherited config: %s", choice)),
+			m.theme.text.Render("Main worktree: " + m.worktreeInfo.MainWorktree),
+			m.theme.text.Render("Worktree ID:   " + m.worktreeInfo.WorktreeID),
+			m.theme.text.Render("Use inherited config: " + choice),
 			"",
 			m.theme.muted.Render("Use up/down to toggle yes/no, Enter to continue."),
 		}
+
 		return strings.Join(lines, "\n")
 	case initStepProvider:
 		return m.renderOptionStep("Embedding Provider", initProviderOptions, m.providerIdx, "Select provider.")
@@ -537,12 +583,14 @@ func (m initUIModel) renderStepContent() string {
 		} else {
 			return m.theme.text.Render("No configuration needed for GOB backend.\n\nPress Enter to continue.")
 		}
+
 		return m.renderInputs("Backend Configuration", labels, m.backendInputs)
 	case initStepRPG:
 		choice := "No"
 		if m.rpgEnabled {
 			choice = "Yes"
 		}
+
 		lines := []string{
 			m.theme.subtitle.Render("Repository Planning Graph (RPG)"),
 			"",
@@ -552,16 +600,18 @@ func (m initUIModel) renderStepContent() string {
 			m.theme.text.Render("- Enables structure-aware navigation for agents via RPG Operations"),
 			m.theme.text.Render("- Tracks evolution and drift of implementation via Incremental Maintenance"),
 			"",
-			m.theme.text.Render(fmt.Sprintf("Enable RPG (Repository Planning Graph): %s", choice)),
+			m.theme.text.Render("Enable RPG (Repository Planning Graph): " + choice),
 			"",
 			m.theme.muted.Render("Use up/down to toggle, Enter to continue."),
 		}
+
 		return strings.Join(lines, "\n")
 	case initStepRPGMode:
 		choice := "No (Local Mode)"
 		if m.rpgUseLLM {
 			choice = "Yes (AI Mode)"
 		}
+
 		desc := "Local Mode: Heuristic-based encoding. Fast, deterministic map using directory structure and verb rules."
 		if m.rpgUseLLM {
 			desc = "AI Mode: Semantic Lifting. Uses LLM to extract intent/concepts ($E_{feature}$) and induce functional clusters."
@@ -571,17 +621,19 @@ func (m initUIModel) renderStepContent() string {
 			m.theme.subtitle.Render("RPG Intelligence Mode"),
 			"",
 			m.theme.text.Render("Do you want to use an AI Model for Semantic Lifting?"),
-			m.theme.text.Render(fmt.Sprintf("Use AI Model: %s", choice)),
+			m.theme.text.Render("Use AI Model: " + choice),
 			"",
 			m.theme.info.Render(desc),
 			"",
 			m.theme.muted.Render("Use up/down to toggle, Enter to continue."),
 		}
+
 		return strings.Join(lines, "\n")
 	case initStepRPGConfig:
 		return m.renderInputs("RPG AI Configuration", []string{"Provider", "Endpoint", "Model", "API Key"}, m.rpgInputs)
 	case initStepReview:
 		cfg, _ := m.buildConfig()
+
 		return m.renderReview(cfg)
 	default:
 		return ""
@@ -589,33 +641,39 @@ func (m initUIModel) renderStepContent() string {
 }
 
 func (m initUIModel) renderInputs(title string, labels []string, inputs []textinput.Model) string {
-	lines := []string{m.theme.subtitle.Render(title), ""}
+	lines := make([]string, 0, 2+3*len(inputs))
+	lines = append(lines, m.theme.subtitle.Render(title), "")
 
 	for i, input := range inputs {
 		label := ""
 		if i < len(labels) {
 			label = labels[i]
 		}
-		lines = append(lines, m.theme.text.Render(label))
-		lines = append(lines, input.View())
-		lines = append(lines, "")
+
+		lines = append(lines, m.theme.text.Render(label), input.View(), "")
 	}
 
 	return strings.Join(lines, "\n")
 }
 
 func (m initUIModel) renderOptionStep(title string, options []string, selected int, description string) string {
-	lines := []string{m.theme.subtitle.Render(title), "", m.theme.muted.Render(description), ""}
+	lines := make([]string, 0, 4+len(options)+2)
+	lines = append(lines, m.theme.subtitle.Render(title), "", m.theme.muted.Render(description), "")
+
 	for i, opt := range options {
 		prefix := "  "
 		style := m.theme.text
+
 		if i == selected {
 			prefix = "> "
 			style = m.theme.highlight
 		}
+
 		lines = append(lines, prefix+style.Render(opt))
 	}
+
 	lines = append(lines, "", m.theme.help.Render("up/down choose, Enter continue"))
+
 	return strings.Join(lines, "\n")
 }
 
@@ -623,50 +681,57 @@ func (m initUIModel) renderReview(cfg *config.Config) string {
 	if cfg == nil {
 		return m.theme.danger.Render("Failed to build configuration preview.")
 	}
+
 	rpgStatus := "Disabled"
+
 	if cfg.RPG.Enabled {
 		mode := cfg.RPG.FeatureMode
 		if mode == "" {
 			mode = "local"
 		}
+
 		rpgStatus = fmt.Sprintf("Enabled (%s)", mode)
 	}
 
 	lines := []string{
 		m.theme.subtitle.Render("Review"),
 		"",
-		m.theme.text.Render(fmt.Sprintf("Provider: %s", cfg.Embedder.Provider)),
-		m.theme.text.Render(fmt.Sprintf("Model:    %s", cfg.Embedder.Model)),
-		m.theme.text.Render(fmt.Sprintf("Endpoint: %s", cfg.Embedder.Endpoint)),
-		m.theme.text.Render(fmt.Sprintf("Backend:  %s", cfg.Store.Backend)),
-		m.theme.text.Render(fmt.Sprintf("RPG Mode: %s", rpgStatus)),
+		m.theme.text.Render("Provider: " + cfg.Embedder.Provider),
+		m.theme.text.Render("Model:    " + cfg.Embedder.Model),
+		m.theme.text.Render("Endpoint: " + cfg.Embedder.Endpoint),
+		m.theme.text.Render("Backend:  " + cfg.Store.Backend),
+		m.theme.text.Render("RPG Mode: " + rpgStatus),
 	}
 
 	if cfg.RPG.Enabled && cfg.RPG.FeatureMode != "local" {
 		lines = append(lines, m.theme.muted.Render(fmt.Sprintf("  AI: %s @ %s", cfg.RPG.LLMModel, cfg.RPG.LLMProvider)))
 	}
+
 	switch cfg.Store.Backend {
 	case "postgres":
-		lines = append(lines, m.theme.text.Render(fmt.Sprintf("DSN:      %s", cfg.Store.Postgres.DSN)))
+		lines = append(lines, m.theme.text.Render("DSN:      "+cfg.Store.Postgres.DSN))
 	case "qdrant":
 		lines = append(lines,
-			m.theme.text.Render(fmt.Sprintf("Qdrant endpoint: %s", cfg.Store.Qdrant.Endpoint)),
+			m.theme.text.Render("Qdrant endpoint: "+cfg.Store.Qdrant.Endpoint),
 			m.theme.text.Render(fmt.Sprintf("Qdrant port:     %d", cfg.Store.Qdrant.Port)),
 		)
 	}
+
 	lines = append(lines, "", m.theme.info.Render("Press A (or Enter) to apply configuration."))
+
 	return strings.Join(lines, "\n")
 }
 
 func (m initUIModel) buildConfig() (*config.Config, error) {
 	if m.allowInherit && m.inherit && m.mainCfg != nil {
 		cloned := *m.mainCfg
+
 		return &cloned, nil
 	}
 
 	cfg := config.DefaultConfig()
 	if cfg == nil {
-		return nil, fmt.Errorf("failed to build default config")
+		return nil, errors.New("failed to build default config")
 	}
 
 	// RPG Config
@@ -681,6 +746,7 @@ func (m initUIModel) buildConfig() (*config.Config, error) {
 				cfg.RPG.LLMEndpoint = m.rpgInputs[1].Value()
 				cfg.RPG.LLMModel = m.rpgInputs[2].Value()
 			}
+
 			if len(m.rpgInputs) >= 4 {
 				cfg.RPG.LLMAPIKey = m.rpgInputs[3].Value()
 			}
@@ -714,9 +780,11 @@ func (m initUIModel) buildConfig() (*config.Config, error) {
 				cfg.Store.Qdrant.Port = port
 			}
 		}
+
 		if len(m.backendInputs) >= 3 {
 			cfg.Store.Qdrant.Collection = m.backendInputs[2].Value()
 		}
+
 		if len(m.backendInputs) >= 4 {
 			cfg.Store.Qdrant.APIKey = m.backendInputs[3].Value()
 		}
@@ -728,17 +796,21 @@ func (m initUIModel) buildConfig() (*config.Config, error) {
 func runInitWizardUI(cwd string, baseCfg *config.Config, gitInfo *git.DetectInfo, mainCfg *config.Config, forceInherit bool) (*config.Config, error) {
 	model := newInitUIModel(cwd, baseCfg, gitInfo, mainCfg, forceInherit)
 	program := tea.NewProgram(model, tea.WithAltScreen())
+
 	finalModel, err := program.Run()
 	if err != nil {
 		return nil, err
 	}
+
 	result, ok := finalModel.(initUIModel)
 	if !ok {
-		return nil, fmt.Errorf("unexpected init UI model type")
+		return nil, errors.New("unexpected init UI model type")
 	}
+
 	if result.canceled || result.result == nil {
-		return nil, fmt.Errorf("initialization canceled")
+		return nil, errors.New("initialization canceled")
 	}
+
 	return result.result, nil
 }
 
@@ -748,6 +820,7 @@ func optionIndex(options []string, value string) int {
 			return i
 		}
 	}
+
 	return -1
 }
 
@@ -755,11 +828,14 @@ func wrapIndex(v, size int) int {
 	if size <= 0 {
 		return 0
 	}
+
 	if v < 0 {
 		return size - 1
 	}
+
 	if v >= size {
 		return 0
 	}
+
 	return v
 }
