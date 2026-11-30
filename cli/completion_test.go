@@ -13,6 +13,7 @@ import (
 func TestCompletionZsh_should_output_compdef(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
+
 	rootCmd.SetArgs([]string{"completion", "zsh"})
 	defer rootCmd.SetOut(nil)
 
@@ -24,6 +25,7 @@ func TestCompletionZsh_should_output_compdef(t *testing.T) {
 	if len(output) == 0 {
 		t.Fatal("completion zsh produced empty output")
 	}
+
 	if !strings.Contains(output, "compdef") && !strings.Contains(output, "_grepai") {
 		t.Fatalf("completion zsh output missing expected markers, got: %s", output[:min(200, len(output))])
 	}
@@ -32,6 +34,7 @@ func TestCompletionZsh_should_output_compdef(t *testing.T) {
 func TestCompletionBash_should_output_valid_script(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
+
 	rootCmd.SetArgs([]string{"completion", "bash"})
 	defer rootCmd.SetOut(nil)
 
@@ -47,6 +50,7 @@ func TestCompletionBash_should_output_valid_script(t *testing.T) {
 func TestCompletionFish_should_output_valid_script(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
+
 	rootCmd.SetArgs([]string{"completion", "fish"})
 	defer rootCmd.SetOut(nil)
 
@@ -62,6 +66,7 @@ func TestCompletionFish_should_output_valid_script(t *testing.T) {
 func TestCompletionPowershell_should_output_valid_script(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
+
 	rootCmd.SetArgs([]string{"completion", "powershell"})
 	defer rootCmd.SetOut(nil)
 
@@ -90,6 +95,7 @@ func TestCompleteProjectNames_should_return_nil_for_missing_workspace(t *testing
 func TestCompleteProjectNames_should_return_project_names(t *testing.T) {
 	// Create a temp workspace config
 	tmpDir := t.TempDir()
+
 	configDir := filepath.Join(tmpDir, ".grepai")
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		t.Fatal(err)
@@ -112,9 +118,7 @@ func TestCompleteProjectNames_should_return_project_names(t *testing.T) {
 	}
 
 	// Write workspace config to the expected location
-	oldHome := os.Getenv("HOME")
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", oldHome)
+	t.Setenv("HOME", tmpDir)
 
 	if err := config.SaveWorkspaceConfig(wsCfg); err != nil {
 		t.Fatalf("failed to save test workspace config: %v", err)
@@ -129,6 +133,7 @@ func TestCompleteProjectNames_should_return_project_names(t *testing.T) {
 	for _, n := range names {
 		found[n] = true
 	}
+
 	if !found["frontend"] || !found["backend"] {
 		t.Fatalf("expected frontend and backend, got: %v", names)
 	}
@@ -138,6 +143,7 @@ func TestRefsCompletion_should_suggest_subcommands(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
+
 	rootCmd.SetArgs([]string{"__complete", "refs", ""})
 	defer rootCmd.SetOut(nil)
 	defer rootCmd.SetErr(nil)
@@ -156,9 +162,7 @@ func TestRefsCompletion_should_suggest_subcommands(t *testing.T) {
 
 func TestRefsProjectCompletion_should_return_workspace_projects(t *testing.T) {
 	tmpDir := t.TempDir()
-	oldHome := os.Getenv("HOME")
-	os.Setenv("HOME", tmpDir)
-	defer os.Setenv("HOME", oldHome)
+	t.Setenv("HOME", tmpDir)
 
 	wsCfg := &config.WorkspaceConfig{
 		Version: 1,
@@ -179,6 +183,7 @@ func TestRefsProjectCompletion_should_return_workspace_projects(t *testing.T) {
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
+
 	rootCmd.SetArgs([]string{"__complete", "refs", "readers", "--workspace", "test-ws", "--project", ""})
 	defer rootCmd.SetOut(nil)
 	defer rootCmd.SetErr(nil)
