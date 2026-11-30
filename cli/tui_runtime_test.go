@@ -36,9 +36,11 @@ func TestShouldUseStatusUI(t *testing.T) {
 	if !shouldUseStatusUI(true, false) {
 		t.Fatal("expected status UI to be enabled in tty mode")
 	}
+
 	if shouldUseStatusUI(true, true) {
 		t.Fatal("expected --no-ui to disable status UI")
 	}
+
 	if shouldUseStatusUI(false, false) {
 		t.Fatal("expected non-tty to disable status UI")
 	}
