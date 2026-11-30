@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -83,9 +84,11 @@ func resolveMCPTarget(explicitPath, workspaceName string) (string, string, error
 		if err != nil {
 			return "", "", fmt.Errorf("failed to load workspace config: %w", err)
 		}
+
 		if cfg == nil {
-			return "", "", fmt.Errorf("no workspace config found at ~/.grepai/workspace.yaml")
+			return "", "", errors.New("no workspace config found at ~/.grepai/workspace.yaml")
 		}
+
 		if _, err := cfg.GetWorkspace(workspaceName); err != nil {
 			return "", "", fmt.Errorf("workspace %q not found", workspaceName)
 		}
@@ -106,11 +109,14 @@ func resolveMCPTarget(explicitPath, workspaceName string) (string, string, error
 			if err != nil {
 				return "", "", fmt.Errorf("failed to resolve path: %w", err)
 			}
+
 			explicitPath = abs
 		}
+
 		if !config.Exists(explicitPath) {
 			return "", "", fmt.Errorf("no grepai project found at %s (run 'grepai init' first)", explicitPath)
 		}
+
 		return explicitPath, "", nil
 	}
 
@@ -134,8 +140,10 @@ func resolveMCPTarget(explicitPath, workspaceName string) (string, string, error
 		if cfgErr == nil && cfg != nil && len(cfg.Workspaces) > 0 {
 			return "", "", nil
 		}
-		return "", "", fmt.Errorf("no grepai project or workspace found (run 'grepai init' or use --workspace)")
+
+		return "", "", errors.New("no grepai project or workspace found (run 'grepai init' or use --workspace)")
 	}
+
 	if ws != nil {
 		return "", wsName, nil
 	}
@@ -147,7 +155,7 @@ func resolveMCPTarget(explicitPath, workspaceName string) (string, string, error
 		return "", "", nil
 	}
 
-	return "", "", fmt.Errorf("no grepai project or workspace found (run 'grepai init' or use --workspace)")
+	return "", "", errors.New("no grepai project or workspace found (run 'grepai init' or use --workspace)")
 }
 
 func runMCPServe(cmd *cobra.Command, args []string) error {
@@ -169,6 +177,7 @@ func runMCPServe(cmd *cobra.Command, args []string) error {
 	} else {
 		srv, err = mcp.NewServer(projectRoot)
 	}
+
 	if err != nil {
 		return fmt.Errorf("failed to create MCP server: %w", err)
 	}
