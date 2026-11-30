@@ -21,11 +21,13 @@ type countingFeatureExtractor struct {
 
 func (e *countingFeatureExtractor) ExtractFeature(_ context.Context, symbolName, signature, receiver, comment string) string {
 	e.featureCalls++
+
 	return "handle-request"
 }
 
 func (e *countingFeatureExtractor) ExtractAtomicFeatures(_ context.Context, symbolName, signature, receiver, comment string) []string {
 	e.atomicCalls++
+
 	return []string{"handle request"}
 }
 
@@ -42,6 +44,7 @@ func TestBuildFull_DoesNotDuplicateFeatureExtractionCalls(t *testing.T) {
 	indexer := NewRPGEncoder(rpgStore, extractor, "/tmp", RPGEncoderConfig{DriftThreshold: 0.35})
 
 	vectorStore := store.NewGOBStore(filepath.Join(t.TempDir(), "index.gob"))
+
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	defer symbolStore.Close()
 
@@ -74,6 +77,7 @@ func TestBuildFull_DoesNotDuplicateFeatureExtractionCalls(t *testing.T) {
 	if extractor.featureCalls != 0 {
 		t.Fatalf("expected no direct ExtractFeature calls during BuildFull when atomic features are available, got %d", extractor.featureCalls)
 	}
+
 	if extractor.atomicCalls != 2 {
 		t.Fatalf("expected exactly 2 ExtractAtomicFeatures calls (file + symbol), got %d", extractor.atomicCalls)
 	}
@@ -125,6 +129,7 @@ func TestLinkChunksForFile_NoAccumulation(t *testing.T) {
 	if edgeCount2 != edgeCount1 {
 		t.Errorf("EdgeMapsToChunk accumulated: first=%d, second=%d", edgeCount1, edgeCount2)
 	}
+
 	if chunkCount2 != chunkCount1 {
 		t.Errorf("Chunk nodes accumulated: first=%d, second=%d", chunkCount1, chunkCount2)
 	}
@@ -133,6 +138,7 @@ func TestLinkChunksForFile_NoAccumulation(t *testing.T) {
 	if chunkCount1 != 2 {
 		t.Errorf("Expected 2 chunk nodes, got %d", chunkCount1)
 	}
+
 	if edgeCount1 != 2 {
 		t.Errorf("Expected 2 EdgeMapsToChunk edges, got %d", edgeCount1)
 	}
@@ -145,6 +151,7 @@ func TestBuildFull_EmptyDocsReportsCompletedEdgeProgress(t *testing.T) {
 	indexer := NewRPGEncoder(rpgStore, extractor, "/tmp", RPGEncoderConfig{DriftThreshold: 0.35})
 
 	vectorStore := store.NewGOBStore(filepath.Join(t.TempDir(), "index.gob"))
+
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	defer symbolStore.Close()
 
@@ -153,7 +160,9 @@ func TestBuildFull_EmptyDocsReportsCompletedEdgeProgress(t *testing.T) {
 		current int
 		total   int
 	}
+
 	events := make([]progressEvent, 0, 2)
+
 	err := indexer.BuildFull(ctx, symbolStore, vectorStore, func(step string, current, total int) {
 		events = append(events, progressEvent{step: step, current: current, total: total})
 	})
@@ -164,6 +173,7 @@ func TestBuildFull_EmptyDocsReportsCompletedEdgeProgress(t *testing.T) {
 	if len(events) == 0 {
 		t.Fatal("expected progress events, got none")
 	}
+
 	last := events[len(events)-1]
 	if last.step != "rpg-edges" || last.current != 1 || last.total != 1 {
 		t.Fatalf("last progress = %s %d/%d, want rpg-edges 1/1", last.step, last.current, last.total)
@@ -177,6 +187,7 @@ func TestBuildFull_GeneratesHierarchySummaries(t *testing.T) {
 	indexer := NewRPGEncoder(rpgStore, extractor, "/tmp", RPGEncoderConfig{DriftThreshold: 0.35})
 
 	vectorStore := store.NewGOBStore(filepath.Join(t.TempDir(), "index.gob"))
+
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	defer symbolStore.Close()
 
@@ -213,6 +224,7 @@ func TestBuildFull_GeneratesHierarchySummaries(t *testing.T) {
 		if len(nodes) == 0 {
 			t.Fatalf("expected at least one %s node", kind)
 		}
+
 		for _, node := range nodes {
 			if strings.TrimSpace(node.Summary) == "" {
 				t.Fatalf("expected non-empty summary for %s node %s", kind, node.ID)
@@ -283,21 +295,25 @@ func TestLinkChunksForFile_SymbolEndLineZero(t *testing.T) {
 
 func countEdgesByType(g *Graph, edgeType EdgeType) int {
 	count := 0
+
 	for _, e := range g.Edges {
 		if e.Type == edgeType {
 			count++
 		}
 	}
+
 	return count
 }
 
 func countNodesByKind(g *Graph, kind NodeKind) int {
 	count := 0
+
 	for _, n := range g.Nodes {
 		if n.Kind == kind {
 			count++
 		}
 	}
+
 	return count
 }
 
@@ -323,6 +339,7 @@ func TestFeatureSimilarity(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			nodeA := &Node{Feature: tt.a}
 			nodeB := &Node{Feature: tt.b}
+
 			got := CalculateSemanticSimilarity(nodeA, nodeB)
 			if got < tt.want-0.01 || got > tt.want+0.01 {
 				t.Errorf("CalculateSemanticSimilarity(%q, %q) = %f, want ~%f", tt.a, tt.b, got, tt.want)
@@ -405,7 +422,7 @@ func TestWireFeatureSimilarity_LargeGroupSampled(t *testing.T) {
 
 	// Create a group larger than maxFeatureGroupSize (100) sharing the verb "handle".
 	// After sampling, edges should still be created (not skipped entirely).
-	for i := 0; i < maxFeatureGroupSize+50; i++ {
+	for i := range maxFeatureGroupSize + 50 {
 		path := fmt.Sprintf("pkg%d/file.go", i)
 		sym := &Node{
 			ID:         fmt.Sprintf("sym:%s:Handle%d", path, i),
@@ -468,6 +485,7 @@ func TestBuildFull_EdgeImports(t *testing.T) {
 	// Create two file nodes
 	fileA := &Node{ID: "file:a.go", Kind: KindFile, Path: "a.go"}
 	fileB := &Node{ID: "file:b.go", Kind: KindFile, Path: "b.go"}
+
 	g.AddNode(fileA)
 	g.AddNode(fileB)
 
@@ -488,6 +506,7 @@ func TestBuildFull_EdgeImports(t *testing.T) {
 		StartLine:  1,
 		EndLine:    10,
 	}
+
 	g.AddNode(symA)
 	g.AddNode(symB)
 
@@ -500,25 +519,32 @@ func TestBuildFull_EdgeImports(t *testing.T) {
 
 	// Now simulate Step 3 from BuildFull: generate EdgeImports
 	importsSeen := make(map[string]bool)
+
 	for _, e := range g.Edges {
 		if e.Type != EdgeInvokes {
 			continue
 		}
+
 		callerNode := g.GetNode(e.From)
+
 		calleeNode := g.GetNode(e.To)
 		if callerNode == nil || calleeNode == nil {
 			continue
 		}
+
 		if callerNode.Path == "" || calleeNode.Path == "" || callerNode.Path == calleeNode.Path {
 			continue
 		}
+
 		key := callerNode.Path + "->" + calleeNode.Path
 		if importsSeen[key] {
 			continue
 		}
+
 		importsSeen[key] = true
 
 		fromFileID := MakeNodeID(KindFile, callerNode.Path)
+
 		toFileID := MakeNodeID(KindFile, calleeNode.Path)
 		if g.GetNode(fromFileID) != nil && g.GetNode(toFileID) != nil {
 			g.AddEdge(&Edge{
@@ -538,12 +564,15 @@ func TestBuildFull_EdgeImports(t *testing.T) {
 
 	// Verify the edge is from fileA to fileB
 	var foundImport bool
+
 	for _, e := range g.Edges {
 		if e.Type == EdgeImports && e.From == fileA.ID && e.To == fileB.ID {
 			foundImport = true
+
 			break
 		}
 	}
+
 	if !foundImport {
 		t.Error("Expected EdgeImports edge from a.go to b.go, but not found")
 	}
@@ -555,10 +584,12 @@ func TestCapGroup_SmallGroup(t *testing.T) {
 	for i := range group {
 		group[i] = &Node{ID: fmt.Sprintf("sym:%d", i), Path: fmt.Sprintf("pkg%d/file.go", i)}
 	}
+
 	result := capGroup(group, "sample", rand.New(rand.NewSource(42)))
 	if len(result) != 1 {
 		t.Fatalf("expected 1 subgroup, got %d", len(result))
 	}
+
 	if len(result[0]) != 10 {
 		t.Errorf("expected 10 nodes, got %d", len(result[0]))
 	}
@@ -570,10 +601,12 @@ func TestCapGroup_SampleStrategy(t *testing.T) {
 	for i := range group {
 		group[i] = &Node{ID: fmt.Sprintf("sym:%d", i), Path: fmt.Sprintf("pkg%d/file.go", i)}
 	}
+
 	result := capGroup(group, "sample", rand.New(rand.NewSource(42)))
 	if len(result) != 1 {
 		t.Fatalf("expected 1 subgroup for sample strategy, got %d", len(result))
 	}
+
 	if len(result[0]) != maxFeatureGroupSize {
 		t.Errorf("expected %d nodes after sampling, got %d", maxFeatureGroupSize, len(result[0]))
 	}
@@ -582,13 +615,15 @@ func TestCapGroup_SampleStrategy(t *testing.T) {
 func TestCapGroup_SplitStrategy(t *testing.T) {
 	// Create nodes in 3 directories, each with enough nodes (>= 2)
 	group := make([]*Node, 0, maxFeatureGroupSize+50)
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		group = append(group, &Node{ID: fmt.Sprintf("sym:dirA/%d", i), Path: "dirA/file.go"})
 	}
-	for i := 0; i < 40; i++ {
+
+	for i := range 40 {
 		group = append(group, &Node{ID: fmt.Sprintf("sym:dirB/%d", i), Path: "dirB/file.go"})
 	}
-	for i := 0; i < 40; i++ {
+
+	for i := range 40 {
 		group = append(group, &Node{ID: fmt.Sprintf("sym:dirC/%d", i), Path: "dirC/file.go"})
 	}
 	// Also add a singleton directory (should be skipped)
@@ -599,6 +634,7 @@ func TestCapGroup_SplitStrategy(t *testing.T) {
 	if len(result) != 3 {
 		t.Fatalf("expected 3 subgroups for split strategy, got %d", len(result))
 	}
+
 	for i, sg := range result {
 		if len(sg) != 40 {
 			t.Errorf("subgroup %d: expected 40 nodes, got %d", i, len(sg))
@@ -609,11 +645,11 @@ func TestCapGroup_SplitStrategy(t *testing.T) {
 func TestCapGroup_SplitStrategy_FallbackSampling(t *testing.T) {
 	// One directory has more than maxFeatureGroupSize nodes - should be sampled
 	group := make([]*Node, 0, maxFeatureGroupSize+50)
-	for i := 0; i < maxFeatureGroupSize+50; i++ {
+	for i := range maxFeatureGroupSize + 50 {
 		group = append(group, &Node{ID: fmt.Sprintf("sym:bigdir/%d", i), Path: "bigdir/file.go"})
 	}
 	// Add another small directory
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		group = append(group, &Node{ID: fmt.Sprintf("sym:smalldir/%d", i), Path: "smalldir/file.go"})
 	}
 
@@ -624,6 +660,7 @@ func TestCapGroup_SplitStrategy_FallbackSampling(t *testing.T) {
 	}
 	// Find the big subgroup
 	var bigCount, smallCount int
+
 	for _, sg := range result {
 		if len(sg) == maxFeatureGroupSize {
 			bigCount++
@@ -631,9 +668,11 @@ func TestCapGroup_SplitStrategy_FallbackSampling(t *testing.T) {
 			smallCount++
 		}
 	}
+
 	if bigCount != 1 {
 		t.Errorf("expected 1 subgroup of size %d, found %d", maxFeatureGroupSize, bigCount)
 	}
+
 	if smallCount != 1 {
 		t.Errorf("expected 1 subgroup of size 5, found %d", smallCount)
 	}
@@ -651,25 +690,22 @@ func TestRPGEncoderConcurrentStatsAccess(t *testing.T) {
 	encoder := NewRPGEncoder(rpgStore, NewLocalExtractor(), "/tmp", RPGEncoderConfig{})
 
 	var wg sync.WaitGroup
+
 	const iterations = 100
 
 	// Goroutine 1: Simulate watch loop mutations via Stats()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
+	wg.Go(func() {
+		for range iterations {
 			_ = encoder.Stats()
 		}
-	}()
+	})
 
 	// Goroutine 2: Simulate graph access
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
+	wg.Go(func() {
+		for range iterations {
 			_ = encoder.Stats()
 		}
-	}()
+	})
 
 	wg.Wait()
 }
@@ -679,7 +715,7 @@ func TestWireFeatureSimilarity_LargeGroupSplit(t *testing.T) {
 
 	// Create symbols in two directories with the same verb "handle" and similar features.
 	// With "split" strategy, they should be grouped by directory and compared within.
-	for i := 0; i < 60; i++ {
+	for i := range 60 {
 		sym := &Node{
 			ID:         fmt.Sprintf("sym:dirA/file.go:Handle%d", i),
 			Kind:       KindSymbol,
@@ -689,7 +725,8 @@ func TestWireFeatureSimilarity_LargeGroupSplit(t *testing.T) {
 		}
 		g.AddNode(sym)
 	}
-	for i := 0; i < 60; i++ {
+
+	for i := range 60 {
 		sym := &Node{
 			ID:         fmt.Sprintf("sym:dirB/file.go:Handle%d", i),
 			Kind:       KindSymbol,

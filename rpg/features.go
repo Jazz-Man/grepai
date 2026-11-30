@@ -1,7 +1,8 @@
 package rpg
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -10,6 +11,7 @@ import (
 // separated by single spaces (e.g. "Validate-Token" -> "validate token").
 func normalizeAtomicFeature(raw string) string {
 	raw = strings.TrimSpace(strings.ToLower(raw))
+
 	raw = strings.Trim(raw, "\"'`.,;:!?()[]{}<>")
 	if raw == "" {
 		return ""
@@ -21,6 +23,7 @@ func normalizeAtomicFeature(raw string) string {
 	if len(parts) == 0 {
 		return ""
 	}
+
 	return strings.Join(parts, " ")
 }
 
@@ -35,6 +38,7 @@ func primaryFromAtomicFeature(atomic string) string {
 	if normalized == "" {
 		return ""
 	}
+
 	return strings.ReplaceAll(normalized, " ", "-")
 }
 
@@ -42,21 +46,26 @@ func primaryFromAtomicFeature(atomic string) string {
 // If limit is > 0, at most limit features are returned.
 func dedupeAtomicFeatures(features []string, limit int) []string {
 	result := make([]string, 0, len(features))
+
 	seen := make(map[string]struct{}, len(features))
 	for _, feature := range features {
 		normalized := normalizeAtomicFeature(feature)
 		if normalized == "" {
 			continue
 		}
+
 		if _, ok := seen[normalized]; ok {
 			continue
 		}
+
 		seen[normalized] = struct{}{}
+
 		result = append(result, normalized)
 		if limit > 0 && len(result) >= limit {
 			break
 		}
 	}
+
 	return result
 }
 
@@ -72,8 +81,10 @@ func aggregateAtomicFeatures(features []string, limit int) []string {
 		if normalized == "" {
 			continue
 		}
+
 		counts[normalized]++
 	}
+
 	if len(counts) == 0 {
 		return nil
 	}
@@ -82,15 +93,17 @@ func aggregateAtomicFeatures(features []string, limit int) []string {
 		feature string
 		count   int
 	}
+
 	entries := make([]entry, 0, len(counts))
 	for feature, count := range counts {
 		entries = append(entries, entry{feature: feature, count: count})
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].count != entries[j].count {
-			return entries[i].count > entries[j].count
-		}
-		return entries[i].feature < entries[j].feature
+
+	slices.SortFunc(entries, func(a, b entry) int {
+		return cmp.Or(
+			cmp.Compare(b.count, a.count),
+			cmp.Compare(a.feature, b.feature),
+		)
 	})
 
 	out := make([]string, 0, limit)
@@ -100,6 +113,7 @@ func aggregateAtomicFeatures(features []string, limit int) []string {
 			break
 		}
 	}
+
 	return out
 }
 
@@ -108,16 +122,20 @@ func getNodeAtomicFeatures(node *Node) []string {
 	if node == nil {
 		return nil
 	}
+
 	if len(node.Features) > 0 {
 		return dedupeAtomicFeatures(node.Features, 0)
 	}
+
 	if node.Feature == "" {
 		return nil
 	}
+
 	atomic := atomicFromPrimaryFeature(node.Feature)
 	if atomic == "" {
 		return nil
 	}
+
 	return []string{atomic}
 }
 
@@ -138,8 +156,10 @@ func setNodeFeatures(node *Node, features []string, fallbackPrimary string) {
 	node.Features = normalized
 	if len(normalized) > 0 {
 		node.Feature = primaryFromAtomicFeature(normalized[0])
+
 		return
 	}
+
 	if fallbackPrimary != "" {
 		node.Feature = primaryFromAtomicFeature(atomicFromPrimaryFeature(fallbackPrimary))
 	}
@@ -147,15 +167,18 @@ func setNodeFeatures(node *Node, features []string, fallbackPrimary string) {
 
 func atomicWordSet(features []string) map[string]bool {
 	words := make(map[string]bool)
+
 	for _, feature := range features {
 		normalized := normalizeAtomicFeature(feature)
 		if normalized == "" {
 			continue
 		}
-		for _, token := range strings.Fields(normalized) {
+
+		for token := range strings.FieldsSeq(normalized) {
 			words[token] = true
 		}
 	}
+
 	return words
 }
 
@@ -164,10 +187,12 @@ func buildSummaryContext(name string, features []string) string {
 	sb.WriteString("Node: ")
 	sb.WriteString(name)
 	sb.WriteString("\nChildren:\n")
+
 	for _, feature := range dedupeAtomicFeatures(features, 20) {
 		sb.WriteString("- ")
 		sb.WriteString(feature)
 		sb.WriteString("\n")
 	}
+
 	return sb.String()
 }

@@ -37,6 +37,7 @@ func TestHandleAdd(t *testing.T) {
 	if fileNode == nil {
 		t.Fatal("File node should be created")
 	}
+
 	if fileNode.Kind != KindFile {
 		t.Errorf("Expected kind %s, got %s", KindFile, fileNode.Kind)
 	}
@@ -46,12 +47,15 @@ func TestHandleAdd(t *testing.T) {
 	if sym1Node == nil {
 		t.Fatal("Symbol node 'HandleRequest' should be created")
 	}
+
 	if sym1Node.Kind != KindSymbol {
 		t.Errorf("Expected kind %s, got %s", KindSymbol, sym1Node.Kind)
 	}
+
 	if sym1Node.Feature != "handle-request" {
 		t.Errorf("Expected feature 'handle-request', got %s", sym1Node.Feature)
 	}
+
 	if sym1Node.SymbolName != "HandleRequest" {
 		t.Errorf("Expected symbol name 'HandleRequest', got %s", sym1Node.SymbolName)
 	}
@@ -80,12 +84,15 @@ func TestHandleAdd(t *testing.T) {
 	// Verify subcategory -> file edge (parent -> child)
 	fileIncoming := g.GetIncoming(fileNode.ID)
 	hasFeatureParent := false
+
 	for _, e := range fileIncoming {
 		if e.Type == EdgeFeatureParent && e.From == subcatNode.ID {
 			hasFeatureParent = true
+
 			break
 		}
 	}
+
 	if !hasFeatureParent {
 		t.Error("File should have incoming EdgeFeatureParent from subcategory")
 	}
@@ -93,12 +100,15 @@ func TestHandleAdd(t *testing.T) {
 	// Verify file -> symbol edge
 	fileEdges := g.GetOutgoing(fileNode.ID)
 	hasContains := false
+
 	for _, e := range fileEdges {
 		if e.Type == EdgeContains && (e.To == sym1Node.ID || e.To == sym2Node.ID) {
 			hasContains = true
+
 			break
 		}
 	}
+
 	if !hasContains {
 		t.Error("File should have EdgeContains to symbols")
 	}
@@ -120,6 +130,7 @@ func TestHandleDelete(t *testing.T) {
 	if g.GetNode("file:cli/server.go") == nil {
 		t.Fatal("Setup: file node should exist")
 	}
+
 	if g.GetNode("sym:cli/server.go:HandleRequest") == nil {
 		t.Fatal("Setup: symbol node should exist")
 	}
@@ -169,6 +180,7 @@ func TestHandleModify(t *testing.T) {
 	if sym1 == nil {
 		t.Fatal("Setup: symbol should exist")
 	}
+
 	originalFeature := sym1.Feature
 
 	// Modify with similar symbol (low drift)
@@ -183,9 +195,11 @@ func TestHandleModify(t *testing.T) {
 	if sym1After == nil {
 		t.Fatal("Symbol 'HandleRequest' should still exist after low-drift modification")
 	}
+
 	if sym1After.Signature != "func HandleRequest(ctx context.Context)" {
 		t.Error("Symbol signature should be updated")
 	}
+
 	if sym1After.EndLine != 25 {
 		t.Errorf("Symbol end line should be updated to 25, got %d", sym1After.EndLine)
 	}
@@ -207,6 +221,7 @@ func TestHandleModify(t *testing.T) {
 	}
 
 	initialCount := len(g.Nodes)
+
 	ev.HandleModify(context.Background(), "server.go", veryDifferentSymbols)
 
 	// HandleRequest should be gone
@@ -226,16 +241,21 @@ func TestHandleModify(t *testing.T) {
 	if fileNode == nil {
 		t.Fatal("file node should exist")
 	}
+
 	hasOperateParent := false
+
 	for _, e := range g.GetIncoming(fileNode.ID) {
 		if e.Type == EdgeFeatureParent && e.From == "subcat:root/server/operate" {
 			hasOperateParent = true
+
 			break
 		}
 	}
+
 	if !hasOperateParent {
 		t.Error("file should be re-routed to operate subcategory after high drift")
 	}
+
 	if g.GetNode("subcat:root/server/request") != nil {
 		t.Error("old request subcategory should be pruned after reroute")
 	}
@@ -255,6 +275,7 @@ func TestHandleModify_DoesNotCreateOrphanSubcategoryWhenDriftBelowThreshold(t *t
 	if g.GetNode("subcat:root/server/request") == nil {
 		t.Fatal("setup failed: expected request subcategory to exist")
 	}
+
 	if g.GetNode("subcat:root/server/process") != nil {
 		t.Fatal("setup failed: process subcategory should not exist yet")
 	}
@@ -275,12 +296,15 @@ func TestHandleModify_DoesNotCreateOrphanSubcategoryWhenDriftBelowThreshold(t *t
 	}
 
 	hasRequestParent := false
+
 	for _, e := range g.GetIncoming(fileNode.ID) {
 		if e.Type == EdgeFeatureParent && e.From == "subcat:root/server/request" {
 			hasRequestParent = true
+
 			break
 		}
 	}
+
 	if !hasRequestParent {
 		t.Error("file should remain attached to request subcategory when drift is below threshold")
 	}
@@ -404,11 +428,13 @@ func TestSplitFeatureWords(t *testing.T) {
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d words, got %d", len(tt.expected), len(result))
 			}
+
 			for word := range tt.expected {
 				if !result[word] {
 					t.Errorf("Expected word %s not found in result", word)
 				}
 			}
+
 			for word := range result {
 				if !tt.expected[word] {
 					t.Errorf("Unexpected word %s found in result", word)
@@ -474,9 +500,11 @@ func TestCollectFeatureParents(t *testing.T) {
 	if len(parents) != 1 {
 		t.Errorf("Expected 1 feature parent, got %d", len(parents))
 	}
+
 	if !parents["subcat1"] {
 		t.Error("Should have collected subcat1")
 	}
+
 	if parents["file1"] {
 		t.Error("Should not have collected file1 (wrong edge type)")
 	}

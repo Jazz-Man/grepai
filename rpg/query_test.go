@@ -86,10 +86,12 @@ func TestSearchNode(t *testing.T) {
 		// Both sym1 and sym3 should be in results
 		foundSym1 := false
 		foundSym3 := false
+
 		for _, r := range results {
 			if r.Node.ID == sym1.ID {
 				foundSym1 = true
 			}
+
 			if r.Node.ID == sym3.ID {
 				foundSym3 = true
 			}
@@ -280,6 +282,7 @@ func TestFetchNode(t *testing.T) {
 		if result.FeaturePath == "" {
 			t.Error("Feature path should not be empty")
 		}
+
 		if !strings.HasPrefix(result.FeaturePath, "cli/server") {
 			t.Errorf("Expected feature path to start with cli/server, got %q", result.FeaturePath)
 		}
@@ -358,6 +361,7 @@ func TestExplore(t *testing.T) {
 		if result.Nodes["node2"] == nil {
 			t.Error("Should include node2")
 		}
+
 		if result.Nodes["node4"] == nil {
 			t.Error("Should include node4")
 		}
@@ -408,6 +412,7 @@ func TestExplore(t *testing.T) {
 		if result.Nodes["node2"] == nil {
 			t.Error("Should include node2 (direct parent)")
 		}
+
 		if result.Nodes["node1"] == nil {
 			t.Error("Should include node1 (grandparent)")
 		}
@@ -430,6 +435,7 @@ func TestExplore(t *testing.T) {
 		if result.Nodes["node1"] == nil {
 			t.Error("Should include node1 (incoming)")
 		}
+
 		if result.Nodes["node3"] == nil {
 			t.Error("Should include node3 (outgoing)")
 		}
@@ -486,6 +492,7 @@ func TestExplore_DirectionFilter(t *testing.T) {
 		if result.Nodes["node2"] == nil {
 			t.Error("Should include node2 (forward)")
 		}
+
 		if result.Nodes["node3"] != nil {
 			t.Error("Should NOT include node3 (reverse only)")
 		}
@@ -506,6 +513,7 @@ func TestExplore_DirectionFilter(t *testing.T) {
 		if result.Nodes["node3"] == nil {
 			t.Error("Should include node3 (reverse)")
 		}
+
 		if result.Nodes["node2"] != nil {
 			t.Error("Should NOT include node2 (forward only)")
 		}
@@ -545,6 +553,7 @@ func TestExplore_EdgeTypeFilter(t *testing.T) {
 		if result.Nodes["node2"] == nil {
 			t.Error("Should include node2 (EdgeInvokes)")
 		}
+
 		if result.Nodes["node3"] != nil {
 			t.Error("Should NOT include node3 (EdgeContains, filtered out)")
 		}
@@ -566,6 +575,7 @@ func TestExplore_EdgeTypeFilter(t *testing.T) {
 		if result.Nodes["node2"] == nil {
 			t.Error("Should include node2")
 		}
+
 		if result.Nodes["node3"] == nil {
 			t.Error("Should include node3")
 		}
@@ -677,8 +687,10 @@ func TestNormalizeWords(t *testing.T) {
 			result := normalizeWords(tt.input)
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d words, got %d: %v", len(tt.expected), len(result), result)
+
 				return
 			}
+
 			for i := range result {
 				if result[i] != tt.expected[i] {
 					t.Errorf("Word %d: expected %s, got %s", i, tt.expected[i], result[i])
@@ -766,6 +778,7 @@ func TestSearchNode_ExtendedModes(t *testing.T) {
 	file := &Node{ID: "file:cli/server.go", Kind: KindFile, Path: "cli/server.go", Feature: "server"}
 	sym1 := &Node{ID: "sym1", Kind: KindSymbol, Feature: "handle-request", SymbolName: "HandleRequest", Path: "cli/server.go"}
 	sym2 := &Node{ID: "sym2", Kind: KindSymbol, Feature: "validate-token", SymbolName: "ValidateToken", Path: "cli/server.go"}
+
 	g.AddNode(file)
 	g.AddNode(sym1)
 	g.AddNode(sym2)
@@ -784,6 +797,7 @@ func TestSearchNode_ExtendedModes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SearchNode failed: %v", err)
 		}
+
 		if len(results) == 0 || results[0].Node.ID != sym2.ID {
 			t.Fatalf("expected sym2 to rank first in features mode, got %+v", results)
 		}
@@ -799,6 +813,7 @@ func TestSearchNode_ExtendedModes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SearchNode failed: %v", err)
 		}
+
 		if len(results) == 0 || results[0].Node.ID != sym1.ID {
 			t.Fatalf("expected sym1 to rank first in auto fallback mode, got %+v", results)
 		}
@@ -834,6 +849,7 @@ func TestSearchNode_ExtendedScopeAndPathFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchNode failed: %v", err)
 	}
+
 	if len(results) != 1 || results[0].Node.ID != symStore.ID {
 		t.Fatalf("expected only store symbol with search_scopes filter, got %+v", results)
 	}
@@ -847,6 +863,7 @@ func TestSearchNode_ExtendedScopeAndPathFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchNode failed: %v", err)
 	}
+
 	if len(results) != 1 || results[0].Node.ID != symCLI.ID {
 		t.Fatalf("expected only cli symbol with file path pattern, got %+v", results)
 	}
@@ -859,6 +876,7 @@ func TestFetchNodes_ResolvesCodeAndFeatureEntities(t *testing.T) {
 
 	file := &Node{ID: "file:cli/server.go", Kind: KindFile, Path: "cli/server.go", Feature: "server"}
 	sym := &Node{ID: "sym1", Kind: KindSymbol, Feature: "handle-request", SymbolName: "HandleRequest", Path: "cli/server.go"}
+
 	g.AddNode(file)
 	g.AddNode(sym)
 	g.AddEdge(&Edge{From: file.ID, To: sym.ID, Type: EdgeContains})
@@ -872,6 +890,7 @@ func TestFetchNodes_ResolvesCodeAndFeatureEntities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchNodes failed: %v", err)
 	}
+
 	if len(codeResults) == 0 || codeResults[0].Node.SymbolName != "HandleRequest" {
 		t.Fatalf("expected symbol match by code entity, got %+v", codeResults)
 	}
@@ -882,6 +901,7 @@ func TestFetchNodes_ResolvesCodeAndFeatureEntities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchNodes failed: %v", err)
 	}
+
 	if len(featureResults) == 0 || featureResults[0].Node.Kind != KindSubcategory {
 		t.Fatalf("expected subcategory match by feature entity, got %+v", featureResults)
 	}
@@ -891,6 +911,7 @@ func TestExplore_UsesStartCodeEntitiesAndEntityFilter(t *testing.T) {
 	g := NewGraph()
 	file := &Node{ID: "file:main.go", Kind: KindFile, Path: "main.go"}
 	sym := &Node{ID: "sym:main.go:Handle", Kind: KindSymbol, Path: "main.go", SymbolName: "Handle"}
+
 	g.AddNode(file)
 	g.AddNode(sym)
 	g.AddEdge(&Edge{From: file.ID, To: sym.ID, Type: EdgeContains})
@@ -906,9 +927,11 @@ func TestExplore_UsesStartCodeEntitiesAndEntityFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Explore failed: %v", err)
 	}
+
 	if result == nil {
 		t.Fatal("expected non-nil explore result")
 	}
+
 	if result.Nodes[sym.ID] == nil {
 		t.Fatalf("expected symbol node to be included with function filter, got %+v", result.Nodes)
 	}

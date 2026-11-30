@@ -5,6 +5,7 @@ import (
 	"encoding/gob"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -42,20 +43,26 @@ func (s *GOBRPGStore) Load(ctx context.Context) error {
 		log.Printf("rpg: flock open failed, proceeding without lock: %v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+
 		return s.loadUnlocked()
 	}
 	defer lockFile.Close()
+
 	if err := fileutil.FlockShared(lockFile, true); err != nil {
 		log.Printf("rpg: flock shared acquire failed, proceeding without lock: %v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+
 		return s.loadUnlocked()
 	}
+
 	defer func() {
 		_ = fileutil.Funlock(lockFile)
 	}()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return s.loadUnlocked()
 }
 
@@ -65,6 +72,7 @@ func (s *GOBRPGStore) loadUnlocked() error {
 		if os.IsNotExist(err) {
 			return nil // No existing index, start fresh
 		}
+
 		return fmt.Errorf("failed to open rpg index: %w", err)
 	}
 	defer file.Close()
@@ -76,16 +84,20 @@ func (s *GOBRPGStore) loadUnlocked() error {
 
 	if data.Version != CurrentRPGIndexVersion {
 		hasData := len(data.Nodes) > 0 || len(data.Edges) > 0
+
 		s.graph.Reset()
+
 		if hasData {
 			return ErrRPGIndexOutdated
 		}
+
 		return nil
 	}
 
 	if data.Nodes == nil {
 		data.Nodes = make(map[string]*Node)
 	}
+
 	if data.Edges == nil {
 		data.Edges = make([]*Edge, 0)
 	}
@@ -110,20 +122,26 @@ func (s *GOBRPGStore) Persist(ctx context.Context) error {
 		log.Printf("rpg: flock open failed for persist, proceeding without lock: %v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+
 		return s.persistUnlocked()
 	}
 	defer lockFile.Close()
+
 	if err := fileutil.FlockExclusive(lockFile, true); err != nil {
 		log.Printf("rpg: flock exclusive acquire failed, proceeding without lock: %v", err)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+
 		return s.persistUnlocked()
 	}
+
 	defer func() {
 		_ = fileutil.Funlock(lockFile)
 	}()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return s.persistUnlocked()
 }
 
@@ -132,9 +150,7 @@ func (s *GOBRPGStore) persistUnlocked() error {
 	// mutation can modify them while gob iterates the maps/slices.
 	s.graph.mu.RLock()
 	nodes := make(map[string]*Node, len(s.graph.Nodes))
-	for k, v := range s.graph.Nodes {
-		nodes[k] = v
-	}
+	maps.Copy(nodes, s.graph.Nodes)
 	edges := make([]*Edge, len(s.graph.Edges))
 	copy(edges, s.graph.Edges)
 	s.graph.mu.RUnlock()
@@ -151,6 +167,7 @@ func (s *GOBRPGStore) persistUnlocked() error {
 	}
 
 	tmpPath := tmpFile.Name()
+
 	cleanupTemp := true
 	defer func() {
 		if cleanupTemp {
@@ -160,18 +177,24 @@ func (s *GOBRPGStore) persistUnlocked() error {
 
 	if err := gob.NewEncoder(tmpFile).Encode(data); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to encode rpg index: %w", err)
 	}
+
 	if err := tmpFile.Sync(); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to sync rpg index temp file: %w", err)
 	}
+
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("failed to close rpg index temp file: %w", err)
 	}
+
 	if err := fileutil.ReplaceFileAtomically(tmpPath, s.indexPath); err != nil {
 		return fmt.Errorf("failed to replace rpg index file: %w", err)
 	}
+
 	cleanupTemp = false
 
 	return nil
@@ -186,6 +209,7 @@ func (s *GOBRPGStore) Close() error {
 func (s *GOBRPGStore) GetGraph() *Graph {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return s.graph
 }
 
@@ -195,5 +219,6 @@ func (s *GOBRPGStore) GetStats(ctx context.Context) (*GraphStats, error) {
 	defer s.mu.RUnlock()
 
 	stats := s.graph.Stats()
+
 	return &stats, nil
 }

@@ -1,9 +1,10 @@
 package rpg
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,14 +44,15 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 
 	// Process all file nodes: create area/category hierarchy and group files.
 	fileNodes := h.graph.GetNodesByKind(KindFile)
-	sort.Slice(fileNodes, func(i, j int) bool {
-		return fileNodes[i].Path < fileNodes[j].Path
+	slices.SortFunc(fileNodes, func(a, b *Node) int {
+		return cmp.Compare(a.Path, b.Path)
 	})
 
 	type categoryKey struct {
 		areaName string
 		catName  string
 	}
+
 	byCategoryFiles := make(map[categoryKey][]*Node)
 
 	for _, fn := range fileNodes {
@@ -64,11 +66,12 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 
 	// Process all symbol nodes: group by category for subcategory clustering.
 	symbolNodes := h.graph.GetNodesByKind(KindSymbol)
-	sort.Slice(symbolNodes, func(i, j int) bool {
-		return symbolNodes[i].ID < symbolNodes[j].ID
+	slices.SortFunc(symbolNodes, func(a, b *Node) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	byCategory := make(map[categoryKey][]*Node)
+
 	for _, sn := range symbolNodes {
 		areaName, catName := h.ClassifyFile(sn.Path)
 		key := categoryKey{areaName, catName}
@@ -77,22 +80,26 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 
 	// Union keys (files/symbols) for deterministic processing.
 	seenKeys := make(map[categoryKey]struct{})
+
 	keys := make([]categoryKey, 0, len(byCategory)+len(byCategoryFiles))
 	for k := range byCategory {
 		seenKeys[k] = struct{}{}
 		keys = append(keys, k)
 	}
+
 	for k := range byCategoryFiles {
 		if _, ok := seenKeys[k]; ok {
 			continue
 		}
+
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].areaName != keys[j].areaName {
-			return keys[i].areaName < keys[j].areaName
-		}
-		return keys[i].catName < keys[j].catName
+
+	slices.SortFunc(keys, func(a, b categoryKey) int {
+		return cmp.Or(
+			cmp.Compare(a.areaName, b.areaName),
+			cmp.Compare(a.catName, b.catName),
+		)
 	})
 
 	for _, key := range keys {
@@ -109,11 +116,12 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 		}
 
 		// Create subcategories and remember IDs.
-		var clusterNames []string
+		clusterNames := make([]string, 0, len(clusters))
 		for name := range clusters {
 			clusterNames = append(clusterNames, name)
 		}
-		sort.Strings(clusterNames)
+
+		slices.Sort(clusterNames)
 		clusterIDs := make(map[string]string, len(clusterNames))
 
 		for _, name := range clusterNames {
@@ -121,8 +129,8 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 		}
 
 		files := byCategoryFiles[key]
-		sort.Slice(files, func(i, j int) bool {
-			return files[i].Path < files[j].Path
+		slices.SortFunc(files, func(a, b *Node) int {
+			return cmp.Compare(a.Path, b.Path)
 		})
 
 		for _, fileNode := range files {
@@ -140,6 +148,7 @@ func (h *HierarchyBuilder) BuildHierarchy() {
 			if edgeExists(h.graph, subcatID, fileNode.ID, EdgeFeatureParent) {
 				continue
 			}
+
 			h.graph.AddEdge(&Edge{
 				From:      subcatID,
 				To:        fileNode.ID,
@@ -176,6 +185,7 @@ func (h *HierarchyBuilder) extractClusterKey(feature string) string {
 	if clusterName == "" {
 		clusterName = "misc"
 	}
+
 	return clusterName
 }
 
@@ -183,12 +193,15 @@ func (h *HierarchyBuilder) extractClusterKey(feature string) string {
 // It uses a heuristic to determine the best clustering strategy (e.g. by verb, or by object if verb is generic).
 func (h *HierarchyBuilder) ClusterSymbols(symbols []*Node) map[string][]*Node {
 	clusters := make(map[string][]*Node)
+
 	for _, sn := range symbols {
 		feature := ""
+
 		atomics := getNodeAtomicFeatures(sn)
 		if len(atomics) > 0 {
 			feature = atomics[0]
 		}
+
 		if feature == "" {
 			feature = h.extractor.ExtractFeature(context.Background(), sn.SymbolName, sn.Signature, sn.Receiver, "")
 			setNodeFeatures(sn, []string{atomicFromPrimaryFeature(feature)}, feature)
@@ -197,6 +210,7 @@ func (h *HierarchyBuilder) ClusterSymbols(symbols []*Node) map[string][]*Node {
 		clusterName := h.extractClusterKey(feature)
 		clusters[clusterName] = append(clusters[clusterName], sn)
 	}
+
 	return clusters
 }
 
@@ -206,22 +220,27 @@ func (h *HierarchyBuilder) ClusterSymbols(symbols []*Node) map[string][]*Node {
 // features are skipped.
 func selectSubcategoryByFrequency(symbols []*Node, filePath string, hb *HierarchyBuilder) string {
 	counts := make(map[string]int)
+
 	for _, sym := range symbols {
 		if sym.Kind != KindSymbol {
 			continue
 		}
+
 		if filePath != "" && sym.Path != filePath {
 			continue
 		}
+
 		features := getNodeAtomicFeatures(sym)
 		if len(features) == 0 {
 			continue
 		}
+
 		cluster := hb.extractClusterKey(features[0])
 		if cluster != "" {
 			counts[cluster]++
 		}
 	}
+
 	if len(counts) == 0 {
 		return ""
 	}
@@ -230,16 +249,19 @@ func selectSubcategoryByFrequency(symbols []*Node, filePath string, hb *Hierarch
 		name  string
 		count int
 	}
+
 	entries := make([]entry, 0, len(counts))
 	for name, count := range counts {
 		entries = append(entries, entry{name: name, count: count})
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].count != entries[j].count {
-			return entries[i].count > entries[j].count
-		}
-		return entries[i].name < entries[j].name
+
+	slices.SortFunc(entries, func(a, b entry) int {
+		return cmp.Or(
+			cmp.Compare(b.count, a.count),
+			cmp.Compare(a.name, b.name),
+		)
 	})
+
 	return entries[0].name
 }
 
@@ -261,6 +283,7 @@ func (h *HierarchyBuilder) EnsureArea(name string) string {
 		Feature:   name,
 		UpdatedAt: time.Now(),
 	})
+
 	return id
 }
 
@@ -359,6 +382,7 @@ func (h *HierarchyBuilder) ClassifyFile(filePath string) (string, string) {
 	case 1:
 		// Top-level file like "main.go".
 		stem := fileNameStem(parts[0])
+
 		return "root", stem
 	default:
 		// At least one directory level.
@@ -366,11 +390,13 @@ func (h *HierarchyBuilder) ClassifyFile(filePath string) (string, string) {
 		if len(parts) == 2 {
 			// e.g., "cli/watch.go" -> area="cli", category="watch"
 			catName := fileNameStem(parts[1])
+
 			return areaName, catName
 		}
 		// Deeper paths: area is first dir, category is second dir.
 		// e.g., "internal/foo/bar.go" -> area="internal", category="foo"
 		catName := parts[1]
+
 		return areaName, catName
 	}
 }
@@ -398,6 +424,7 @@ func (h *HierarchyBuilder) ClassifySymbol(feature string) string {
 
 	// Split on hyphens and take the first word as subcategory.
 	parts := strings.SplitN(label, "-", 2)
+
 	verb := strings.TrimSpace(parts[0])
 	if verb == "" {
 		return "general"
@@ -413,6 +440,7 @@ func fileNameStem(name string) string {
 	if ext == "" {
 		return name
 	}
+
 	return strings.TrimSuffix(name, ext)
 }
 
@@ -424,9 +452,10 @@ func fileNameStem(name string) string {
 // becomes "cli [handle, run]" providing semantic context about what the area does.
 func (h *HierarchyBuilder) EnrichLabels() {
 	areas := h.graph.GetNodesByKind(KindArea)
-	sort.Slice(areas, func(i, j int) bool {
-		return areas[i].ID < areas[j].ID
+	slices.SortFunc(areas, func(a, b *Node) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
+
 	for _, area := range areas {
 		verbs := h.collectDescendantVerbs(area.ID)
 		if len(verbs) > 0 {
@@ -435,9 +464,10 @@ func (h *HierarchyBuilder) EnrichLabels() {
 	}
 
 	cats := h.graph.GetNodesByKind(KindCategory)
-	sort.Slice(cats, func(i, j int) bool {
-		return cats[i].ID < cats[j].ID
+	slices.SortFunc(cats, func(a, b *Node) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
+
 	for _, cat := range cats {
 		verbs := h.collectDescendantVerbs(cat.ID)
 		if len(verbs) > 0 {
@@ -451,6 +481,7 @@ func (h *HierarchyBuilder) collectDescendantVerbs(nodeID string) map[string]int 
 	verbCounts := make(map[string]int)
 	visited := make(map[string]bool)
 	h.walkDescendants(nodeID, visited, verbCounts)
+
 	return verbCounts
 }
 
@@ -459,12 +490,13 @@ func (h *HierarchyBuilder) walkDescendants(nodeID string, visited map[string]boo
 	if visited[nodeID] {
 		return
 	}
+
 	visited[nodeID] = true
 
 	// Traverse outgoing edges (parent points to children).
 	outgoing := h.graph.GetOutgoing(nodeID)
-	sort.Slice(outgoing, func(i, j int) bool {
-		return outgoing[i].To < outgoing[j].To
+	slices.SortFunc(outgoing, func(a, b *Edge) int {
+		return cmp.Compare(a.To, b.To)
 	})
 
 	for _, e := range outgoing {
@@ -484,8 +516,10 @@ func (h *HierarchyBuilder) walkDescendants(nodeID string, visited map[string]boo
 					verbCounts[key]++
 				}
 			}
+
 			continue
 		}
+
 		h.walkDescendants(child.ID, visited, verbCounts)
 	}
 }
@@ -496,31 +530,37 @@ func topN(counts map[string]int, n int) []string {
 		key   string
 		count int
 	}
+
 	entries := make([]entry, 0, len(counts))
 	for k, v := range counts {
 		entries = append(entries, entry{k, v})
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].count != entries[j].count {
-			return entries[i].count > entries[j].count
-		}
-		return entries[i].key < entries[j].key
+
+	slices.SortFunc(entries, func(a, b entry) int {
+		return cmp.Or(
+			cmp.Compare(b.count, a.count),
+			cmp.Compare(a.key, b.key),
+		)
 	})
+
 	result := make([]string, 0, n)
 	for i := 0; i < len(entries) && i < n; i++ {
 		result = append(result, entries[i].key)
 	}
+
 	return result
 }
 
-// Helper to extract the first word of a feature string
+// Helper to extract the first word of a feature string.
 func firstWord(s string) string {
 	f := func(c rune) bool {
 		return c == '-' || c == '_' || c == '/' || c == ' ' || c == '@'
 	}
+
 	parts := strings.FieldsFunc(s, f)
 	if len(parts) > 0 {
 		return parts[0]
 	}
+
 	return ""
 }

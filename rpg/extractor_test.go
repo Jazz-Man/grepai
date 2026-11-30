@@ -174,8 +174,10 @@ func TestSplitName(t *testing.T) {
 			result := splitName(tt.input)
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d words, got %d: %v", len(tt.expected), len(result), result)
+
 				return
 			}
+
 			for i := range result {
 				if result[i] != tt.expected[i] {
 					t.Errorf("Word %d: expected %s, got %s", i, tt.expected[i], result[i])
@@ -224,6 +226,7 @@ func TestLocalExtractor_ExtractAtomicFeatures(t *testing.T) {
 	if len(features) != 1 {
 		t.Fatalf("Expected 1 atomic feature, got %d", len(features))
 	}
+
 	if features[0] != "handle request" {
 		t.Fatalf("Expected \"handle request\", got %q", features[0])
 	}

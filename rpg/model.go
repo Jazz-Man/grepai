@@ -11,7 +11,7 @@ import (
 // NodeKind distinguishes between implementation nodes and hierarchy nodes.
 // In paper terms:
 // - V_L (Low-level): File, Symbol, Chunk
-// - V_H (High-level): Area, Category, Subcategory
+// - V_H (High-level): Area, Category, Subcategory.
 type NodeKind string
 
 const (
@@ -27,7 +27,7 @@ const (
 // EdgeType defines the relationship between nodes.
 // In paper terms:
 // - E_feature (Functional): EdgeFeatureParent, EdgeContains
-// - E_dep (Dependency): EdgeInvokes, EdgeImports, EdgeSemanticSim
+// - E_dep (Dependency): EdgeInvokes, EdgeImports, EdgeSemanticSim.
 type EdgeType string
 
 const (
@@ -112,7 +112,7 @@ func NewGraph() *Graph {
 // If a node with the same ID already exists, old index entries are removed first
 // to prevent stale reference accumulation.
 //
-// TODO: consider map[string]int index for O(1) stale-entry removal during bulk operations
+// TODO: consider map[string]int index for O(1) stale-entry removal during bulk operations.
 func (g *Graph) AddNode(n *Node) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -122,20 +122,24 @@ func (g *Graph) AddNode(n *Node) {
 			for i, node := range nodes {
 				if node.ID == n.ID {
 					g.byKind[old.Kind] = append(nodes[:i], nodes[i+1:]...)
+
 					break
 				}
 			}
 		}
+
 		if old.Path != "" {
 			if nodes, ok := g.byFile[old.Path]; ok {
 				for i, node := range nodes {
 					if node.ID == n.ID {
 						g.byFile[old.Path] = append(nodes[:i], nodes[i+1:]...)
+
 						break
 					}
 				}
 			}
 		}
+
 		if old.Kind == KindArea || old.Kind == KindCategory || old.Kind == KindSubcategory {
 			delete(g.byFeaturePath, old.Feature)
 		}
@@ -161,6 +165,7 @@ func (g *Graph) AddNode(n *Node) {
 func (g *Graph) RemoveNode(id string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
 	n, ok := g.Nodes[id]
 	if !ok {
 		return
@@ -174,6 +179,7 @@ func (g *Graph) RemoveNode(id string) {
 				filtered = append(filtered, node)
 			}
 		}
+
 		if len(filtered) == 0 {
 			delete(g.byKind, n.Kind)
 		} else {
@@ -190,6 +196,7 @@ func (g *Graph) RemoveNode(id string) {
 					filtered = append(filtered, node)
 				}
 			}
+
 			if len(filtered) == 0 {
 				delete(g.byFile, n.Path)
 			} else {
@@ -210,6 +217,7 @@ func (g *Graph) RemoveNode(id string) {
 			filtered = append(filtered, e)
 		}
 	}
+
 	g.Edges = filtered
 
 	// Remove from adjacency indexes
@@ -224,12 +232,14 @@ func (g *Graph) RemoveNode(id string) {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjForward, nodeID)
 		} else {
 			g.adjForward[nodeID] = cleaned
 		}
 	}
+
 	for nodeID, edges := range g.adjReverse {
 		cleaned := make([]*Edge, 0, len(edges))
 		for _, e := range edges {
@@ -237,6 +247,7 @@ func (g *Graph) RemoveNode(id string) {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjReverse, nodeID)
 		} else {
@@ -252,6 +263,7 @@ func (g *Graph) RemoveNode(id string) {
 func (g *Graph) AddEdge(e *Edge) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
 	g.Edges = append(g.Edges, e)
 	g.adjForward[e.From] = append(g.adjForward[e.From], e)
 	g.adjReverse[e.To] = append(g.adjReverse[e.To], e)
@@ -264,10 +276,11 @@ func (g *Graph) RemoveEdgesBetween(from, to string) {
 	// Remove from main edge list
 	filtered := make([]*Edge, 0, len(g.Edges))
 	for _, e := range g.Edges {
-		if !(e.From == from && e.To == to) {
+		if e.From != from || e.To != to {
 			filtered = append(filtered, e)
 		}
 	}
+
 	g.Edges = filtered
 
 	// Remove from forward adjacency
@@ -278,6 +291,7 @@ func (g *Graph) RemoveEdgesBetween(from, to string) {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjForward, from)
 		} else {
@@ -293,6 +307,7 @@ func (g *Graph) RemoveEdgesBetween(from, to string) {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjReverse, to)
 		} else {
@@ -308,20 +323,22 @@ func (g *Graph) RemoveEdgesBetweenOfType(from, to string, edgeType EdgeType) {
 	// Remove from main edge list
 	filtered := make([]*Edge, 0, len(g.Edges))
 	for _, e := range g.Edges {
-		if !(e.From == from && e.To == to && e.Type == edgeType) {
+		if e.From != from || e.To != to || e.Type != edgeType {
 			filtered = append(filtered, e)
 		}
 	}
+
 	g.Edges = filtered
 
 	// Remove from forward adjacency
 	if edges, ok := g.adjForward[from]; ok {
 		cleaned := make([]*Edge, 0, len(edges))
 		for _, e := range edges {
-			if !(e.To == to && e.Type == edgeType) {
+			if e.To != to || e.Type != edgeType {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjForward, from)
 		} else {
@@ -333,10 +350,11 @@ func (g *Graph) RemoveEdgesBetweenOfType(from, to string, edgeType EdgeType) {
 	if edges, ok := g.adjReverse[to]; ok {
 		cleaned := make([]*Edge, 0, len(edges))
 		for _, e := range edges {
-			if !(e.From == from && e.Type == edgeType) {
+			if e.From != from || e.Type != edgeType {
 				cleaned = append(cleaned, e)
 			}
 		}
+
 		if len(cleaned) == 0 {
 			delete(g.adjReverse, to)
 		} else {
@@ -363,23 +381,27 @@ func (g *Graph) RemoveEdgesIf(predicate func(*Edge) bool) {
 
 	// Evaluate predicate without holding the lock.
 	toRemove := make(map[*Edge]bool)
+
 	for _, e := range snapshot {
 		if predicate(e) {
 			toRemove[e] = true
 		}
 	}
+
 	if len(toRemove) == 0 {
 		return
 	}
 
 	// Apply the filter and rebuild indexes under write lock.
 	g.mu.Lock()
+
 	filtered := make([]*Edge, 0, len(g.Edges))
 	for _, e := range g.Edges {
 		if !toRemove[e] {
 			filtered = append(filtered, e)
 		}
 	}
+
 	g.Edges = filtered
 	g.rebuildIndexesLocked()
 	g.mu.Unlock()
@@ -390,9 +412,11 @@ func (g *Graph) NodePath(id string) (string, bool) {
 	g.mu.RLock()
 	n := g.Nodes[id]
 	g.mu.RUnlock()
+
 	if n == nil || n.Path == "" {
 		return "", false
 	}
+
 	return n.Path, true
 }
 
@@ -400,6 +424,7 @@ func (g *Graph) NodePath(id string) (string, bool) {
 func (g *Graph) GetNode(id string) *Node {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+
 	return g.Nodes[id]
 }
 
@@ -407,6 +432,7 @@ func (g *Graph) GetNode(id string) *Node {
 func (g *Graph) GetNodesByKind(kind NodeKind) []*Node {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+
 	return g.byKind[kind]
 }
 
@@ -414,6 +440,7 @@ func (g *Graph) GetNodesByKind(kind NodeKind) []*Node {
 func (g *Graph) GetNodesByFile(path string) []*Node {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+
 	return g.byFile[path]
 }
 
@@ -421,6 +448,7 @@ func (g *Graph) GetNodesByFile(path string) []*Node {
 func (g *Graph) GetOutgoing(nodeID string) []*Edge {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+
 	return g.adjForward[nodeID]
 }
 
@@ -428,6 +456,7 @@ func (g *Graph) GetOutgoing(nodeID string) []*Edge {
 func (g *Graph) GetIncoming(nodeID string) []*Edge {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+
 	return g.adjReverse[nodeID]
 }
 
@@ -437,6 +466,7 @@ func (g *Graph) GetNeighbors(nodeID string, direction string) []string {
 	defer g.mu.RUnlock()
 
 	seen := make(map[string]bool)
+
 	var result []string
 
 	if direction == "forward" || direction == "both" {
@@ -464,6 +494,7 @@ func (g *Graph) GetNeighbors(nodeID string, direction string) []string {
 func (g *Graph) Reset() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
 	g.Nodes = make(map[string]*Node)
 	g.Edges = make([]*Edge, 0)
 	g.rebuildIndexesLocked()
@@ -474,6 +505,7 @@ func (g *Graph) Reset() {
 func (g *Graph) RebuildIndexes() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
 	g.rebuildIndexesLocked()
 }
 
@@ -524,6 +556,7 @@ func (g *Graph) Stats() GraphStats {
 			lastUpdated = n.UpdatedAt
 		}
 	}
+
 	for _, e := range g.Edges {
 		if e.UpdatedAt.After(lastUpdated) {
 			lastUpdated = e.UpdatedAt
@@ -545,7 +578,7 @@ func (g *Graph) Stats() GraphStats {
 // For hierarchy: "area:<name>", "cat:<parent>/<name>", "subcat:<parent>/<name>"
 // For chunks: "chunk:<chunkID>"
 //
-// TODO: consider adding ParseNodeID to avoid prefix-stripping in callers
+// TODO: consider adding ParseNodeID to avoid prefix-stripping in callers.
 func MakeNodeID(kind NodeKind, parts ...string) string {
 	switch kind {
 	case KindSymbol:
@@ -553,40 +586,49 @@ func MakeNodeID(kind NodeKind, parts ...string) string {
 		if len(parts) == 3 && parts[1] != "" {
 			return fmt.Sprintf("sym:%s:%s.%s", parts[0], parts[1], parts[2])
 		}
+
 		if len(parts) >= 2 {
 			return fmt.Sprintf("sym:%s:%s", parts[0], parts[1])
 		}
-		return fmt.Sprintf("sym:%s", strings.Join(parts, ":"))
+
+		return "sym:" + strings.Join(parts, ":")
 	case KindFile:
 		if len(parts) >= 1 {
-			return fmt.Sprintf("file:%s", parts[0])
+			return "file:" + parts[0]
 		}
+
 		return "file:"
 	case KindArea:
 		if len(parts) >= 1 {
-			return fmt.Sprintf("area:%s", parts[0])
+			return "area:" + parts[0]
 		}
+
 		return "area:"
 	case KindCategory:
 		if len(parts) >= 2 {
 			return fmt.Sprintf("cat:%s/%s", parts[0], parts[1])
 		}
+
 		if len(parts) == 1 {
-			return fmt.Sprintf("cat:%s", parts[0])
+			return "cat:" + parts[0]
 		}
+
 		return "cat:"
 	case KindSubcategory:
 		if len(parts) >= 2 {
 			return fmt.Sprintf("subcat:%s/%s", parts[0], parts[1])
 		}
+
 		if len(parts) == 1 {
-			return fmt.Sprintf("subcat:%s", parts[0])
+			return "subcat:" + parts[0]
 		}
+
 		return "subcat:"
 	case KindChunk:
 		if len(parts) >= 1 {
-			return fmt.Sprintf("chunk:%s", parts[0])
+			return "chunk:" + parts[0]
 		}
+
 		return "chunk:"
 	default:
 		return strings.Join(parts, ":")

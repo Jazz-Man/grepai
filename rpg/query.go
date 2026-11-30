@@ -1,11 +1,13 @@
 package rpg
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -86,6 +88,7 @@ func (qe *QueryEngine) SearchNode(_ context.Context, req SearchNodeRequest) ([]S
 	if req.Limit <= 0 {
 		req.Limit = 10
 	}
+
 	if len(req.Kinds) == 0 {
 		req.Kinds = []NodeKind{KindSymbol}
 	}
@@ -103,20 +106,26 @@ func (qe *QueryEngine) SearchNode(_ context.Context, req SearchNodeRequest) ([]S
 	switch mode {
 	case "features":
 		query := firstNonEmpty(strings.Join(req.FeatureTerms, " "), req.Query)
+
 		return qe.searchNodeInternal(query, req.Scope, req.Kinds, req.Limit, req.FilePathOrPattern, req.SearchScopes)
 	case "snippets":
 		query := firstNonEmpty(strings.Join(req.SearchTerms, " "), req.Query)
+
 		return qe.searchNodeInternal(query, req.Scope, req.Kinds, req.Limit, req.FilePathOrPattern, req.SearchScopes)
 	case "auto":
 		featureQuery := firstNonEmpty(strings.Join(req.FeatureTerms, " "), req.Query)
+
 		results, err := qe.searchNodeInternal(featureQuery, req.Scope, req.Kinds, req.Limit, req.FilePathOrPattern, req.SearchScopes)
 		if err != nil {
 			return nil, err
 		}
+
 		if len(results) > 0 {
 			return results, nil
 		}
+
 		snippetQuery := firstNonEmpty(strings.Join(req.SearchTerms, " "), req.Query)
+
 		return qe.searchNodeInternal(snippetQuery, req.Scope, req.Kinds, req.Limit, req.FilePathOrPattern, req.SearchScopes)
 	default:
 		return nil, fmt.Errorf("unsupported search mode %q", req.Mode)
@@ -147,6 +156,7 @@ func (qe *QueryEngine) searchNodeInternal(query string, scope string, kinds []No
 	if scope != "" {
 		scopeFilters = append(scopeFilters, strings.ToLower(scope))
 	}
+
 	for _, s := range extraScopes {
 		s = strings.TrimSpace(strings.ToLower(s))
 		if s != "" {
@@ -159,12 +169,14 @@ func (qe *QueryEngine) searchNodeInternal(query string, scope string, kinds []No
 		score float64
 		path  string
 	}
+
 	var results []scored
 
 	for _, n := range candidates {
 		if !kindSet[n.Kind] {
 			continue
 		}
+
 		if !matchesFilePathPattern(n, filePathPattern) {
 			continue
 		}
@@ -181,8 +193,8 @@ func (qe *QueryEngine) searchNodeInternal(query string, scope string, kinds []No
 	}
 
 	// Sort by score descending.
-	sort.Slice(results, func(i, j int) bool {
-		return results[i].score > results[j].score
+	slices.SortFunc(results, func(a, b scored) int {
+		return cmp.Compare(b.score, a.score)
 	})
 
 	// Apply limit.
@@ -198,14 +210,16 @@ func (qe *QueryEngine) searchNodeInternal(query string, scope string, kinds []No
 			FeaturePath: r.path,
 		}
 	}
+
 	return out, nil
 }
 
 // FetchNode retrieves detailed information about a specific node.
 func (qe *QueryEngine) FetchNode(_ context.Context, req FetchNodeRequest) (*FetchNodeResult, error) {
 	if strings.TrimSpace(req.NodeID) == "" {
-		return nil, fmt.Errorf("node ID is required")
+		return nil, errors.New("node ID is required")
 	}
+
 	node := qe.graph.GetNode(req.NodeID)
 	if node == nil {
 		return nil, nil
@@ -221,17 +235,21 @@ func (qe *QueryEngine) FetchNode(_ context.Context, req FetchNodeRequest) (*Fetc
 
 	// Build hierarchy chain by walking upward through parent links.
 	visited := make(map[string]bool)
+
 	current := node.ID
 	for {
 		parentID := findParentID(qe.graph, current)
 		if parentID == "" || visited[parentID] {
 			break
 		}
+
 		visited[parentID] = true
+
 		parentNode := qe.graph.GetNode(parentID)
 		if parentNode == nil {
 			break
 		}
+
 		result.Parents = append(result.Parents, parentNode)
 		current = parentID
 	}
@@ -265,10 +283,12 @@ func (qe *QueryEngine) FetchNodes(ctx context.Context, req FetchNodeRequest) ([]
 		if err != nil {
 			return nil, err
 		}
+
 		if fetchResult != nil {
 			results = append(results, fetchResult)
 		}
 	}
+
 	return results, nil
 }
 
@@ -278,9 +298,11 @@ func (qe *QueryEngine) Explore(_ context.Context, req ExploreRequest) (*ExploreR
 	if depth <= 0 {
 		depth = req.TraversalDepth
 	}
+
 	if depth <= 0 {
 		depth = 2
 	}
+
 	limit := req.Limit
 	if limit <= 0 {
 		limit = 100
@@ -301,6 +323,7 @@ func (qe *QueryEngine) Explore(_ context.Context, req ExploreRequest) (*ExploreR
 	for _, et := range req.EdgeTypes {
 		edgeTypeSet[et] = true
 	}
+
 	filterEdges := len(edgeTypeSet) > 0
 
 	result := &ExploreResult{
@@ -318,6 +341,7 @@ func (qe *QueryEngine) Explore(_ context.Context, req ExploreRequest) (*ExploreR
 		nodeID string
 		depth  int
 	}
+
 	queue := []bfsEntry{{nodeID: startNode.ID, depth: 0}}
 	visited := map[string]bool{startNode.ID: true}
 
@@ -362,12 +386,14 @@ func (qe *QueryEngine) Explore(_ context.Context, req ExploreRequest) (*ExploreR
 			if visited[neighborID] {
 				continue
 			}
+
 			visited[neighborID] = true
 
 			neighborNode := qe.graph.GetNode(neighborID)
 			if neighborNode == nil {
 				continue
 			}
+
 			if !matchesEntityType(neighborNode) {
 				continue
 			}
@@ -419,11 +445,13 @@ func (qe *QueryEngine) getFeaturePathWithDepth(nodeID string, depth int) string 
 			if e.Type != EdgeFeatureParent {
 				continue
 			}
+
 			parent := qe.graph.GetNode(e.From)
 			if parent != nil {
 				return parent.Feature
 			}
 		}
+
 		return ""
 	}
 
@@ -432,11 +460,13 @@ func (qe *QueryEngine) getFeaturePathWithDepth(nodeID string, depth int) string 
 			if e.Type != EdgeContains {
 				continue
 			}
+
 			fileNode := qe.graph.GetNode(e.From)
 			if fileNode != nil && fileNode.Kind == KindFile {
 				return qe.getFeaturePathWithDepth(fileNode.ID, depth+1)
 			}
 		}
+
 		return ""
 	}
 
@@ -445,6 +475,7 @@ func (qe *QueryEngine) getFeaturePathWithDepth(nodeID string, depth int) string 
 			if e.Type != EdgeMapsToChunk {
 				continue
 			}
+
 			symNode := qe.graph.GetNode(e.From)
 			if symNode != nil && symNode.Kind == KindSymbol {
 				return qe.getFeaturePathWithDepth(symNode.ID, depth+1)
@@ -461,6 +492,7 @@ func firstNonEmpty(values ...string) string {
 			return strings.TrimSpace(v)
 		}
 	}
+
 	return ""
 }
 
@@ -468,16 +500,19 @@ func matchesAnyScope(featurePath string, scopes []string) bool {
 	if len(scopes) == 0 {
 		return true
 	}
+
 	normalized := strings.ToLower(featurePath)
 	for _, scope := range scopes {
 		scope = strings.TrimSpace(strings.ToLower(scope))
 		if scope == "" {
 			continue
 		}
+
 		if strings.HasPrefix(normalized, scope) {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -486,10 +521,12 @@ func matchesFilePathPattern(node *Node, pattern string) bool {
 	if pattern == "" || pattern == "**/*" {
 		return true
 	}
+
 	path := strings.TrimSpace(node.Path)
 	if path == "" {
 		return false
 	}
+
 	path = filepath.ToSlash(path)
 	pattern = filepath.ToSlash(pattern)
 
@@ -498,10 +535,12 @@ func matchesFilePathPattern(node *Node, pattern string) bool {
 	}
 	// Fallback for broad patterns that filepath.Match can't represent well (e.g. **/*.go).
 	pattern = strings.TrimPrefix(pattern, "**/")
+
 	pattern = strings.Trim(pattern, "*")
 	if pattern == "" {
 		return true
 	}
+
 	return strings.Contains(path, pattern)
 }
 
@@ -509,17 +548,21 @@ func readNodeCodePreview(node *Node) string {
 	if node == nil || strings.TrimSpace(node.Path) == "" {
 		return ""
 	}
+
 	info, err := os.Stat(node.Path)
 	if err != nil {
 		return ""
 	}
+
 	if info.Size() > 1<<20 { // 1MB limit
 		return ""
 	}
+
 	content, err := os.ReadFile(node.Path)
 	if err != nil {
 		return ""
 	}
+
 	lines := strings.Split(string(content), "\n")
 	if len(lines) == 0 {
 		return ""
@@ -527,9 +570,11 @@ func readNodeCodePreview(node *Node) string {
 
 	start := node.StartLine
 	end := node.EndLine
+
 	if start <= 0 {
 		start = 1
 	}
+
 	if end < start {
 		// For file nodes without explicit range, return a small prefix.
 		end = min(start+19, len(lines))
@@ -537,15 +582,19 @@ func readNodeCodePreview(node *Node) string {
 
 	startIdx := start - 1
 	endIdx := end
+
 	if startIdx < 0 {
 		startIdx = 0
 	}
+
 	if endIdx > len(lines) {
 		endIdx = len(lines)
 	}
+
 	if startIdx >= endIdx {
 		return ""
 	}
+
 	return strings.Join(lines[startIdx:endIdx], "\n")
 }
 
@@ -558,12 +607,15 @@ func (qe *QueryEngine) resolveFetchNodeIDs(req FetchNodeRequest) []string {
 		if id == "" {
 			return
 		}
+
 		if _, ok := seen[id]; ok {
 			return
 		}
+
 		if qe.graph.GetNode(id) == nil {
 			return
 		}
+
 		seen[id] = struct{}{}
 		ordered = append(ordered, id)
 	}
@@ -596,6 +648,7 @@ func (qe *QueryEngine) resolveFetchNodeIDs(req FetchNodeRequest) []string {
 		if feature == "" {
 			continue
 		}
+
 		for _, kind := range []NodeKind{KindArea, KindCategory, KindSubcategory} {
 			for _, n := range qe.graph.GetNodesByKind(kind) {
 				if n.Feature == feature {
@@ -616,6 +669,7 @@ func (qe *QueryEngine) resolveExploreStartNodeID(codeEntities, featureEntities [
 	if len(ids) == 0 {
 		return ""
 	}
+
 	return ids[0]
 }
 
@@ -658,6 +712,7 @@ func findParentID(g *Graph, nodeID string) string {
 			return e.From
 		}
 	}
+
 	return ""
 }
 
@@ -669,11 +724,13 @@ func scoreMatch(queryWords []string, node *Node) float64 {
 	for _, w := range normalizeWords(node.Feature) {
 		nodeWordSet[w] = true
 	}
+
 	for _, feature := range node.Features {
 		for _, w := range normalizeWords(feature) {
 			nodeWordSet[w] = true
 		}
 	}
+
 	for _, w := range normalizeWords(node.SymbolName) {
 		nodeWordSet[w] = true
 	}
@@ -692,11 +749,13 @@ func scoreMatch(queryWords []string, node *Node) float64 {
 	for w := range querySet {
 		union[w] = true
 	}
+
 	for w := range nodeWordSet {
 		union[w] = true
 	}
 
 	intersectionCount := 0
+
 	for w := range querySet {
 		if nodeWordSet[w] {
 			intersectionCount++
@@ -717,6 +776,7 @@ func normalizeWords(s string) []string {
 	if s == "" {
 		return nil
 	}
+
 	s = strings.ToLower(s)
 
 	// Split on common delimiters: dash, underscore, slash, space, dot, @.
@@ -726,12 +786,15 @@ func normalizeWords(s string) []string {
 
 	// Deduplicate while preserving order.
 	seen := make(map[string]bool, len(parts))
+
 	var result []string
+
 	for _, p := range parts {
 		if p != "" && !seen[p] {
 			seen[p] = true
 			result = append(result, p)
 		}
 	}
+
 	return result
 }

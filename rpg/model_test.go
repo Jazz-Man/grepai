@@ -11,21 +11,27 @@ func TestNewGraph(t *testing.T) {
 	if g.Nodes == nil {
 		t.Error("Nodes map should be initialized")
 	}
+
 	if g.Edges == nil {
 		t.Error("Edges slice should be initialized")
 	}
+
 	if g.byKind == nil {
 		t.Error("byKind index should be initialized")
 	}
+
 	if g.byFile == nil {
 		t.Error("byFile index should be initialized")
 	}
+
 	if g.byFeaturePath == nil {
 		t.Error("byFeaturePath index should be initialized")
 	}
+
 	if g.adjForward == nil {
 		t.Error("adjForward index should be initialized")
 	}
+
 	if g.adjReverse == nil {
 		t.Error("adjReverse index should be initialized")
 	}
@@ -33,6 +39,7 @@ func TestNewGraph(t *testing.T) {
 	if len(g.Nodes) != 0 {
 		t.Errorf("Expected 0 nodes, got %d", len(g.Nodes))
 	}
+
 	if len(g.Edges) != 0 {
 		t.Errorf("Expected 0 edges, got %d", len(g.Edges))
 	}
@@ -62,6 +69,7 @@ func TestAddNode(t *testing.T) {
 	if len(g.byKind[KindSymbol]) != 1 {
 		t.Errorf("Expected 1 symbol node in byKind index, got %d", len(g.byKind[KindSymbol]))
 	}
+
 	if g.byKind[KindSymbol][0] != symNode {
 		t.Error("Symbol node not correctly indexed in byKind")
 	}
@@ -70,6 +78,7 @@ func TestAddNode(t *testing.T) {
 	if len(g.byFile["file.go"]) != 1 {
 		t.Errorf("Expected 1 node in byFile index for file.go, got %d", len(g.byFile["file.go"]))
 	}
+
 	if g.byFile["file.go"][0] != symNode {
 		t.Error("Node not correctly indexed in byFile")
 	}
@@ -167,6 +176,7 @@ func TestRemoveNode(t *testing.T) {
 	if len(g.adjForward[fileNode.ID]) != 0 {
 		t.Error("Forward adjacency should be cleaned up")
 	}
+
 	if len(g.adjReverse[symNode.ID]) != 0 {
 		t.Error("Reverse adjacency should be cleaned up")
 	}
@@ -178,6 +188,7 @@ func TestAddEdge(t *testing.T) {
 
 	node1 := &Node{ID: "node1", Kind: KindSymbol, UpdatedAt: now}
 	node2 := &Node{ID: "node2", Kind: KindSymbol, UpdatedAt: now}
+
 	g.AddNode(node1)
 	g.AddNode(node2)
 
@@ -194,6 +205,7 @@ func TestAddEdge(t *testing.T) {
 	if len(g.Edges) != 1 {
 		t.Fatalf("Expected 1 edge, got %d", len(g.Edges))
 	}
+
 	if g.Edges[0] != edge {
 		t.Error("Edge not found in Edges list")
 	}
@@ -202,6 +214,7 @@ func TestAddEdge(t *testing.T) {
 	if len(g.adjForward["node1"]) != 1 {
 		t.Fatalf("Expected 1 outgoing edge from node1, got %d", len(g.adjForward["node1"]))
 	}
+
 	if g.adjForward["node1"][0] != edge {
 		t.Error("Edge not correctly indexed in adjForward")
 	}
@@ -210,6 +223,7 @@ func TestAddEdge(t *testing.T) {
 	if len(g.adjReverse["node2"]) != 1 {
 		t.Fatalf("Expected 1 incoming edge to node2, got %d", len(g.adjReverse["node2"]))
 	}
+
 	if g.adjReverse["node2"][0] != edge {
 		t.Error("Edge not correctly indexed in adjReverse")
 	}
@@ -222,12 +236,14 @@ func TestRemoveEdgesBetween(t *testing.T) {
 	node1 := &Node{ID: "node1", Kind: KindSymbol, UpdatedAt: now}
 	node2 := &Node{ID: "node2", Kind: KindSymbol, UpdatedAt: now}
 	node3 := &Node{ID: "node3", Kind: KindSymbol, UpdatedAt: now}
+
 	g.AddNode(node1)
 	g.AddNode(node2)
 	g.AddNode(node3)
 
 	edge1 := &Edge{From: "node1", To: "node2", Type: EdgeInvokes, Weight: 1.0, UpdatedAt: now}
 	edge2 := &Edge{From: "node1", To: "node3", Type: EdgeInvokes, Weight: 1.0, UpdatedAt: now}
+
 	g.AddEdge(edge1)
 	g.AddEdge(edge2)
 
@@ -238,6 +254,7 @@ func TestRemoveEdgesBetween(t *testing.T) {
 	if len(g.Edges) != 1 {
 		t.Fatalf("Expected 1 edge remaining, got %d", len(g.Edges))
 	}
+
 	if g.Edges[0] != edge2 {
 		t.Error("Wrong edge remained")
 	}
@@ -246,6 +263,7 @@ func TestRemoveEdgesBetween(t *testing.T) {
 	if len(g.adjForward["node1"]) != 1 {
 		t.Fatalf("Expected 1 outgoing edge from node1, got %d", len(g.adjForward["node1"]))
 	}
+
 	if g.adjForward["node1"][0].To != "node3" {
 		t.Error("Wrong edge in forward adjacency")
 	}
@@ -254,6 +272,7 @@ func TestRemoveEdgesBetween(t *testing.T) {
 	if len(g.adjReverse["node2"]) != 0 {
 		t.Errorf("Expected 0 incoming edges to node2, got %d", len(g.adjReverse["node2"]))
 	}
+
 	if len(g.adjReverse["node3"]) != 1 {
 		t.Fatalf("Expected 1 incoming edge to node3, got %d", len(g.adjReverse["node3"]))
 	}
@@ -265,12 +284,14 @@ func TestRemoveEdgesBetweenOfType(t *testing.T) {
 
 	node1 := &Node{ID: "node1", Kind: KindSymbol, UpdatedAt: now}
 	node2 := &Node{ID: "node2", Kind: KindSymbol, UpdatedAt: now}
+
 	g.AddNode(node1)
 	g.AddNode(node2)
 
 	// Add two edges of different types between the same pair of nodes
 	edgeInvokes := &Edge{From: "node1", To: "node2", Type: EdgeInvokes, Weight: 1.0, UpdatedAt: now}
 	edgeParent := &Edge{From: "node1", To: "node2", Type: EdgeFeatureParent, Weight: 1.0, UpdatedAt: now}
+
 	g.AddEdge(edgeInvokes)
 	g.AddEdge(edgeParent)
 
@@ -281,6 +302,7 @@ func TestRemoveEdgesBetweenOfType(t *testing.T) {
 	if len(g.Edges) != 1 {
 		t.Fatalf("Expected 1 edge remaining, got %d", len(g.Edges))
 	}
+
 	if g.Edges[0].Type != EdgeInvokes {
 		t.Errorf("Expected EdgeInvokes to remain, got %v", g.Edges[0].Type)
 	}
@@ -289,6 +311,7 @@ func TestRemoveEdgesBetweenOfType(t *testing.T) {
 	if len(g.adjForward["node1"]) != 1 {
 		t.Fatalf("Expected 1 outgoing edge from node1, got %d", len(g.adjForward["node1"]))
 	}
+
 	if g.adjForward["node1"][0].Type != EdgeInvokes {
 		t.Errorf("Expected EdgeInvokes in forward adjacency, got %v", g.adjForward["node1"][0].Type)
 	}
@@ -297,6 +320,7 @@ func TestRemoveEdgesBetweenOfType(t *testing.T) {
 	if len(g.adjReverse["node2"]) != 1 {
 		t.Fatalf("Expected 1 incoming edge to node2, got %d", len(g.adjReverse["node2"]))
 	}
+
 	if g.adjReverse["node2"][0].Type != EdgeInvokes {
 		t.Errorf("Expected EdgeInvokes in reverse adjacency, got %v", g.adjReverse["node2"][0].Type)
 	}
@@ -381,10 +405,12 @@ func TestGetNeighbors(t *testing.T) {
 	if len(forward) != 2 {
 		t.Errorf("Expected 2 forward neighbors, got %d", len(forward))
 	}
+
 	forwardMap := make(map[string]bool)
 	for _, id := range forward {
 		forwardMap[id] = true
 	}
+
 	if !forwardMap["node2"] || !forwardMap["node4"] {
 		t.Error("Forward neighbors should be node2 and node4")
 	}
@@ -394,6 +420,7 @@ func TestGetNeighbors(t *testing.T) {
 	if len(reverse) != 1 {
 		t.Errorf("Expected 1 reverse neighbor, got %d", len(reverse))
 	}
+
 	if reverse[0] != "node3" {
 		t.Error("Reverse neighbor should be node3")
 	}
@@ -403,10 +430,12 @@ func TestGetNeighbors(t *testing.T) {
 	if len(both) != 3 {
 		t.Errorf("Expected 3 neighbors in both directions, got %d", len(both))
 	}
+
 	bothMap := make(map[string]bool)
 	for _, id := range both {
 		bothMap[id] = true
 	}
+
 	if !bothMap["node2"] || !bothMap["node3"] || !bothMap["node4"] {
 		t.Error("Both neighbors should be node2, node3, and node4")
 	}
@@ -442,6 +471,7 @@ func TestRebuildIndexes(t *testing.T) {
 	if len(g.byKind[KindSymbol]) != 2 {
 		t.Errorf("Expected 2 symbol nodes in byKind, got %d", len(g.byKind[KindSymbol]))
 	}
+
 	if len(g.byKind[KindArea]) != 1 {
 		t.Errorf("Expected 1 area node in byKind, got %d", len(g.byKind[KindArea]))
 	}
@@ -460,6 +490,7 @@ func TestRebuildIndexes(t *testing.T) {
 	if len(g.adjForward["sym1"]) != 1 {
 		t.Errorf("Expected 1 forward edge from sym1, got %d", len(g.adjForward["sym1"]))
 	}
+
 	if len(g.adjReverse["sym2"]) != 1 {
 		t.Errorf("Expected 1 reverse edge to sym2, got %d", len(g.adjReverse["sym2"]))
 	}
@@ -481,6 +512,7 @@ func TestStats(t *testing.T) {
 
 	edge1 := &Edge{From: "sym1", To: "sym2", Type: EdgeInvokes, Weight: 1.0, UpdatedAt: now}
 	edge2 := &Edge{From: "file1", To: "sym1", Type: EdgeContains, Weight: 1.0, UpdatedAt: now}
+
 	g.AddEdge(edge1)
 	g.AddEdge(edge2)
 
@@ -489,6 +521,7 @@ func TestStats(t *testing.T) {
 	if stats.TotalNodes != 4 {
 		t.Errorf("Expected 4 total nodes, got %d", stats.TotalNodes)
 	}
+
 	if stats.TotalEdges != 2 {
 		t.Errorf("Expected 2 total edges, got %d", stats.TotalEdges)
 	}
@@ -496,9 +529,11 @@ func TestStats(t *testing.T) {
 	if stats.NodesByKind[KindSymbol] != 2 {
 		t.Errorf("Expected 2 symbol nodes, got %d", stats.NodesByKind[KindSymbol])
 	}
+
 	if stats.NodesByKind[KindFile] != 1 {
 		t.Errorf("Expected 1 file node, got %d", stats.NodesByKind[KindFile])
 	}
+
 	if stats.NodesByKind[KindArea] != 1 {
 		t.Errorf("Expected 1 area node, got %d", stats.NodesByKind[KindArea])
 	}
@@ -506,6 +541,7 @@ func TestStats(t *testing.T) {
 	if stats.EdgesByType[EdgeInvokes] != 1 {
 		t.Errorf("Expected 1 invokes edge, got %d", stats.EdgesByType[EdgeInvokes])
 	}
+
 	if stats.EdgesByType[EdgeContains] != 1 {
 		t.Errorf("Expected 1 contains edge, got %d", stats.EdgesByType[EdgeContains])
 	}

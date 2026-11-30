@@ -40,6 +40,7 @@ func (ev *Evolver) HandleDelete(ctx context.Context, filePath string) {
 	}
 
 	parentIDs := make(map[string]bool)
+
 	for _, node := range nodes {
 		for _, edge := range ev.graph.GetIncoming(node.ID) {
 			if edge.Type == EdgeFeatureParent {
@@ -52,6 +53,7 @@ func (ev *Evolver) HandleDelete(ctx context.Context, filePath string) {
 	for i, node := range nodes {
 		toRemove[i] = node.ID
 	}
+
 	for _, nodeID := range toRemove {
 		ev.graph.RemoveNode(nodeID)
 	}
@@ -70,6 +72,7 @@ func (ev *Evolver) HandleModify(ctx context.Context, filePath string, symbols []
 	oldFileFeatures := append([]string(nil), getNodeAtomicFeatures(fileNode)...)
 
 	existingSymbols := make(map[string]*Node)
+
 	for _, node := range ev.graph.GetNodesByFile(filePath) {
 		if node.Kind == KindSymbol {
 			existingSymbols[node.ID] = node
@@ -93,6 +96,7 @@ func (ev *Evolver) HandleModify(ctx context.Context, filePath string, symbols []
 			existing.StartLine = sym.Line
 			existing.EndLine = normalizeEndLine(sym.Line, sym.EndLine)
 			existing.UpdatedAt = now
+
 			continue
 		}
 
@@ -126,6 +130,7 @@ func (ev *Evolver) HandleAdd(ctx context.Context, filePath string, symbols []tra
 
 func (ev *Evolver) ensureFileNode(ctx context.Context, filePath string, now time.Time) *Node {
 	fileID := MakeNodeID(KindFile, filePath)
+
 	existing := ev.graph.GetNode(fileID)
 	if existing != nil {
 		return existing
@@ -143,6 +148,7 @@ func (ev *Evolver) ensureFileNode(ctx context.Context, filePath string, now time
 	}
 	setNodeFeatures(fileNode, fallbackAtomic, fallbackPrimary)
 	ev.graph.AddNode(fileNode)
+
 	return fileNode
 }
 
@@ -152,27 +158,33 @@ func (ev *Evolver) refreshFileSemantics(ctx context.Context, fileNode *Node, fil
 	}
 
 	symbolFeatures := ev.collectFileSymbolFeatures(filePath)
+
 	fallbackPrimary := ev.extractor.ExtractFeature(ctx, fileNameStem(filepath.Base(filePath)), "", "", "")
 	if len(symbolFeatures) == 0 {
 		symbolFeatures = ev.extractor.ExtractAtomicFeatures(ctx, fileNameStem(filepath.Base(filePath)), "", "", "")
 	}
+
 	setNodeFeatures(fileNode, symbolFeatures, fallbackPrimary)
 
 	summary, err := ev.extractor.GenerateSummary(ctx, filePath, buildSummaryContext(filePath, getNodeAtomicFeatures(fileNode)))
 	if err == nil {
 		fileNode.Summary = strings.TrimSpace(summary)
 	}
+
 	fileNode.UpdatedAt = now
 }
 
 func (ev *Evolver) collectFileSymbolFeatures(filePath string) []string {
 	features := make([]string, 0)
+
 	for _, node := range ev.graph.GetNodesByFile(filePath) {
 		if node.Kind != KindSymbol {
 			continue
 		}
+
 		features = append(features, getNodeAtomicFeatures(node)...)
 	}
+
 	return aggregateAtomicFeatures(features, 5)
 }
 
@@ -201,6 +213,7 @@ func (ev *Evolver) ensureFileHierarchyPlacement(filePath string, oldFeatures, ne
 			Weight:    1.0,
 			UpdatedAt: now,
 		})
+
 		return
 	}
 
@@ -214,6 +227,7 @@ func (ev *Evolver) ensureFileHierarchyPlacement(filePath string, oldFeatures, ne
 	for _, parentID := range currentParents {
 		ev.graph.RemoveEdgesBetweenOfType(parentID, fileID, EdgeFeatureParent)
 	}
+
 	if !edgeExists(ev.graph, subcatID, fileID, EdgeFeatureParent) {
 		ev.graph.AddEdge(&Edge{
 			From:      subcatID,
@@ -233,16 +247,20 @@ func (ev *Evolver) ensureFileHierarchyPlacement(filePath string, oldFeatures, ne
 func (ev *Evolver) currentFileFeatureParents(fileID string) []string {
 	parents := make([]string, 0)
 	seen := make(map[string]struct{})
+
 	for _, edge := range ev.graph.GetIncoming(fileID) {
 		if edge.Type != EdgeFeatureParent {
 			continue
 		}
+
 		if _, ok := seen[edge.From]; ok {
 			continue
 		}
+
 		seen[edge.From] = struct{}{}
 		parents = append(parents, edge.From)
 	}
+
 	return parents
 }
 
@@ -286,37 +304,46 @@ func (ev *Evolver) pruneOrphans(nodeID string) {
 	if node == nil {
 		return
 	}
+
 	if node.Kind != KindArea && node.Kind != KindCategory && node.Kind != KindSubcategory {
 		return
 	}
 
 	hasChildren := false
+
 	for _, edge := range ev.graph.GetOutgoing(nodeID) {
 		if edge.Type != EdgeFeatureParent {
 			continue
 		}
+
 		child := ev.graph.GetNode(edge.To)
 		if child == nil {
 			continue
 		}
+
 		if child.Kind == KindCategory || child.Kind == KindSubcategory || child.Kind == KindFile {
 			hasChildren = true
+
 			break
 		}
 	}
+
 	if hasChildren {
 		return
 	}
 
 	parentID := ""
+
 	for _, edge := range ev.graph.GetIncoming(nodeID) {
 		if edge.Type == EdgeFeatureParent {
 			parentID = edge.From
+
 			break
 		}
 	}
 
 	ev.graph.RemoveNode(nodeID)
+
 	if parentID != "" {
 		ev.pruneOrphans(parentID)
 	}
@@ -335,6 +362,7 @@ func calculateDrift(oldFeatures, newFeatures []string) float64 {
 	if len(oldWords) == 0 && len(newWords) == 0 {
 		return 0.0
 	}
+
 	if len(oldWords) == 0 || len(newWords) == 0 {
 		return 1.0
 	}
@@ -343,11 +371,13 @@ func calculateDrift(oldFeatures, newFeatures []string) float64 {
 	for word := range oldWords {
 		union[word] = true
 	}
+
 	for word := range newWords {
 		union[word] = true
 	}
 
 	intersectionCount := 0
+
 	for word := range oldWords {
 		if newWords[word] {
 			intersectionCount++
@@ -359,5 +389,6 @@ func calculateDrift(oldFeatures, newFeatures []string) float64 {
 	}
 
 	jaccard := float64(intersectionCount) / float64(len(union))
+
 	return math.Round((1.0-jaccard)*1000) / 1000
 }

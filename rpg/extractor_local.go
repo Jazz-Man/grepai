@@ -86,6 +86,7 @@ func (e *LocalExtractor) ExtractFeature(_ context.Context, symbolName, signature
 	if len(features) == 0 {
 		return "unknown"
 	}
+
 	return primaryFromAtomicFeature(features[0])
 }
 
@@ -125,6 +126,7 @@ func (e *LocalExtractor) ExtractAtomicFeatures(_ context.Context, symbolName, si
 			reordered := []string{w}
 			reordered = append(reordered, lower[:i]...)
 			reordered = append(reordered, lower[i+1:]...)
+
 			return []string{atomicFromPrimaryFeature(buildLabel(reordered))}
 		}
 	}
@@ -136,24 +138,29 @@ func (e *LocalExtractor) ExtractAtomicFeatures(_ context.Context, symbolName, si
 // GenerateSummary builds a deterministic local summary from child feature hints.
 func (e *LocalExtractor) GenerateSummary(_ context.Context, name, contextStr string) (string, error) {
 	featureHints := make([]string, 0)
-	for _, line := range strings.Split(contextStr, "\n") {
+
+	for line := range strings.SplitSeq(contextStr, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "- ") {
 			continue
 		}
+
 		item := strings.TrimSpace(strings.TrimPrefix(line, "- "))
 		if item == "" {
 			continue
 		}
+
 		if idx := strings.Index(item, ":"); idx >= 0 {
 			item = strings.TrimSpace(item[:idx])
 		}
+
 		if normalized := normalizeAtomicFeature(item); normalized != "" {
 			featureHints = append(featureHints, normalized)
 		}
 	}
 
 	top := aggregateAtomicFeatures(featureHints, 3)
+
 	target := strings.TrimSpace(name)
 	if target == "" {
 		target = "this module"
@@ -162,6 +169,7 @@ func (e *LocalExtractor) GenerateSummary(_ context.Context, name, contextStr str
 	if len(top) == 0 {
 		return fmt.Sprintf("Provides %s responsibilities.", target), nil
 	}
+
 	return fmt.Sprintf("Provides %s responsibilities for %s.", target, strings.Join(top, ", ")), nil
 }
 
@@ -185,11 +193,13 @@ func splitName(name string) []string {
 		return nil
 	}
 
-	var words []string
-	var current []rune
+	var (
+		words   []string
+		current []rune
+	)
 
 	runes := []rune(name)
-	for i := 0; i < len(runes); i++ {
+	for i := range runes {
 		r := runes[i]
 
 		// Underscore is a word boundary.
@@ -198,6 +208,7 @@ func splitName(name string) []string {
 				words = append(words, string(current))
 				current = nil
 			}
+
 			continue
 		}
 
@@ -207,6 +218,7 @@ func splitName(name string) []string {
 				words = append(words, string(current))
 				current = nil
 			}
+
 			continue
 		}
 
@@ -214,6 +226,7 @@ func splitName(name string) []string {
 			if len(current) == 0 {
 				// Starting a new word.
 				current = append(current, r)
+
 				continue
 			}
 
@@ -224,6 +237,7 @@ func splitName(name string) []string {
 				// e.g., "handle|Request"
 				words = append(words, string(current))
 				current = []rune{r}
+
 				continue
 			}
 
@@ -236,7 +250,9 @@ func splitName(name string) []string {
 				if len(current) > 0 {
 					words = append(words, string(current))
 				}
+
 				current = []rune{r}
+
 				continue
 			}
 

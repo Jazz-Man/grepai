@@ -65,6 +65,7 @@ func TestRefreshDerivedEdgesIncremental_RebuildsChangedFileEdges(t *testing.T) {
 
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	defer symbolStore.Close()
+
 	if err := symbolStore.SaveFile(ctx, "a.go", []trace.Symbol{
 		{Name: "Caller", File: "a.go", Line: 1, EndLine: 30, Language: "go"},
 	}, []trace.Reference{
@@ -72,6 +73,7 @@ func TestRefreshDerivedEdgesIncremental_RebuildsChangedFileEdges(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("failed to seed symbol store for a.go: %v", err)
 	}
+
 	if err := symbolStore.SaveFile(ctx, "b.go", []trace.Symbol{
 		{Name: "Callee", File: "b.go", Line: 1, EndLine: 20, Language: "go"},
 		{Name: "Peer", File: "b.go", Line: 21, EndLine: 40, Language: "go"},
@@ -84,25 +86,31 @@ func TestRefreshDerivedEdgesIncremental_RebuildsChangedFileEdges(t *testing.T) {
 	}
 
 	if hasEdge(graph, symCaller.ID, symPeer.ID, EdgeInvokes) {
-		t.Fatalf("stale invoke edge was not removed")
+		t.Fatal("stale invoke edge was not removed")
 	}
+
 	if !hasEdge(graph, symCaller.ID, symCallee.ID, EdgeInvokes) {
-		t.Fatalf("expected invoke edge from Caller to Callee")
+		t.Fatal("expected invoke edge from Caller to Callee")
 	}
+
 	if !hasEdge(graph, fileA.ID, fileB.ID, EdgeImports) {
-		t.Fatalf("expected import edge from a.go to b.go")
+		t.Fatal("expected import edge from a.go to b.go")
 	}
 
 	foundSemantic := false
+
 	for _, e := range graph.Edges {
 		if e.Type != EdgeSemanticSim {
 			continue
 		}
+
 		if e.From == symCaller.ID || e.To == symCaller.ID {
 			foundSemantic = true
+
 			break
 		}
 	}
+
 	if !foundSemantic {
 		t.Fatalf("expected semantic_sim edge involving changed symbol %s", symCaller.ID)
 	}
@@ -134,6 +142,7 @@ func TestRefreshDerivedEdgesFull_RebuildsAllDerivedEdges(t *testing.T) {
 
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(t.TempDir(), "symbols.gob"))
 	defer symbolStore.Close()
+
 	if err := symbolStore.SaveFile(ctx, "a.go", []trace.Symbol{
 		{Name: "Caller", File: "a.go", Line: 1, EndLine: 20, Language: "go"},
 	}, []trace.Reference{
@@ -141,6 +150,7 @@ func TestRefreshDerivedEdgesFull_RebuildsAllDerivedEdges(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("failed to seed symbol store for a.go: %v", err)
 	}
+
 	if err := symbolStore.SaveFile(ctx, "b.go", []trace.Symbol{
 		{Name: "Callee", File: "b.go", Line: 1, EndLine: 20, Language: "go"},
 	}, nil); err != nil {
@@ -152,13 +162,15 @@ func TestRefreshDerivedEdgesFull_RebuildsAllDerivedEdges(t *testing.T) {
 	}
 
 	if hasEdge(graph, symCaller.ID, symCaller.ID, EdgeInvokes) {
-		t.Fatalf("stale self invoke edge should be removed on full refresh")
+		t.Fatal("stale self invoke edge should be removed on full refresh")
 	}
+
 	if !hasEdge(graph, symCaller.ID, symCallee.ID, EdgeInvokes) {
-		t.Fatalf("expected invoke edge from Caller to Callee after full refresh")
+		t.Fatal("expected invoke edge from Caller to Callee after full refresh")
 	}
+
 	if !hasEdge(graph, fileA.ID, fileB.ID, EdgeImports) {
-		t.Fatalf("expected import edge from a.go to b.go after full refresh")
+		t.Fatal("expected import edge from a.go to b.go after full refresh")
 	}
 }
 
@@ -168,6 +180,7 @@ func hasEdge(graph *Graph, fromID, toID string, edgeType EdgeType) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -191,6 +204,7 @@ func TestRPGEncoder_ConcurrentHandleAndDerivedRefresh(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("failed to seed symbol store for a.go: %v", err)
 	}
+
 	if err := symbolStore.SaveFile(ctx, "b.go", []trace.Symbol{
 		{Name: "Callee", File: "b.go", Line: 1, EndLine: 20, Language: "go"},
 	}, nil); err != nil {
@@ -202,6 +216,7 @@ func TestRPGEncoder_ConcurrentHandleAndDerivedRefresh(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("initial create for a.go failed: %v", err)
 	}
+
 	if err := indexer.HandleFileEvent(ctx, "create", "b.go", []trace.Symbol{
 		{Name: "Callee", File: "b.go", Line: 1, EndLine: 20, Language: "go"},
 	}); err != nil {
@@ -213,7 +228,8 @@ func TestRPGEncoder_ConcurrentHandleAndDerivedRefresh(t *testing.T) {
 
 	go func() {
 		defer wg.Done()
-		for i := 0; i < 300; i++ {
+
+		for i := range 300 {
 			symbols := []trace.Symbol{
 				{Name: "Caller", File: "a.go", Line: 1, EndLine: 30, Language: "go"},
 			}
@@ -221,8 +237,10 @@ func TestRPGEncoder_ConcurrentHandleAndDerivedRefresh(t *testing.T) {
 			if i%2 == 0 {
 				symbols = append(symbols, trace.Symbol{Name: "Temp", File: "a.go", Line: 31, EndLine: 40, Language: "go"})
 			}
+
 			if err := indexer.HandleFileEvent(ctx, "modify", "a.go", symbols); err != nil {
 				t.Errorf("HandleFileEvent failed: %v", err)
+
 				return
 			}
 		}
@@ -230,9 +248,11 @@ func TestRPGEncoder_ConcurrentHandleAndDerivedRefresh(t *testing.T) {
 
 	go func() {
 		defer wg.Done()
-		for i := 0; i < 300; i++ {
+
+		for range 300 {
 			if err := indexer.RefreshDerivedEdgesIncremental(ctx, symbolStore, []string{"a.go"}); err != nil {
 				t.Errorf("RefreshDerivedEdgesIncremental failed: %v", err)
+
 				return
 			}
 		}

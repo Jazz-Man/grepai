@@ -66,6 +66,7 @@ func TestClassifyFile(t *testing.T) {
 			if area != tt.expectedArea {
 				t.Errorf("Expected area %s, got %s", tt.expectedArea, area)
 			}
+
 			if cat != tt.expectedCat {
 				t.Errorf("Expected category %s, got %s", tt.expectedCat, cat)
 			}
@@ -145,9 +146,11 @@ func TestEnsureArea(t *testing.T) {
 	if node == nil {
 		t.Fatal("Area node should be created")
 	}
+
 	if node.Kind != KindArea {
 		t.Errorf("Expected kind %s, got %s", KindArea, node.Kind)
 	}
+
 	if node.Feature != "cli" {
 		t.Errorf("Expected feature 'cli', got %s", node.Feature)
 	}
@@ -182,9 +185,11 @@ func TestEnsureCategory(t *testing.T) {
 	if node == nil {
 		t.Fatal("Category node should be created")
 	}
+
 	if node.Kind != KindCategory {
 		t.Errorf("Expected kind %s, got %s", KindCategory, node.Kind)
 	}
+
 	if node.Feature != "cli/watch" {
 		t.Errorf("Expected feature 'cli/watch', got %s", node.Feature)
 	}
@@ -194,9 +199,11 @@ func TestEnsureCategory(t *testing.T) {
 	if len(outgoing) != 1 {
 		t.Fatalf("Expected 1 outgoing edge from area, got %d", len(outgoing))
 	}
+
 	if outgoing[0].To != catID1 {
-		t.Errorf("Area should have edge to category")
+		t.Error("Area should have edge to category")
 	}
+
 	if outgoing[0].Type != EdgeFeatureParent {
 		t.Errorf("Edge should be of type %s, got %s", EdgeFeatureParent, outgoing[0].Type)
 	}
@@ -232,9 +239,11 @@ func TestEnsureSubcategory(t *testing.T) {
 	if node == nil {
 		t.Fatal("Subcategory node should be created")
 	}
+
 	if node.Kind != KindSubcategory {
 		t.Errorf("Expected kind %s, got %s", KindSubcategory, node.Kind)
 	}
+
 	if node.Feature != "cli/watch/handle" {
 		t.Errorf("Expected feature 'cli/watch/handle', got %s", node.Feature)
 	}
@@ -244,9 +253,11 @@ func TestEnsureSubcategory(t *testing.T) {
 	if len(outgoing) != 1 {
 		t.Fatalf("Expected 1 outgoing edge from category, got %d", len(outgoing))
 	}
+
 	if outgoing[0].To != subcatID1 {
-		t.Errorf("Category should have edge to subcategory")
+		t.Error("Category should have edge to subcategory")
 	}
+
 	if outgoing[0].Type != EdgeFeatureParent {
 		t.Errorf("Edge should be of type %s, got %s", EdgeFeatureParent, outgoing[0].Type)
 	}
@@ -299,6 +310,7 @@ func TestBuildHierarchy(t *testing.T) {
 		SymbolName: "HandleEvent",
 		Feature:    "handle-event",
 	}
+
 	g.AddNode(sym1)
 	g.AddNode(sym2)
 	g.AddNode(sym3)
@@ -340,12 +352,15 @@ func TestBuildHierarchy(t *testing.T) {
 	// Verify subcategory -> file edge (single best subcategory placement)
 	fileEdges := g.GetIncoming(fileNode.ID)
 	found := false
+
 	for _, e := range fileEdges {
 		if e.Type == EdgeFeatureParent && e.From == subcatEvent.ID {
 			found = true
+
 			break
 		}
 	}
+
 	if !found {
 		t.Error("File should have incoming EdgeFeatureParent edge from event subcategory")
 	}
@@ -353,12 +368,15 @@ func TestBuildHierarchy(t *testing.T) {
 	// Verify area -> category edge
 	areaEdges := g.GetOutgoing(areaNode.ID)
 	found = false
+
 	for _, e := range areaEdges {
 		if e.Type == EdgeFeatureParent && e.To == catNode.ID {
 			found = true
+
 			break
 		}
 	}
+
 	if !found {
 		t.Error("Area should have EdgeFeatureParent edge to category")
 	}
@@ -366,12 +384,15 @@ func TestBuildHierarchy(t *testing.T) {
 	// Verify category -> subcategory edge
 	catEdges := g.GetOutgoing(catNode.ID)
 	found = false
+
 	for _, e := range catEdges {
 		if e.Type == EdgeFeatureParent && e.To == subcatStart.ID {
 			found = true
+
 			break
 		}
 	}
+
 	if !found {
 		t.Error("Category should have EdgeFeatureParent edge to subcategory")
 	}
@@ -396,6 +417,7 @@ func TestEnrichLabels(t *testing.T) {
 	sym1 := &Node{ID: "sym:cli/search.go:HandleSearch", Kind: KindSymbol, Feature: "handle-search", Path: "cli/search.go", SymbolName: "HandleSearch"}
 	sym2 := &Node{ID: "sym:cli/search.go:HandleQuery", Kind: KindSymbol, Feature: "handle-query", Path: "cli/search.go", SymbolName: "HandleQuery"}
 	sym3 := &Node{ID: "sym:cli/search.go:RunSearch", Kind: KindSymbol, Feature: "run-search", Path: "cli/search.go", SymbolName: "RunSearch"}
+
 	g.AddNode(sym1)
 	g.AddNode(sym2)
 	g.AddNode(sym3)
@@ -430,6 +452,7 @@ func TestEnrichLabels(t *testing.T) {
 	if catNode.SemanticLabel == "" {
 		t.Error("Expected category to have SemanticLabel after enrichment")
 	}
+
 	if !strings.Contains(catNode.SemanticLabel, "search") {
 		t.Errorf("Expected category SemanticLabel to contain 'search', got %q", catNode.SemanticLabel)
 	}
@@ -447,9 +470,11 @@ func TestTopN(t *testing.T) {
 	if len(result) != 2 {
 		t.Fatalf("Expected 2 results, got %d", len(result))
 	}
+
 	if result[0] != "handle" {
 		t.Errorf("Expected first entry 'handle', got %q", result[0])
 	}
+
 	if result[1] != "run" {
 		t.Errorf("Expected second entry 'run', got %q", result[1])
 	}

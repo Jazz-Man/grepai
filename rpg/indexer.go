@@ -61,6 +61,7 @@ func NewRPGEncoder(rpgStore RPGStore, extractor FeatureExtractor, projectRoot st
 	if seed == 0 {
 		seed = time.Now().UnixNano()
 	}
+
 	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // deterministic shuffle, not security
 
 	return &RPGEncoder{
@@ -89,6 +90,7 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 	if err != nil {
 		return fmt.Errorf("failed to list documents: %w", err)
 	}
+
 	totalDocs := len(docs)
 
 	// Track which files we've seen
@@ -100,19 +102,23 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 		if observer != nil {
 			observer("rpg-nodes", i+1, totalDocs)
 		}
+
 		if filesProcessed[filePath] {
 			continue
 		}
+
 		filesProcessed[filePath] = true
 
 		now := time.Now()
 		baseName := filepath.Base(filePath)
 		nameWithoutExt := fileNameStem(baseName)
 		fileFallbackAtomic := idx.extractor.ExtractAtomicFeatures(ctx, nameWithoutExt, "", "", "")
+
 		fileFallbackPrimary := "unknown"
 		if len(fileFallbackAtomic) > 0 {
 			fileFallbackPrimary = primaryFromAtomicFeature(fileFallbackAtomic[0])
 		}
+
 		if fileFallbackPrimary == "" || fileFallbackPrimary == "unknown" {
 			fileFallbackPrimary = idx.extractor.ExtractFeature(ctx, nameWithoutExt, "", "", "")
 		}
@@ -137,13 +143,16 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 		fileAtomicCandidates := make([]string, 0, len(symbols))
 		for _, sym := range symbols {
 			atomicFeatures := idx.extractor.ExtractAtomicFeatures(ctx, sym.Name, sym.Signature, sym.Receiver, sym.Docstring)
+
 			primaryFeature := "unknown"
 			if len(atomicFeatures) > 0 {
 				primaryFeature = primaryFromAtomicFeature(atomicFeatures[0])
 			}
+
 			if primaryFeature == "" || primaryFeature == "unknown" {
 				primaryFeature = idx.extractor.ExtractFeature(ctx, sym.Name, sym.Signature, sym.Receiver, sym.Docstring)
 			}
+
 			nodeID := makeSymbolNodeID(filePath, sym)
 			symNode := &Node{
 				ID:         nodeID,
@@ -180,6 +189,7 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 		if sumErr == nil {
 			fileNode.Summary = strings.TrimSpace(summary)
 		}
+
 		fileNode.UpdatedAt = time.Now()
 	}
 
@@ -195,6 +205,7 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 	if err := idx.refreshDerivedEdgesFullLocked(ctx, symbolStore); err != nil {
 		return fmt.Errorf("failed to refresh derived edges: %w", err)
 	}
+
 	if observer != nil {
 		observer("rpg-edges", 1, 1)
 	}
@@ -204,6 +215,7 @@ func (idx *RPGEncoder) BuildFull(ctx context.Context, symbolStore trace.SymbolSt
 		if observer != nil {
 			observer("rpg-chunks", i+1, totalDocs)
 		}
+
 		chunks, err := vectorStore.GetChunksForFile(ctx, filePath)
 		if err != nil {
 			continue
@@ -294,6 +306,7 @@ func (idx *RPGEncoder) refreshDerivedEdgesFullLocked(ctx context.Context, symbol
 	if err := summarizer.SummarizeHierarchy(ctx, false); err != nil {
 		log.Printf("Warning: RPG hierarchy summarization failed: %v\n", err)
 	}
+
 	return nil
 }
 
@@ -303,13 +316,16 @@ func (idx *RPGEncoder) refreshDerivedEdgesIncrementalLocked(ctx context.Context,
 	}
 
 	graph := idx.store.GetGraph()
+
 	changedSet := make(map[string]struct{}, len(changedFiles))
 	for _, file := range changedFiles {
 		if file == "" {
 			continue
 		}
+
 		changedSet[file] = struct{}{}
 	}
+
 	if len(changedSet) == 0 {
 		return nil
 	}
@@ -318,18 +334,22 @@ func (idx *RPGEncoder) refreshDerivedEdgesIncrementalLocked(ctx context.Context,
 		if !isDerivedEdgeType(e.Type) {
 			return false
 		}
+
 		fromPath, okFrom := graph.NodePath(e.From)
 		toPath, okTo := graph.NodePath(e.To)
+
 		if okFrom {
 			if _, ok := changedSet[fromPath]; ok {
 				return true
 			}
 		}
+
 		if okTo {
 			if _, ok := changedSet[toPath]; ok {
 				return true
 			}
 		}
+
 		return false
 	})
 
@@ -342,6 +362,7 @@ func (idx *RPGEncoder) refreshDerivedEdgesIncrementalLocked(ctx context.Context,
 	idx.wireImportEdges(graph, changedSet)
 	idx.wireFeatureSimilarityIncremental(graph, changedSet)
 	idx.wireCoCallerAffinityIncremental(graph, changedSet)
+
 	return nil
 }
 
@@ -372,6 +393,7 @@ func (idx *RPGEncoder) GetGraph() *Graph {
 func (idx *RPGEncoder) Stats() GraphStats {
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
+
 	return idx.store.GetGraph().Stats()
 }
 
@@ -394,7 +416,9 @@ func (idx *RPGEncoder) linkChunksToSymbols(graph *Graph, filePath string, chunks
 
 	// Re-fetch file nodes after cleanup (byFile index was modified)
 	fileNodes = graph.GetNodesByFile(filePath)
+
 	var symbolNodes []*Node
+
 	for _, node := range fileNodes {
 		if node.Kind == KindSymbol {
 			symbolNodes = append(symbolNodes, node)
@@ -405,6 +429,7 @@ func (idx *RPGEncoder) linkChunksToSymbols(graph *Graph, filePath string, chunks
 	for _, chunk := range chunks {
 		// Create chunk node if it doesn't exist
 		chunkNodeID := MakeNodeID(KindChunk, chunk.ID)
+
 		chunkNode := graph.GetNode(chunkNodeID)
 		if chunkNode == nil {
 			chunkNode = &Node{
@@ -464,6 +489,7 @@ func normalizeEndLine(startLine, endLine int) int {
 	if endLine <= 0 || endLine < startLine {
 		return startLine
 	}
+
 	return endLine
 }
 
@@ -482,6 +508,7 @@ func edgeExists(graph *Graph, fromID, toID string, edgeType EdgeType) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -493,18 +520,21 @@ func semanticEdgeExistsBetween(graph *Graph, aID, bID string) bool {
 // based on their feature labels. It uses a token-based Jaccard similarity.
 func CalculateSemanticSimilarity(nodeA, nodeB *Node) float64 {
 	featuresA := getNodeAtomicFeatures(nodeA)
+
 	featuresB := getNodeAtomicFeatures(nodeB)
 	if len(featuresA) == 0 || len(featuresB) == 0 {
 		return 0.0
 	}
 
 	wordsA := atomicWordSet(featuresA)
+
 	wordsB := atomicWordSet(featuresB)
 	if len(wordsA) == 0 || len(wordsB) == 0 {
 		return 0.0
 	}
 
 	intersection := 0
+
 	for token := range wordsA {
 		if wordsB[token] {
 			intersection++
@@ -512,6 +542,7 @@ func CalculateSemanticSimilarity(nodeA, nodeB *Node) float64 {
 	}
 
 	union := len(wordsA) + len(wordsB) - intersection
+
 	return float64(intersection) / float64(union)
 }
 
@@ -519,6 +550,7 @@ func canonicalPair(a, b string) (string, string) {
 	if a <= b {
 		return a, b
 	}
+
 	return b, a
 }
 
@@ -544,6 +576,7 @@ func (idx *RPGEncoder) wireInvocationEdges(graph *Graph, callEdges []trace.CallE
 
 		if changedFiles != nil {
 			_, callerChanged := changedFiles[ce.File]
+
 			_, calleeChanged := changedFiles[bestMatch.Path]
 			if !callerChanged && !calleeChanged {
 				continue
@@ -554,11 +587,13 @@ func (idx *RPGEncoder) wireInvocationEdges(graph *Graph, callEdges []trace.CallE
 		if _, ok := seen[key]; ok {
 			continue
 		}
+
 		seen[key] = struct{}{}
 
 		if edgeExists(graph, callerID, bestMatch.ID, EdgeInvokes) {
 			continue
 		}
+
 		graph.AddEdge(&Edge{
 			From:      callerID,
 			To:        bestMatch.ID,
@@ -574,16 +609,21 @@ func findBestCalleeNode(calleeName, callerFile string, symbolsByName map[string]
 	if len(candidates) == 0 {
 		return nil
 	}
-	var bestMatch *Node
-	var samePackageMatch *Node
+
+	var (
+		bestMatch        *Node
+		samePackageMatch *Node
+	)
 
 	for _, cn := range candidates {
 		if cn.Path == callerFile {
 			return cn
 		}
+
 		if samePackageMatch == nil && filepath.Dir(cn.Path) == filepath.Dir(callerFile) {
 			samePackageMatch = cn
 		}
+
 		if bestMatch == nil {
 			bestMatch = cn
 		}
@@ -592,25 +632,32 @@ func findBestCalleeNode(calleeName, callerFile string, symbolsByName map[string]
 	if samePackageMatch != nil {
 		return samePackageMatch
 	}
+
 	return bestMatch
 }
 
 func (idx *RPGEncoder) wireImportEdges(graph *Graph, changedFiles map[string]struct{}) {
 	importsSeen := make(map[string]bool)
+
 	for _, e := range graph.Edges {
 		if e.Type != EdgeInvokes {
 			continue
 		}
+
 		callerNode := graph.GetNode(e.From)
+
 		calleeNode := graph.GetNode(e.To)
 		if callerNode == nil || calleeNode == nil {
 			continue
 		}
+
 		if callerNode.Path == "" || calleeNode.Path == "" || callerNode.Path == calleeNode.Path {
 			continue
 		}
+
 		if changedFiles != nil {
 			_, callerChanged := changedFiles[callerNode.Path]
+
 			_, calleeChanged := changedFiles[calleeNode.Path]
 			if !callerChanged && !calleeChanged {
 				continue
@@ -621,16 +668,20 @@ func (idx *RPGEncoder) wireImportEdges(graph *Graph, changedFiles map[string]str
 		if importsSeen[key] {
 			continue
 		}
+
 		importsSeen[key] = true
 
 		fromFileID := MakeNodeID(KindFile, callerNode.Path)
+
 		toFileID := MakeNodeID(KindFile, calleeNode.Path)
 		if graph.GetNode(fromFileID) == nil || graph.GetNode(toFileID) == nil {
 			continue
 		}
+
 		if edgeExists(graph, fromFileID, toFileID, EdgeImports) {
 			continue
 		}
+
 		graph.AddEdge(&Edge{
 			From:      fromFileID,
 			To:        toFileID,
@@ -643,6 +694,7 @@ func (idx *RPGEncoder) wireImportEdges(graph *Graph, changedFiles map[string]str
 
 func collectChangedSymbolIDs(graph *Graph, changedFiles map[string]struct{}) map[string]struct{} {
 	changedSymbols := make(map[string]struct{})
+
 	for filePath := range changedFiles {
 		for _, node := range graph.GetNodesByFile(filePath) {
 			if node.Kind == KindSymbol {
@@ -650,6 +702,7 @@ func collectChangedSymbolIDs(graph *Graph, changedFiles map[string]struct{}) map
 			}
 		}
 	}
+
 	return changedSymbols
 }
 
@@ -664,21 +717,27 @@ func capGroup(group []*Node, strategy string, rng *rand.Rand) [][]*Node {
 	if strategy == "split" {
 		// Group by directory
 		byDir := make(map[string][]*Node)
+
 		for _, n := range group {
 			dir := filepath.Dir(n.Path)
 			byDir[dir] = append(byDir[dir], n)
 		}
+
 		var result [][]*Node
+
 		for _, sub := range byDir {
 			if len(sub) < 2 {
 				continue
 			}
+
 			if len(sub) > maxFeatureGroupSize {
 				rng.Shuffle(len(sub), func(i, j int) { sub[i], sub[j] = sub[j], sub[i] })
 				sub = sub[:maxFeatureGroupSize]
 			}
+
 			result = append(result, sub)
 		}
+
 		return result
 	}
 
@@ -689,6 +748,7 @@ func capGroup(group []*Node, strategy string, rng *rand.Rand) [][]*Node {
 	rng.Shuffle(len(shuffled), func(i, j int) {
 		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 	})
+
 	return [][]*Node{shuffled[:maxFeatureGroupSize]}
 }
 
@@ -700,10 +760,12 @@ func (idx *RPGEncoder) wireSemanticEdges(graph *Graph) {
 
 	// Group symbols by feature verb for efficiency
 	byVerb := make(map[string][]*Node)
+
 	for _, n := range symbolNodes {
 		if n.Feature == "" {
 			continue
 		}
+
 		verb := firstWord(n.Feature)
 		if verb != "" {
 			byVerb[verb] = append(byVerb[verb], n)
@@ -716,6 +778,7 @@ func (idx *RPGEncoder) wireSemanticEdges(graph *Graph) {
 		if len(group) < 2 {
 			continue
 		}
+
 		subgroups := capGroup(group, idx.cfg.FeatureGroupStrategy, idx.rng)
 		for _, sg := range subgroups {
 			for i := range len(sg) {
@@ -730,6 +793,7 @@ func (idx *RPGEncoder) wireSemanticEdges(graph *Graph) {
 					if a.ID > b.ID {
 						key = b.ID + "|" + a.ID
 					}
+
 					if seen[key] {
 						continue
 					}
@@ -737,9 +801,11 @@ func (idx *RPGEncoder) wireSemanticEdges(graph *Graph) {
 					sim := CalculateSemanticSimilarity(a, b)
 					if sim >= minFeatureSimilarity {
 						seen[key] = true
+
 						if semanticEdgeExistsBetween(graph, a.ID, b.ID) {
 							continue
 						}
+
 						graph.AddEdge(&Edge{
 							From:      a.ID,
 							To:        b.ID,
@@ -762,10 +828,12 @@ func (idx *RPGEncoder) wireFeatureSimilarityIncremental(graph *Graph, changedFil
 
 	symbolNodes := graph.GetNodesByKind(KindSymbol)
 	byVerb := make(map[string][]*Node)
+
 	for _, n := range symbolNodes {
 		if n.Feature == "" {
 			continue
 		}
+
 		verb := firstWord(n.Feature)
 		if verb != "" {
 			byVerb[verb] = append(byVerb[verb], n)
@@ -773,16 +841,19 @@ func (idx *RPGEncoder) wireFeatureSimilarityIncremental(graph *Graph, changedFil
 	}
 
 	seen := make(map[string]struct{})
+
 	for changedID := range changedSymbols {
 		anchor := graph.GetNode(changedID)
 		if anchor == nil || anchor.Feature == "" {
 			continue
 		}
+
 		group := byVerb[firstWord(anchor.Feature)]
 		for _, candidate := range group {
 			if candidate.ID == anchor.ID {
 				continue
 			}
+
 			if anchor.Path == candidate.Path {
 				continue
 			}
@@ -793,15 +864,18 @@ func (idx *RPGEncoder) wireFeatureSimilarityIncremental(graph *Graph, changedFil
 			}
 
 			fromID, toID := canonicalPair(anchor.ID, candidate.ID)
+
 			key := fromID + "|" + toID
 			if _, ok := seen[key]; ok {
 				continue
 			}
+
 			seen[key] = struct{}{}
 
 			if semanticEdgeExistsBetween(graph, fromID, toID) {
 				continue
 			}
+
 			graph.AddEdge(&Edge{
 				From:      fromID,
 				To:        toID,
@@ -818,6 +892,7 @@ func (idx *RPGEncoder) wireFeatureSimilarityIncremental(graph *Graph, changedFil
 func (idx *RPGEncoder) wireCoCallerAffinity(graph *Graph) {
 	// Build caller -> callees map from EdgeInvokes
 	callerToCallees := make(map[string][]string)
+
 	for _, e := range graph.Edges {
 		if e.Type == EdgeInvokes {
 			callerToCallees[e.From] = append(callerToCallees[e.From], e.To)
@@ -826,19 +901,23 @@ func (idx *RPGEncoder) wireCoCallerAffinity(graph *Graph) {
 
 	// Count co-occurrences
 	cooccurrence := make(map[string]int)
+
 	for _, callees := range callerToCallees {
 		if len(callees) < 2 {
 			continue
 		}
+
 		if len(callees) > maxCoCallerCallees {
 			continue // skip hub callers to avoid quadratic blowup
 		}
-		for i := 0; i < len(callees); i++ {
+
+		for i := range callees {
 			for j := i + 1; j < len(callees); j++ {
 				a, b := callees[i], callees[j]
 				if a > b {
 					a, b = b, a
 				}
+
 				cooccurrence[a+"|"+b]++
 			}
 		}
@@ -849,11 +928,14 @@ func (idx *RPGEncoder) wireCoCallerAffinity(graph *Graph) {
 		if count < minCoCallerCoOccurrence {
 			continue
 		}
+
 		parts := strings.SplitN(key, "|", 2)
 		if len(parts) != 2 {
 			continue
 		}
+
 		nodeA := graph.GetNode(parts[0])
+
 		nodeB := graph.GetNode(parts[1])
 		if nodeA == nil || nodeB == nil {
 			continue
@@ -862,6 +944,7 @@ func (idx *RPGEncoder) wireCoCallerAffinity(graph *Graph) {
 		if nodeA.Path == nodeB.Path {
 			continue
 		}
+
 		if semanticEdgeExistsBetween(graph, parts[0], parts[1]) {
 			continue
 		}
@@ -886,6 +969,7 @@ func (idx *RPGEncoder) wireCoCallerAffinityIncremental(graph *Graph, changedFile
 	changedSymbols := collectChangedSymbolIDs(graph, changedFiles)
 
 	callerToCallees := make(map[string][]string)
+
 	for _, e := range graph.Edges {
 		if e.Type == EdgeInvokes {
 			callerToCallees[e.From] = append(callerToCallees[e.From], e.To)
@@ -893,51 +977,63 @@ func (idx *RPGEncoder) wireCoCallerAffinityIncremental(graph *Graph, changedFile
 	}
 
 	impactedCallers := make(map[string]struct{})
+
 	for callerID, callees := range callerToCallees {
 		callerPath, _ := graph.NodePath(callerID)
 		if _, ok := changedFiles[callerPath]; ok {
 			impactedCallers[callerID] = struct{}{}
+
 			continue
 		}
+
 		for _, calleeID := range callees {
 			if _, ok := changedSymbols[calleeID]; ok {
 				impactedCallers[callerID] = struct{}{}
+
 				break
 			}
 		}
 	}
+
 	if len(impactedCallers) == 0 {
 		return
 	}
 
 	impactedPairs := make(map[string]struct{})
+
 	for callerID := range impactedCallers {
 		callees := callerToCallees[callerID]
 		if len(callees) < 2 {
 			continue
 		}
+
 		if len(callees) > maxCoCallerCallees {
 			continue // skip hub callers to avoid quadratic blowup
 		}
-		for i := 0; i < len(callees); i++ {
+
+		for i := range callees {
 			for j := i + 1; j < len(callees); j++ {
 				a, b := canonicalPair(callees[i], callees[j])
 				impactedPairs[a+"|"+b] = struct{}{}
 			}
 		}
 	}
+
 	if len(impactedPairs) == 0 {
 		return
 	}
 
 	cooccurrence := make(map[string]int)
+
 	for _, callees := range callerToCallees {
 		if len(callees) < 2 {
 			continue
 		}
-		for i := 0; i < len(callees); i++ {
+
+		for i := range callees {
 			for j := i + 1; j < len(callees); j++ {
 				a, b := canonicalPair(callees[i], callees[j])
+
 				key := a + "|" + b
 				if _, ok := impactedPairs[key]; ok {
 					cooccurrence[key]++
@@ -955,14 +1051,18 @@ func (idx *RPGEncoder) wireCoCallerAffinityIncremental(graph *Graph, changedFile
 		if len(parts) != 2 {
 			continue
 		}
+
 		nodeA := graph.GetNode(parts[0])
+
 		nodeB := graph.GetNode(parts[1])
 		if nodeA == nil || nodeB == nil {
 			continue
 		}
+
 		if nodeA.Path == nodeB.Path {
 			continue
 		}
+
 		if semanticEdgeExistsBetween(graph, parts[0], parts[1]) {
 			continue
 		}
@@ -971,6 +1071,7 @@ func (idx *RPGEncoder) wireCoCallerAffinityIncremental(graph *Graph, changedFile
 		if weight > 1.0 {
 			weight = 1.0
 		}
+
 		graph.AddEdge(&Edge{
 			From:      parts[0],
 			To:        parts[1],

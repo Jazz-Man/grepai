@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,6 +35,7 @@ func NewLLMExtractor(cfg LLMExtractorConfig) *LLMExtractor {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 8 * time.Second
 	}
+
 	return &LLMExtractor{
 		cfg:      cfg,
 		client:   &http.Client{Timeout: cfg.Timeout},
@@ -50,6 +52,7 @@ func (e *LLMExtractor) ExtractFeature(ctx context.Context, symbolName, signature
 	if len(features) == 0 {
 		return e.fallback.ExtractFeature(ctx, symbolName, signature, receiver, comment)
 	}
+
 	return primaryFromAtomicFeature(features[0])
 }
 
@@ -71,6 +74,7 @@ func (e *LLMExtractor) ExtractAtomicFeatures(ctx context.Context, symbolName, si
 	if len(features) == 0 {
 		return e.fallback.ExtractAtomicFeatures(ctx, symbolName, signature, receiver, comment)
 	}
+
 	return features
 }
 
@@ -78,6 +82,7 @@ func (e *LLMExtractor) ExtractAtomicFeatures(ctx context.Context, symbolName, si
 func (e *LLMExtractor) GenerateSummary(ctx context.Context, name, contextStr string) (string, error) {
 	systemPrompt := "You are a code analysis assistant. Summarize the provided code context (Area/Category/Subcategory) into a concise, high-level description of its responsibility. Output ONLY the summary."
 	userPrompt := fmt.Sprintf("Name: %s\nContext: %s\n\nGenerate a summary:", name, contextStr)
+
 	return e.callCompletion(ctx, systemPrompt, userPrompt)
 }
 
@@ -100,11 +105,14 @@ func (e *LLMExtractor) callCompletion(ctx context.Context, systemPrompt, userPro
 	}
 
 	endpoint := strings.TrimRight(e.cfg.Endpoint, "/") + "/chat/completions"
-	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(body))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return "", fmt.Errorf("create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
+
 	if e.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+e.cfg.APIKey)
 	}
@@ -137,12 +145,12 @@ func (e *LLMExtractor) callCompletion(ctx context.Context, systemPrompt, userPro
 	}
 
 	if len(result.Choices) == 0 {
-		return "", fmt.Errorf("no choices in response")
+		return "", errors.New("no choices in response")
 	}
 
 	label := strings.TrimSpace(result.Choices[0].Message.Content)
 	if label == "" {
-		return "", fmt.Errorf("empty label from LLM")
+		return "", errors.New("empty label from LLM")
 	}
 
 	return label, nil
@@ -152,21 +160,26 @@ func (e *LLMExtractor) callCompletion(ctx context.Context, systemPrompt, userPro
 func buildAtomicFeaturePrompt(symbolName, signature, receiver, comment string) string {
 	var sb strings.Builder
 	sb.WriteString("Function: " + symbolName + "\n")
+
 	if signature != "" {
 		sb.WriteString("Signature: " + signature + "\n")
 	}
+
 	if receiver != "" {
 		sb.WriteString("Receiver: " + receiver + "\n")
 	}
+
 	if comment != "" {
 		sb.WriteString("Docstring: " + comment + "\n")
 	}
+
 	sb.WriteString("\nRules:\n")
 	sb.WriteString("- Use lowercase english.\n")
 	sb.WriteString("- Each item is one atomic verb-object phrase.\n")
 	sb.WriteString("- Avoid implementation details, frameworks, and control flow language.\n")
 	sb.WriteString("- Do not include receiver/type names unless semantically required.\n")
 	sb.WriteString("\nReturn JSON array only, for example: [\"validate token\", \"load config\"]")
+
 	return sb.String()
 }
 
@@ -193,13 +206,16 @@ func parseAtomicFeatureResponse(raw string) []string {
 	// Fallback: split by common separators and bullet prefixes.
 	re := regexp.MustCompile(`[\n,;]+`)
 	parts := re.Split(raw, -1)
+
 	features := make([]string, 0, len(parts))
 	for _, part := range parts {
 		part = strings.TrimSpace(strings.TrimPrefix(part, "-"))
 		if part == "" {
 			continue
 		}
+
 		features = append(features, part)
 	}
+
 	return dedupeAtomicFeatures(features, 5)
 }

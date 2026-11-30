@@ -61,24 +61,29 @@ func TestGOBRPGStore_PersistLoad(t *testing.T) {
 	if _, err := os.Stat(indexPath); os.IsNotExist(err) {
 		t.Fatal("Index file was not created")
 	}
+
 	file, err := os.Open(indexPath)
 	if err != nil {
 		t.Fatalf("failed to open persisted file: %v", err)
 	}
+
 	var persisted gobRPGData
 	if err := gob.NewDecoder(file).Decode(&persisted); err != nil {
 		file.Close()
 		t.Fatalf("failed to decode persisted payload: %v", err)
 	}
+
 	if err := file.Close(); err != nil {
 		t.Fatalf("failed to close persisted file: %v", err)
 	}
+
 	if persisted.Version != CurrentRPGIndexVersion {
 		t.Fatalf("expected persisted version %d, got %d", CurrentRPGIndexVersion, persisted.Version)
 	}
 
 	// Create new store and load
 	store2 := NewGOBRPGStore(indexPath)
+
 	err = store2.Load(context.Background())
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -95,15 +100,19 @@ func TestGOBRPGStore_PersistLoad(t *testing.T) {
 	if loadedNode1 == nil {
 		t.Fatal("Node 'sym1' not loaded")
 	}
+
 	if loadedNode1.Kind != KindSymbol {
 		t.Errorf("Wrong kind for sym1: %s", loadedNode1.Kind)
 	}
+
 	if loadedNode1.Feature != "handle-request" {
 		t.Errorf("Wrong feature for sym1: %s", loadedNode1.Feature)
 	}
+
 	if loadedNode1.SymbolName != "HandleRequest" {
 		t.Errorf("Wrong symbol name for sym1: %s", loadedNode1.SymbolName)
 	}
+
 	if loadedNode1.Path != "server.go" {
 		t.Errorf("Wrong path for sym1: %s", loadedNode1.Path)
 	}
@@ -164,6 +173,7 @@ func TestGOBRPGStore_EmptyLoad(t *testing.T) {
 	if graph.Nodes == nil {
 		t.Error("Nodes map should be initialized")
 	}
+
 	if len(graph.Nodes) != 0 {
 		t.Errorf("Expected 0 nodes in empty graph, got %d", len(graph.Nodes))
 	}
@@ -171,6 +181,7 @@ func TestGOBRPGStore_EmptyLoad(t *testing.T) {
 	if graph.Edges == nil {
 		t.Error("Edges slice should be initialized")
 	}
+
 	if len(graph.Edges) != 0 {
 		t.Errorf("Expected 0 edges in empty graph, got %d", len(graph.Edges))
 	}
@@ -233,6 +244,7 @@ func TestGOBRPGStore_GetStats(t *testing.T) {
 	if stats.TotalNodes != 3 {
 		t.Errorf("Expected 3 total nodes, got %d", stats.TotalNodes)
 	}
+
 	if stats.TotalEdges != 2 {
 		t.Errorf("Expected 2 total edges, got %d", stats.TotalEdges)
 	}
@@ -240,6 +252,7 @@ func TestGOBRPGStore_GetStats(t *testing.T) {
 	if stats.NodesByKind[KindSymbol] != 2 {
 		t.Errorf("Expected 2 symbol nodes, got %d", stats.NodesByKind[KindSymbol])
 	}
+
 	if stats.NodesByKind[KindFile] != 1 {
 		t.Errorf("Expected 1 file node, got %d", stats.NodesByKind[KindFile])
 	}
@@ -247,6 +260,7 @@ func TestGOBRPGStore_GetStats(t *testing.T) {
 	if stats.EdgesByType[EdgeInvokes] != 1 {
 		t.Errorf("Expected 1 invokes edge, got %d", stats.EdgesByType[EdgeInvokes])
 	}
+
 	if stats.EdgesByType[EdgeContains] != 1 {
 		t.Errorf("Expected 1 contains edge, got %d", stats.EdgesByType[EdgeContains])
 	}
@@ -280,6 +294,7 @@ func TestGOBRPGStore_Close(t *testing.T) {
 
 	// Load in new store to verify
 	store2 := NewGOBRPGStore(indexPath)
+
 	err = store2.Load(context.Background())
 	if err != nil {
 		t.Fatalf("Load after Close failed: %v", err)
@@ -309,20 +324,22 @@ func TestGOBRPGStore_ConcurrentAccess(t *testing.T) {
 	done := make(chan bool, 2)
 
 	go func() {
-		for i := 0; i < 100; i++ {
+		for range 100 {
 			_, err := store.GetStats(context.Background())
 			if err != nil {
 				t.Errorf("Concurrent GetStats failed: %v", err)
 			}
 		}
+
 		done <- true
 	}()
 
 	go func() {
-		for i := 0; i < 100; i++ {
+		for range 100 {
 			g := store.GetGraph()
 			_ = g.GetNode("test")
 		}
+
 		done <- true
 	}()
 
@@ -343,7 +360,7 @@ func TestGOBRPGStore_LargeGraph(t *testing.T) {
 
 	// Add many nodes
 	numNodes := 1000
-	for i := 0; i < numNodes; i++ {
+	for i := range numNodes {
 		node := &Node{
 			ID:        string(rune(i)),
 			Kind:      KindSymbol,
@@ -361,6 +378,7 @@ func TestGOBRPGStore_LargeGraph(t *testing.T) {
 
 	// Load
 	store2 := NewGOBRPGStore(indexPath)
+
 	err = store2.Load(context.Background())
 	if err != nil {
 		t.Fatalf("Load large graph failed: %v", err)
@@ -403,6 +421,7 @@ func TestGOBRPGStore_PersistCreatesLockFileAndNoTempFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir failed: %v", err)
 	}
+
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), "rpg.gob.tmp-") {
 			t.Fatalf("unexpected temporary file left behind: %s", entry.Name())
@@ -418,6 +437,7 @@ func TestGOBRPGStore_LoadOutdatedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
 	}
+
 	oldData := gobRPGData{
 		Version: 1,
 		Nodes: map[string]*Node{
@@ -441,11 +461,13 @@ func TestGOBRPGStore_LoadOutdatedVersion(t *testing.T) {
 		file.Close()
 		t.Fatalf("failed to encode old payload: %v", err)
 	}
+
 	if err := file.Close(); err != nil {
 		t.Fatalf("failed to close test file: %v", err)
 	}
 
 	store := NewGOBRPGStore(indexPath)
+
 	err = store.Load(context.Background())
 	if !errors.Is(err, ErrRPGIndexOutdated) {
 		t.Fatalf("expected ErrRPGIndexOutdated, got %v", err)
@@ -455,6 +477,7 @@ func TestGOBRPGStore_LoadOutdatedVersion(t *testing.T) {
 	if len(graph.Nodes) != 0 {
 		t.Fatalf("expected cleared graph nodes on outdated index, got %d", len(graph.Nodes))
 	}
+
 	if len(graph.Edges) != 0 {
 		t.Fatalf("expected cleared graph edges on outdated index, got %d", len(graph.Edges))
 	}
@@ -468,6 +491,7 @@ func TestGOBRPGStore_LoadLegacyEmptyVersionlessFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
 	}
+
 	legacyEmpty := gobRPGData{
 		Version: 0,
 		Nodes:   map[string]*Node{},
@@ -477,6 +501,7 @@ func TestGOBRPGStore_LoadLegacyEmptyVersionlessFile(t *testing.T) {
 		file.Close()
 		t.Fatalf("failed to encode legacy payload: %v", err)
 	}
+
 	if err := file.Close(); err != nil {
 		t.Fatalf("failed to close test file: %v", err)
 	}
@@ -485,9 +510,11 @@ func TestGOBRPGStore_LoadLegacyEmptyVersionlessFile(t *testing.T) {
 	if err := store.Load(context.Background()); err != nil {
 		t.Fatalf("expected nil error for empty legacy index, got %v", err)
 	}
+
 	if len(store.GetGraph().Nodes) != 0 {
 		t.Fatalf("expected empty graph nodes, got %d", len(store.GetGraph().Nodes))
 	}
+
 	if len(store.GetGraph().Edges) != 0 {
 		t.Fatalf("expected empty graph edges, got %d", len(store.GetGraph().Edges))
 	}

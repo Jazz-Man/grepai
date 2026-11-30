@@ -18,6 +18,7 @@ func TestGraphRemoveEdgesIf(t *testing.T) {
 	inv := &Edge{From: symA.ID, To: symB.ID, Type: EdgeInvokes}
 	imp := &Edge{From: fileA.ID, To: fileB.ID, Type: EdgeImports}
 	contains := &Edge{From: fileA.ID, To: symA.ID, Type: EdgeContains}
+
 	g.AddEdge(inv)
 	g.AddEdge(imp)
 	g.AddEdge(contains)
@@ -29,6 +30,7 @@ func TestGraphRemoveEdgesIf(t *testing.T) {
 	if got := len(g.Edges); got != 1 {
 		t.Fatalf("expected 1 edge after filtering, got %d", got)
 	}
+
 	if g.Edges[0].Type != EdgeContains {
 		t.Fatalf("expected remaining edge type %q, got %q", EdgeContains, g.Edges[0].Type)
 	}
@@ -36,6 +38,7 @@ func TestGraphRemoveEdgesIf(t *testing.T) {
 	if got := len(g.GetOutgoing(symA.ID)); got != 0 {
 		t.Fatalf("expected no outgoing edges from %s, got %d", symA.ID, got)
 	}
+
 	if got := len(g.GetOutgoing(fileA.ID)); got != 1 {
 		t.Fatalf("expected one outgoing edge from %s, got %d", fileA.ID, got)
 	}
@@ -50,6 +53,7 @@ func TestGraphNodePath(t *testing.T) {
 	if !ok {
 		t.Fatal("expected NodePath to return true for file node")
 	}
+
 	if path != "a.go" {
 		t.Fatalf("expected path a.go, got %s", path)
 	}
