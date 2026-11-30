@@ -28,9 +28,12 @@ type startupBlockingEmbedder struct {
 func (e *startupBlockingEmbedder) block(ctx context.Context) error {
 	e.once.Do(func() { close(e.started) })
 	<-ctx.Done()
+
 	e.cause <- context.Cause(ctx)
+
 	close(e.canceled)
 	<-e.release
+
 	return ctx.Err()
 }
 
@@ -50,10 +53,12 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 	linkedRoot := canonicalPath(t.TempDir())
 	cfg := config.DefaultConfig()
 	cfg.Store.Backend = "gob"
+
 	cfg.RPG.Enabled = false
 	if err := cfg.Save(linkedRoot); err != nil {
 		t.Fatalf("save linked config: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(linkedRoot, "main.go"), []byte("package linked\n\nfunc startupMutation() {}\n"), 0644); err != nil {
 		t.Fatalf("write linked source: %v", err)
 	}
@@ -69,6 +74,7 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 	mainMayFail := make(chan struct{})
 	mainReady := make(chan struct{})
 	withdrawn := make(chan struct{})
+
 	var linkedDesired atomic.Bool
 
 	runner := func(ctx context.Context, projectRoot string, emb embedder.Embedder, background bool, onReady func(), onEvent watchSessionEventObserver, onScan func(int, int, string), onEmbed func(indexer.BatchProgressInfo), onRPG func(string, int, int), onActivity watchActivityObserver, onStats watchStatsObserver) error {
@@ -76,8 +82,10 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 			onReady()
 			close(mainReady)
 			<-mainMayFail
+
 			return fatal
 		}
+
 		return watchProjectWithEventObserverAndFence(ctx, projectRoot, emb, background, onReady, watchEventObserver(onEvent), onScan, onEmbed, onRPG, onActivity, onStats, nil, fence)
 	}
 
@@ -90,6 +98,7 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 				if linkedDesired.Load() {
 					return []string{linkedRoot}
 				}
+
 				return nil
 			}),
 			withWatchSupervisorReconcileInterval(time.Millisecond),
@@ -98,20 +107,24 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 			withWatchSupervisorFatalObserver(func() { close(withdrawn) }),
 		)
 	}()
+
 	awaitWatchTestSignal(t, mainReady, "main watcher readiness")
 	linkedDesired.Store(true)
 	awaitWatchTestSignal(t, emb.started, "real linked initial scan")
 
 	close(mainMayFail)
 	awaitWatchTestSignal(t, emb.canceled, "linked startup cancellation")
+
 	if cause := awaitWatchTestValue(t, emb.cause, "linked startup cancellation cause"); !errors.Is(cause, fatal) {
 		t.Fatalf("linked startup cancellation cause = %v, want fatal", cause)
 	}
+
 	select {
 	case <-withdrawn:
 		t.Fatal("readiness withdrawn before linked startup quiesced")
 	default:
 	}
+
 	select {
 	case err := <-result:
 		t.Fatalf("supervisor returned before linked startup quiesced: %v", err)
@@ -120,9 +133,11 @@ func TestDynamicLinkedStartupQuiescesBeforeFatalWithdrawal(t *testing.T) {
 
 	close(emb.release)
 	awaitWatchTestSignal(t, withdrawn, "fatal readiness withdrawal")
+
 	if err := awaitWatchTestValue(t, result, "supervisor return"); !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal", err)
 	}
+
 	for _, path := range []string{config.GetIndexPath(linkedRoot), config.GetSymbolIndexPath(linkedRoot), config.GetRPGIndexPath(linkedRoot)} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("fatal startup created persistence-bearing artifact %s: %v", path, err)
@@ -135,6 +150,7 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 	linkedRoot := canonicalPath(t.TempDir())
 	cfg := config.DefaultConfig()
 	cfg.Store.Backend = "gob"
+
 	cfg.RPG.Enabled = false
 	if err := cfg.Save(linkedRoot); err != nil {
 		t.Fatalf("save linked config: %v", err)
@@ -154,24 +170,31 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 	releaseRegistration := make(chan struct{})
 	withdrawn := make(chan struct{})
 	hookErr := make(chan error, 1)
+
 	var linkedDesired atomic.Bool
+
 	artifacts := []string{config.GetIndexPath(linkedRoot), config.GetSymbolIndexPath(linkedRoot)}
 
 	wiring := watchProjectStartupWiring{beforeWatcherRegistration: func(ctx context.Context) {
 		for _, path := range artifacts {
 			if _, err := os.Stat(path); err != nil {
 				hookErr <- errors.New("startup persistence did not create " + path)
+
 				return
 			}
+
 			if err := os.Remove(path); err != nil {
 				hookErr <- err
+
 				return
 			}
 		}
+
 		close(registrationBlocked)
 		<-ctx.Done()
 		close(registrationCanceled)
 		<-releaseRegistration
+
 		hookErr <- nil
 	}}
 	runner := func(ctx context.Context, projectRoot string, emb embedder.Embedder, background bool, onReady func(), onEvent watchSessionEventObserver, onScan func(int, int, string), onEmbed func(indexer.BatchProgressInfo), onRPG func(string, int, int), onActivity watchActivityObserver, onStats watchStatsObserver) error {
@@ -179,8 +202,10 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 			onReady()
 			close(mainReady)
 			<-mainMayFail
+
 			return fatal
 		}
+
 		return watchProjectWithEventObserverAndFence(ctx, projectRoot, emb, background, onReady, watchEventObserver(onEvent), onScan, onEmbed, onRPG, onActivity, onStats, nil, fence, wiring)
 	}
 
@@ -193,6 +218,7 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 				if linkedDesired.Load() {
 					return []string{linkedRoot}
 				}
+
 				return nil
 			}),
 			withWatchSupervisorReconcileInterval(time.Millisecond),
@@ -201,11 +227,13 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 			withWatchSupervisorFatalObserver(func() { close(withdrawn) }),
 		)
 	}()
+
 	awaitWatchTestSignal(t, mainReady, "main watcher readiness")
 	linkedDesired.Store(true)
 	awaitWatchTestSignal(t, registrationBlocked, "linked watcher registration handoff")
 	close(mainMayFail)
 	awaitWatchTestSignal(t, registrationCanceled, "registration cancellation")
+
 	select {
 	case <-withdrawn:
 		t.Fatal("readiness withdrawn before registration handoff quiesced")
@@ -213,13 +241,17 @@ func TestDynamicLinkedWatcherRegistrationHandoffFencesFatalCleanup(t *testing.T)
 	}
 
 	close(releaseRegistration)
+
 	if err := awaitWatchTestValue(t, hookErr, "registration hook return"); err != nil {
 		t.Fatal(err)
 	}
+
 	awaitWatchTestSignal(t, withdrawn, "fatal readiness withdrawal")
+
 	if err := awaitWatchTestValue(t, result, "supervisor return"); !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal", err)
 	}
+
 	for _, path := range artifacts {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("store Close ran after fatal handoff for %s: %v", path, err)

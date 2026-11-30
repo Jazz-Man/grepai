@@ -22,23 +22,28 @@ type stubEmbedder struct {
 func (s *stubEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
 	_ = ctx
 	_ = text
+
 	vec := make([]float32, s.dim)
 	for i := range vec {
 		vec[i] = float32(i + 1)
 	}
+
 	return vec, nil
 }
 
 func (s *stubEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	_ = ctx
+
 	out := make([][]float32, len(texts))
 	for i := range texts {
 		vec := make([]float32, s.dim)
 		for j := range vec {
 			vec[j] = float32(j + 1)
 		}
+
 		out[i] = vec
 	}
+
 	return out, nil
 }
 
@@ -52,12 +57,15 @@ func (s *stubEmbedder) Close() error {
 
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
+
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %s failed: %v\n%s", strings.Join(args, " "), err, string(out))
 	}
+
 	return string(out)
 }
 
@@ -65,9 +73,11 @@ func normalizedPath(p string) string {
 	if resolved, err := filepath.EvalSymlinks(p); err == nil {
 		p = resolved
 	}
+
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
 	}
+
 	return filepath.Clean(p)
 }
 
@@ -85,6 +95,7 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mainRoot, "main.go"), []byte(mainCode), 0644); err != nil {
 		t.Fatalf("failed to write main.go: %v", err)
 	}
+
 	runGit(t, mainRoot, "add", "main.go")
 	runGit(t, mainRoot, "commit", "-m", "init")
 
@@ -103,6 +114,7 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 	cfg.RPG.Enabled = true
 	cfg.RPG.FeatureMode = "local"
 	cfg.RPG.FeatureGroupStrategy = "sample"
+
 	cfg.Store.Backend = "gob"
 	if err := cfg.Save(mainRoot); err != nil {
 		t.Fatalf("failed to save config: %v", err)
@@ -112,16 +124,18 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 	if len(discovered) != 1 || normalizedPath(discovered[0]) != normalizedPath(linkedRoot) {
 		t.Fatalf("discoverWorktreesForWatch() = %v, want [%s]", discovered, linkedRoot)
 	}
+
 	if !config.Exists(linkedRoot) {
-		t.Fatalf("expected linked worktree to be auto-initialized with .grepai config")
+		t.Fatal("expected linked worktree to be auto-initialized with .grepai config")
 	}
 
 	gitignoreBytes, err := os.ReadFile(filepath.Join(linkedRoot, ".gitignore"))
 	if err != nil {
 		t.Fatalf("failed to read linked .gitignore: %v", err)
 	}
+
 	if !strings.Contains(string(gitignoreBytes), ".grepai/") {
-		t.Fatalf("linked .gitignore does not contain .grepai/ entry")
+		t.Fatal("linked .gitignore does not contain .grepai/ entry")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -134,19 +148,17 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for _, root := range projects {
-		root := root
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			err := watchProject(ctx, root, emb, true, func() {
 				readyCh <- root
 			})
 			errCh <- err
-		}()
+		})
 	}
 
 	ready := map[string]bool{}
 	deadline := time.After(30 * time.Second)
+
 	for len(ready) < len(projects) {
 		select {
 		case root := <-readyCh:
@@ -155,10 +167,12 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 			t.Fatalf("timeout waiting for watchProject readiness; ready=%v", ready)
 		}
 	}
+
 	cancel()
 
 	wg.Wait()
 	close(errCh)
+
 	for err := range errCh {
 		if err != nil && !errors.Is(err, context.Canceled) {
 			t.Fatalf("watchProject returned error: %v", err)
@@ -166,12 +180,15 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 	}
 
 	statsByRoot := make(map[string]int)
+
 	for _, root := range projects {
 		indexPath := config.GetRPGIndexPath(root)
+
 		info, statErr := os.Stat(indexPath)
 		if statErr != nil {
 			t.Fatalf("expected RPG index at %s: %v", indexPath, statErr)
 		}
+
 		if info.Size() == 0 {
 			t.Fatalf("RPG index file is empty: %s", indexPath)
 		}
@@ -180,12 +197,14 @@ func TestWatchProject_MultiWorktreeRPGIntegration(t *testing.T) {
 		if err := rpgStore.Load(context.Background()); err != nil {
 			t.Fatalf("failed to load RPG index %s: %v", indexPath, err)
 		}
+
 		graphStats := rpgStore.GetGraph().Stats()
 		_ = rpgStore.Close()
 
 		if graphStats.TotalNodes == 0 {
 			t.Fatalf("RPG graph has no nodes for %s", root)
 		}
+
 		statsByRoot[root] = graphStats.TotalNodes
 	}
 
@@ -207,6 +226,7 @@ func TestWatchProject_MultiWorktreeRPGDisabled(t *testing.T) {
 	cfg.Store.Backend = "gob"
 	cfg.RPG.Enabled = false
 	dim := 8
+
 	cfg.Embedder.Dimensions = &dim
 	if err := cfg.Save(root); err != nil {
 		t.Fatalf("failed to save config: %v", err)
@@ -214,6 +234,7 @@ func TestWatchProject_MultiWorktreeRPGDisabled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan struct{})
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- watchProject(ctx, root, &stubEmbedder{dim: dim}, true, func() {
@@ -235,7 +256,7 @@ func TestWatchProject_MultiWorktreeRPGDisabled(t *testing.T) {
 	}
 
 	if _, err := os.Stat(config.GetRPGIndexPath(root)); err == nil {
-		t.Fatalf("unexpected RPG index file when RPG disabled")
+		t.Fatal("unexpected RPG index file when RPG disabled")
 	} else if !os.IsNotExist(err) {
 		t.Fatalf("failed to stat RPG index path: %v", err)
 	}
@@ -250,9 +271,11 @@ func TestDiscoverWorktreesForWatch_DiscoversLinkedOnly(t *testing.T) {
 	runGit(t, root, "init")
 	runGit(t, root, "config", "user.email", "test@example.com")
 	runGit(t, root, "config", "user.name", "test")
+
 	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main(){}\n"), 0644); err != nil {
 		t.Fatalf("write main.go: %v", err)
 	}
+
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-m", "init")
 

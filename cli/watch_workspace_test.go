@@ -17,6 +17,7 @@ import (
 
 func withWatchGlobals(t *testing.T, workspace string, status, stop, background bool) {
 	t.Helper()
+
 	oldWorkspace := watchWorkspace
 	oldStatus := watchStatus
 	oldStop := watchStop
@@ -45,6 +46,7 @@ func setupWorkspaceHome(t *testing.T, ws config.Workspace) {
 	t.Setenv("USERPROFILE", home)
 
 	cfg := config.DefaultWorkspaceConfig()
+
 	cfg.Workspaces[ws.Name] = ws
 	if err := config.SaveWorkspaceConfig(cfg); err != nil {
 		t.Fatalf("SaveWorkspaceConfig() failed: %v", err)
@@ -71,6 +73,7 @@ func TestShowWorkspaceWatchStatusRunning(t *testing.T) {
 	}
 
 	pidPath := daemon.GetWorkspacePIDFile(logDir, ws.Name)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write workspace PID file: %v", err)
@@ -93,6 +96,7 @@ func TestStartBackgroundWorkspaceWatchAlreadyRunning(t *testing.T) {
 	ws := &config.Workspace{Name: "ws"}
 
 	pidPath := daemon.GetWorkspacePIDFile(logDir, ws.Name)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write workspace PID file: %v", err)
@@ -102,6 +106,7 @@ func TestStartBackgroundWorkspaceWatchAlreadyRunning(t *testing.T) {
 	if err == nil {
 		t.Fatal("startBackgroundWorkspaceWatch() should fail when already running")
 	}
+
 	if !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("startBackgroundWorkspaceWatch() error = %q, want message containing %q", err.Error(), "already running")
 	}
@@ -117,6 +122,7 @@ func TestRunWorkspaceWatchNoConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("runWorkspaceWatch() should fail with no workspace config")
 	}
+
 	if !strings.Contains(err.Error(), "no workspaces configured") {
 		t.Fatalf("runWorkspaceWatch() error = %q, want message containing %q", err.Error(), "no workspaces configured")
 	}
@@ -164,6 +170,7 @@ func TestRunWorkspaceWatchRejectsUnsupportedBackend(t *testing.T) {
 	if err == nil {
 		t.Fatal("runWorkspaceWatch() should fail for unsupported backend")
 	}
+
 	if !strings.Contains(err.Error(), "not supported") {
 		t.Fatalf("runWorkspaceWatch() error = %q, want message containing %q", err.Error(), "not supported")
 	}
@@ -189,6 +196,7 @@ func TestRunWorkspaceWatchDetectsAlreadyRunning(t *testing.T) {
 	withWatchGlobals(t, ws.Name, false, false, false)
 
 	pidPath := daemon.GetWorkspacePIDFile(logDir, ws.Name)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write workspace PID file: %v", err)
@@ -198,6 +206,7 @@ func TestRunWorkspaceWatchDetectsAlreadyRunning(t *testing.T) {
 	if err == nil {
 		t.Fatal("runWorkspaceWatch() should fail when already running")
 	}
+
 	if !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("runWorkspaceWatch() error = %q, want message containing %q", err.Error(), "already running")
 	}
@@ -211,6 +220,7 @@ func TestInitializeEmbedderUnknownProvider(t *testing.T) {
 	if err == nil {
 		t.Fatal("initializeEmbedder() should fail for unknown provider")
 	}
+
 	if !strings.Contains(err.Error(), "unknown embedding provider") {
 		t.Fatalf("initializeEmbedder() error = %q, want message containing %q", err.Error(), "unknown embedding provider")
 	}
@@ -224,6 +234,7 @@ func TestInitializeStoreUnknownBackend(t *testing.T) {
 	if err == nil {
 		t.Fatal("initializeStore() should fail for unknown backend")
 	}
+
 	if !strings.Contains(err.Error(), "unknown storage backend") {
 		t.Fatalf("initializeStore() error = %q, want message containing %q", err.Error(), "unknown storage backend")
 	}
@@ -241,6 +252,7 @@ func TestInitializeWorkspaceStoreUnsupportedBackend(t *testing.T) {
 	if err == nil {
 		t.Fatal("initializeWorkspaceStore() should fail for unsupported backend")
 	}
+
 	if !strings.Contains(err.Error(), "unsupported backend for workspace") {
 		t.Fatalf("initializeWorkspaceStore() error = %q, want message containing %q", err.Error(), "unsupported backend for workspace")
 	}
@@ -258,6 +270,7 @@ func TestIsTracedLanguage(t *testing.T) {
 	if !isTracedLanguage(".go", langs) {
 		t.Fatal("isTracedLanguage(.go) = false, want true")
 	}
+
 	if isTracedLanguage(".js", langs) {
 		t.Fatal("isTracedLanguage(.js) = true, want false")
 	}
@@ -282,16 +295,19 @@ func TestPrintProgressAndBatchProgress(t *testing.T) {
 
 func TestPrintProgressAndBatchProgress_NoUIModeUsesNewlines(t *testing.T) {
 	oldNoUI := watchNoUI
+
 	watchNoUI = true
 	defer func() {
 		watchNoUI = oldNoUI
 	}()
 
 	oldStdout := os.Stdout
+
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("Pipe() failed: %v", err)
 	}
+
 	os.Stdout = w
 
 	printProgress(1, 2, filepath.Join("very", "long", "path", "to", "file.go"))
@@ -313,6 +329,7 @@ func TestPrintProgressAndBatchProgress_NoUIModeUsesNewlines(t *testing.T) {
 	if !strings.Contains(out, "\r") {
 		t.Fatalf("expected carriage returns in no-ui mode, got %q", out)
 	}
+
 	if !strings.Contains(out, "Checking [") || !strings.Contains(out, "Embedding [") {
 		t.Fatalf("expected inline progress output, got %q", out)
 	}
@@ -327,6 +344,7 @@ func TestExistingWorkspaceProjectsSkipsMissingFolders(t *testing.T) {
 			{Name: "old", Path: filepath.Join(present, "deleted")},
 		},
 	}
+
 	got := existingWorkspaceProjects(ws, true)
 	if len(got) != 1 || got[0].Name != "api" {
 		t.Fatalf("existingWorkspaceProjects() = %+v, want only api", got)
@@ -339,10 +357,13 @@ func TestNewWorkspaceProjectIndexRuntimeRejectsInvalidConfig(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(projectPath, ".grepai"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(projectPath, ".grepai", "config.yaml"), []byte("embedder: [broken\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	ws := &config.Workspace{Name: "acme"}
+
 	project := config.ProjectEntry{Name: "api", Path: projectPath}
 	if _, err := newWorkspaceProjectIndexRuntime(context.Background(), ws, project, nil, nil); err == nil {
 		t.Fatal("expected an error for an invalid project config")

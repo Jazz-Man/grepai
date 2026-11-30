@@ -38,17 +38,21 @@ func (w *fakeWatchSource) Ready(publish func() error) error {
 	if w.readyFn != nil {
 		return w.readyFn(publish)
 	}
+
 	if w.readyErr != nil {
 		return w.readyErr
 	}
+
 	if publish == nil {
 		return nil
 	}
+
 	return publish()
 }
 
 func (w *fakeWatchSource) Close() error {
 	w.closed++
+
 	return nil
 }
 
@@ -59,13 +63,16 @@ func TestWorkspaceReadinessRefusesPreloadedWatcherFatal(t *testing.T) {
 	source := newFakeWatchSource()
 	source.readyErr = fatal
 	published := false
+
 	err := withWatchSourcesReady([]watchSource{source}, func() error {
 		published = true
+
 		return nil
 	})
 	if !errors.Is(err, fatal) {
 		t.Fatalf("withWatchSourcesReady() error = %v, want fatal", err)
 	}
+
 	if published {
 		t.Fatal("workspace ready callback ran after watcher fatal")
 	}
@@ -76,14 +83,14 @@ func TestFatalWatcherErrorClassificationPreservesWrapping(t *testing.T) {
 	if !isFatalWatcherError(errors.Join(errors.New("session failed"), registrationErr)) {
 		t.Fatal("wrapped registration error was not classified as fatal")
 	}
+
 	if isFatalWatcherError(errors.New("optional initialization warning")) {
 		t.Fatal("ordinary initialization error was classified as fatal")
 	}
 }
 
 func TestMonitorWorkspaceWatcherFatalIdentifiesProjectAndStops(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	source := newFakeWatchSource()
 	runtime := &workspaceProjectRuntime{
 		project: config.ProjectEntry{Name: "api", Path: "/workspace/api"},
@@ -92,9 +99,11 @@ func TestMonitorWorkspaceWatcherFatalIdentifiesProjectAndStops(t *testing.T) {
 	fatals := make(chan error, 1)
 	fence := newWatchMutationFence()
 	fence.addWatcher(source)
+
 	mutationStarted := make(chan struct{})
 	mutationCanceled := make(chan struct{})
 	releaseMutation := make(chan struct{})
+
 	mutationDone := make(chan error, 1)
 	go func() {
 		mutationDone <- fence.handle(ctx, func(eventCtx context.Context) {
@@ -104,41 +113,54 @@ func TestMonitorWorkspaceWatcherFatalIdentifiesProjectAndStops(t *testing.T) {
 			<-releaseMutation
 		})
 	}()
+
 	awaitWatchTestSignal(t, mutationStarted, "workspace mutation admission")
+
 	withdrawn := make(chan struct{})
 	done := make(chan struct{})
+
 	go func() {
 		monitorWorkspaceWatcher(ctx, runtime, fence, nil, func() { close(withdrawn) }, fatals)
 		close(done)
 	}()
+
 	source.errors <- &watcher.FatalError{Operation: "process filesystem events", Cause: syscall.ENOSPC}
+
 	awaitWatchTestSignal(t, mutationCanceled, "workspace mutation cancellation")
+
 	if err := fence.handle(ctx, func(context.Context) { t.Error("mutation admitted after workspace fatal") }); !errors.Is(err, syscall.ENOSPC) {
 		t.Fatalf("post-fatal handle() error = %v, want ENOSPC", err)
 	}
+
 	select {
 	case err := <-fatals:
 		t.Fatalf("fatal delivered before mutation quiesced: %v", err)
 	default:
 	}
+
 	select {
 	case <-withdrawn:
 		t.Fatal("workspace readiness withdrawn before mutation quiesced")
 	default:
 	}
+
 	close(releaseMutation)
+
 	if err := awaitWatchTestValue(t, mutationDone, "workspace mutation return"); err != nil {
 		t.Fatalf("workspace mutation error = %v", err)
 	}
 
 	err := awaitWatchTestValue(t, fatals, "workspace fatal delivery")
+
 	var projectErr *workspaceWatcherError
 	if !errors.As(err, &projectErr) || projectErr.ProjectName != "api" || projectErr.ProjectPath != "/workspace/api" {
 		t.Fatalf("fatal error = %#v, want tagged api project", err)
 	}
+
 	if !errors.Is(err, syscall.ENOSPC) {
 		t.Fatalf("fatal error = %v, want ENOSPC", err)
 	}
+
 	awaitWatchTestSignal(t, withdrawn, "workspace readiness withdrawal")
 	awaitWatchTestSignal(t, done, "workspace fatal monitor return")
 }
@@ -146,6 +168,7 @@ func TestMonitorWorkspaceWatcherFatalIdentifiesProjectAndStops(t *testing.T) {
 func TestInitializeWorkspaceRuntimesRegistrationFailureCleansPriorRuntime(t *testing.T) {
 	first := newNonCooperativeCloseWatchSource()
 	defer close(first.blockClose)
+
 	symbolPath := filepath.Join(t.TempDir(), "symbols.gob")
 	symbolStore := trace.NewGOBSymbolStore(symbolPath)
 	ws := &config.Workspace{Projects: []config.ProjectEntry{
@@ -162,26 +185,32 @@ func TestInitializeWorkspaceRuntimesRegistrationFailureCleansPriorRuntime(t *tes
 				watcher:             first,
 			}, first, nil
 		}
+
 		return nil, nil, &watcher.RegistrationError{Operation: "add watch", Path: "/second", Cause: syscall.ENOSPC}
 	}
 
 	result := make(chan error, 1)
+
 	go func() {
 		_, _, err := initializeWorkspaceRuntimes(context.Background(), ws, nil, nil, false, initFn)
 		result <- err
 	}()
+
 	var err error
 	select {
 	case <-first.closeStarted:
 		t.Fatal("registration failure invoked non-cooperative watcher Close")
 	case err = <-result:
 	}
+
 	if !errors.Is(err, syscall.ENOSPC) {
 		t.Fatalf("initializeWorkspaceRuntimes() error = %v, want ENOSPC", err)
 	}
+
 	if first.aborted != 1 || first.closed != 0 {
 		t.Fatalf("prior watcher aborts/closes = %d/%d, want 1/0", first.aborted, first.closed)
 	}
+
 	if _, statErr := os.Stat(symbolPath); !os.IsNotExist(statErr) {
 		t.Fatalf("fatal workspace startup serialized symbol store: %v", statErr)
 	}
@@ -197,6 +226,7 @@ func TestInitializeWorkspaceRuntimesKeepsOptionalInitializationWarningBehavior(t
 		if project.Name == "optional-failure" {
 			return nil, nil, errors.New("optional index initialization failed")
 		}
+
 		return &workspaceProjectRuntime{
 			projectIndexRuntime: &projectIndexRuntime{},
 			project:             project,
@@ -208,8 +238,10 @@ func TestInitializeWorkspaceRuntimesKeepsOptionalInitializationWarningBehavior(t
 	if err != nil {
 		t.Fatalf("initializeWorkspaceRuntimes() error = %v", err)
 	}
+
 	if len(runtimes) != 1 || len(watchers) != 1 {
 		t.Fatalf("initialized %d runtimes and %d watchers, want 1 each", len(runtimes), len(watchers))
 	}
+
 	closeWorkspaceRuntimes(runtimes, watchers)
 }

@@ -25,6 +25,7 @@ func (e *noOpEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]floa
 	for i := range texts {
 		vectors[i] = []float32{0.1, 0.2, 0.3}
 	}
+
 	return vectors, nil
 }
 
@@ -38,17 +39,20 @@ func (e *noOpEmbedder) Close() error {
 
 type countingEmbedder struct {
 	noOpEmbedder
+
 	embedCalls      int
 	embedBatchCalls int
 }
 
 func (e *countingEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
 	e.embedCalls++
+
 	return e.noOpEmbedder.Embed(ctx, text)
 }
 
 func (e *countingEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	e.embedBatchCalls++
+
 	return e.noOpEmbedder.EmbedBatch(ctx, texts)
 }
 
@@ -57,6 +61,7 @@ func TestRunInitialScan_SkipsSymbolExtractionWhenContentHashMatches(t *testing.T
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -82,6 +87,7 @@ func TestRunInitialScan_SkipsSymbolExtractionWhenContentHashMatches(t *testing.T
 	if err != nil {
 		t.Fatalf("failed to scan file: %v", err)
 	}
+
 	if fileInfo == nil {
 		t.Fatal("expected scanned file info")
 	}
@@ -114,6 +120,7 @@ func TestRunInitialScan_SkipsSymbolExtractionWhenContentHashMatches(t *testing.T
 	if err != nil {
 		t.Fatalf("failed to lookup sentinel symbol: %v", err)
 	}
+
 	if len(sentinelSymbols) == 0 {
 		t.Fatal("expected seeded sentinel symbol to remain when hash matches")
 	}
@@ -122,6 +129,7 @@ func TestRunInitialScan_SkipsSymbolExtractionWhenContentHashMatches(t *testing.T
 	if err != nil {
 		t.Fatalf("failed to lookup real symbol: %v", err)
 	}
+
 	if len(realSymbols) != 0 {
 		t.Fatalf("expected real symbol extraction to be skipped, found %d symbols", len(realSymbols))
 	}
@@ -132,6 +140,7 @@ func TestRunInitialScan_SkipsIndexedFileByLastIndexTime(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -187,6 +196,7 @@ func TestRunInitialScan_SkipsIndexedFileByLastIndexTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to lookup sentinel symbol: %v", err)
 	}
+
 	if len(sentinelSymbols) == 0 {
 		t.Fatal("expected sentinel symbol to remain when file is skipped by lastIndexTime")
 	}
@@ -195,6 +205,7 @@ func TestRunInitialScan_SkipsIndexedFileByLastIndexTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to lookup real symbol: %v", err)
 	}
+
 	if len(realSymbols) != 0 {
 		t.Fatalf("expected real symbol extraction to be skipped, found %d symbols", len(realSymbols))
 	}
@@ -209,6 +220,7 @@ func TestHandleFileEvent_SkipsUnchangedFile(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -229,6 +241,7 @@ func TestHandleFileEvent_SkipsUnchangedFile(t *testing.T) {
 	if err != nil || fileInfo == nil {
 		t.Fatalf("failed to scan source file: %v", err)
 	}
+
 	if err := vecStore.SaveDocument(ctx, store.Document{
 		Path:     "main.go",
 		Hash:     fileInfo.Hash,
@@ -240,6 +253,7 @@ func TestHandleFileEvent_SkipsUnchangedFile(t *testing.T) {
 
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(projectRoot, "symbols.gob"))
 	defer symbolStore.Close()
+
 	if err := symbolStore.SaveFile(ctx, "main.go", []trace.Symbol{
 		{
 			Name:     "sentinel",
@@ -278,6 +292,7 @@ func TestHandleFileEvent_SkipsUnchangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to lookup real symbol: %v", err)
 	}
+
 	if len(realSymbols) != 0 {
 		t.Fatalf("expected no new symbol extraction for unchanged file, got %d", len(realSymbols))
 	}
@@ -290,24 +305,18 @@ func TestHandleFileEvent_SkipsUnchangedFile(t *testing.T) {
 func TestHandleWorkspaceFileEvent_SkipsUnchangedFile(t *testing.T) {
 	ctx := context.Background()
 	tmpRoot := t.TempDir()
-	origWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get cwd: %v", err)
-	}
-	if err := os.Chdir(tmpRoot); err != nil {
-		t.Fatalf("failed to chdir to temp root: %v", err)
-	}
-	defer func() {
-		_ = os.Chdir(origWD)
-	}()
+
+	t.Chdir(tmpRoot)
 
 	projectPath := "proj"
+
 	projectRoot := filepath.Join(tmpRoot, projectPath)
 	if err := os.MkdirAll(filepath.Join(projectRoot, "proj"), 0755); err != nil {
 		t.Fatalf("failed to create project dirs: %v", err)
 	}
 
 	srcPath := filepath.Join(projectRoot, "proj", "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -317,7 +326,9 @@ func TestHandleWorkspaceFileEvent_SkipsUnchangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := indexer.NewScanner(projectPath, ignoreMatcher)
+
 	fileInfo, err := scanner.ScanFile("proj/main.go")
 	if err != nil || fileInfo == nil {
 		t.Fatalf("failed to scan source file: %v", err)
@@ -326,6 +337,7 @@ func TestHandleWorkspaceFileEvent_SkipsUnchangedFile(t *testing.T) {
 	st := store.NewGOBStore(filepath.Join(projectRoot, "workspace-index.gob"))
 	workspaceName := "ws"
 	projectName := "proj"
+
 	prefixedPath := workspaceName + "/" + projectName + "/proj/main.go"
 	if err := st.SaveDocument(ctx, store.Document{
 		Path:     prefixedPath,
@@ -361,6 +373,7 @@ func TestHandleWorkspaceFileEvent_SkipsUnchangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get stats: %v", err)
 	}
+
 	if stats.TotalFiles != 1 {
 		t.Fatalf("expected workspace docs to remain unchanged, got total files %d", stats.TotalFiles)
 	}
@@ -371,6 +384,7 @@ func TestHandleFileEvent_IndexesChangedFileAndUpdatesSymbols(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -392,6 +406,7 @@ func TestHandleFileEvent_IndexesChangedFileAndUpdatesSymbols(t *testing.T) {
 	if err != nil || fileInfo == nil {
 		t.Fatalf("failed to scan source file: %v", err)
 	}
+
 	if err := vecStore.SaveDocument(ctx, store.Document{
 		Path:    "main.go",
 		Hash:    "old-hash",
@@ -424,6 +439,7 @@ func TestHandleFileEvent_IndexesChangedFileAndUpdatesSymbols(t *testing.T) {
 	if emb.embedCalls == 0 && emb.embedBatchCalls == 0 {
 		t.Fatal("expected changed file to trigger embedding")
 	}
+
 	if cfg.Watch.LastIndexTime.IsZero() {
 		t.Fatal("expected changed file to update config last index time")
 	}
@@ -432,6 +448,7 @@ func TestHandleFileEvent_IndexesChangedFileAndUpdatesSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to lookup real symbol: %v", err)
 	}
+
 	if len(realSymbols) == 0 {
 		t.Fatal("expected symbols to be extracted and saved for changed file")
 	}
@@ -461,6 +478,7 @@ func TestHandleFileEvent_DeleteRemovesIndexAndSymbols(t *testing.T) {
 
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(projectRoot, "symbols.gob"))
 	defer symbolStore.Close()
+
 	if err := symbolStore.SaveFile(ctx, "main.go", []trace.Symbol{
 		{
 			Name:     "sentinel",
@@ -495,9 +513,11 @@ func TestHandleFileEvent_DeleteRemovesIndexAndSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to read document: %v", err)
 	}
+
 	if doc != nil {
 		t.Fatal("expected document to be deleted on delete event")
 	}
+
 	if symbolStore.IsFileIndexed("main.go") {
 		t.Fatal("expected symbols to be deleted on delete event")
 	}
@@ -514,6 +534,7 @@ func TestEmitInitialStatsSnapshot_ReportsExistingTotals(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("failed to seed chunks: %v", err)
 	}
+
 	if err := vecStore.SaveDocument(ctx, store.Document{
 		Path:     "main.go",
 		Hash:     "hash",
@@ -524,6 +545,7 @@ func TestEmitInitialStatsSnapshot_ReportsExistingTotals(t *testing.T) {
 
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(projectRoot, "symbols.gob"))
 	defer symbolStore.Close()
+
 	if err := symbolStore.SaveFile(ctx, "main.go", []trace.Symbol{
 		{
 			Name:     "Foo",
@@ -544,7 +566,9 @@ func TestEmitInitialStatsSnapshot_ReportsExistingTotals(t *testing.T) {
 	}
 
 	var got watchStatsDelta
+
 	calls := 0
+
 	emitInitialStatsSnapshot(ctx, vecStore, symbolStore, projectRoot, func(_ string, delta watchStatsDelta) {
 		calls++
 		got = delta
@@ -553,15 +577,19 @@ func TestEmitInitialStatsSnapshot_ReportsExistingTotals(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("stats callback calls = %d, want 1", calls)
 	}
+
 	if got.ChunksCreated != 2 {
 		t.Fatalf("chunks created = %d, want 2", got.ChunksCreated)
 	}
+
 	if got.FilesIndexed != 1 {
 		t.Fatalf("files indexed = %d, want 1", got.FilesIndexed)
 	}
+
 	if got.SymbolsFound != 2 {
 		t.Fatalf("symbols found = %d, want 2", got.SymbolsFound)
 	}
+
 	if !got.Snapshot {
 		t.Fatal("expected snapshot delta to be marked as Snapshot")
 	}
@@ -577,6 +605,7 @@ func TestRunInitialScan_ReExtractsWhenExtractorVersionDiffers(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -624,15 +653,17 @@ func TestRunInitialScan_ReExtractsWhenExtractorVersionDiffers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LookupSymbol(stale_sentinel) failed: %v", err)
 	}
+
 	if len(stale) != 0 {
 		t.Errorf("expected stale sentinel to be invalidated, found %d entries", len(stale))
 	}
 
-	real, err := symbolStore.LookupSymbol(ctx, "real")
+	realHits, err := symbolStore.LookupSymbol(ctx, "real")
 	if err != nil {
 		t.Fatalf("LookupSymbol(real) failed: %v", err)
 	}
-	if len(real) == 0 {
+
+	if len(realHits) == 0 {
 		t.Error("expected real to be re-extracted after version mismatch, got none")
 	}
 }
@@ -646,6 +677,7 @@ func TestRunInitialScan_ReExtractsWhenExtractorVersionIsMissing(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -690,6 +722,7 @@ func TestRunInitialScan_ReExtractsWhenExtractorVersionIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LookupSymbol(stale_sentinel) failed: %v", err)
 	}
+
 	if len(stale) != 0 {
 		t.Errorf("expected stale sentinel from version-less cache to be invalidated, found %d entries", len(stale))
 	}
@@ -706,6 +739,7 @@ func TestRunInitialScan_ReExtractsWhenMtimeFastPathHitsStaleVersion(t *testing.T
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -713,6 +747,7 @@ func TestRunInitialScan_ReExtractsWhenMtimeFastPathHitsStaleVersion(t *testing.T
 
 	// A real upgrade sees files whose mtime predates the last index run.
 	lastIndexTime := time.Now().Add(-1 * time.Hour)
+
 	oldMtime := lastIndexTime.Add(-1 * time.Hour)
 	if err := os.Chtimes(srcPath, oldMtime, oldMtime); err != nil {
 		t.Fatalf("failed to backdate source mtime: %v", err)
@@ -765,15 +800,17 @@ func TestRunInitialScan_ReExtractsWhenMtimeFastPathHitsStaleVersion(t *testing.T
 	if err != nil {
 		t.Fatalf("LookupSymbol(stale_sentinel) failed: %v", err)
 	}
+
 	if len(stale) != 0 {
 		t.Errorf("expected the version-less cache entry to be invalidated, found %d entries", len(stale))
 	}
 
-	real, err := symbolStore.LookupSymbol(ctx, "real")
+	realHits, err := symbolStore.LookupSymbol(ctx, "real")
 	if err != nil {
 		t.Fatalf("LookupSymbol(real) failed: %v", err)
 	}
-	if len(real) == 0 {
+
+	if len(realHits) == 0 {
 		t.Error("expected real to be re-extracted despite the mtime fast-path, got none")
 	}
 

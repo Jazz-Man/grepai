@@ -36,9 +36,12 @@ func TestDynamicWatchInitialLinkedFatalPreventsReadyPublication(t *testing.T) {
 			onReady()
 			close(mainReady)
 			<-ctx.Done()
+
 			return ctx.Err()
 		}
+
 		<-releaseLinked
+
 		return &watcher.RegistrationError{Operation: "add watch", Path: linkedRoot, Cause: syscall.ENOSPC}
 	}
 
@@ -50,6 +53,7 @@ func TestDynamicWatchInitialLinkedFatalPreventsReadyPublication(t *testing.T) {
 			withWatchSupervisorInitialLinkedWorktrees([]string{linkedRoot}),
 			withWatchSupervisorInitialReadyObserver(func(int) error {
 				published <- struct{}{}
+
 				return nil
 			}),
 		)
@@ -60,11 +64,13 @@ func TestDynamicWatchInitialLinkedFatalPreventsReadyPublication(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("main session did not become ready")
 	}
+
 	select {
 	case <-published:
 		t.Fatal("daemon readiness published before initial linked session was ready")
 	default:
 	}
+
 	close(releaseLinked)
 
 	select {
@@ -75,6 +81,7 @@ func TestDynamicWatchInitialLinkedFatalPreventsReadyPublication(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("supervisor did not exit after initial linked registration failure")
 	}
+
 	select {
 	case <-published:
 		t.Fatal("daemon readiness published after initial linked session failed")

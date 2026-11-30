@@ -24,33 +24,47 @@ func TestDynamicWatchSupervisorWaitsForEverySessionMutation(t *testing.T) {
 	fence := newWatchMutationFence()
 	runner := func(ctx context.Context, projectRoot string, _ embedder.Embedder, _ bool, onReady func(), _ watchSessionEventObserver, _ func(int, int, string), _ func(indexer.BatchProgressInfo), _ func(string, int, int), _ watchActivityObserver, _ watchStatsObserver) error {
 		onReady()
+
 		release := mainRelease
 		if projectRoot == linkedRoot {
 			release = linkedRelease
+
 			go func() {
 				linkedMutationDone <- fence.handle(ctx, func(eventCtx context.Context) {
 					started <- struct{}{}
+
 					<-eventCtx.Done()
+
 					canceled <- struct{}{}
+
 					<-release
 				})
 			}()
+
 			<-triggerFatal
+
 			return fatal
 		}
+
 		if err := fence.handle(ctx, func(eventCtx context.Context) {
 			started <- struct{}{}
+
 			<-eventCtx.Done()
+
 			canceled <- struct{}{}
+
 			<-release
 		}); err != nil {
 			return err
 		}
+
 		<-ctx.Done()
+
 		return ctx.Err()
 	}
 
 	withdrawn := make(chan struct{})
+
 	result := make(chan error, 1)
 	go func() {
 		result <- runDynamicWatchSupervisor(
@@ -61,22 +75,27 @@ func TestDynamicWatchSupervisorWaitsForEverySessionMutation(t *testing.T) {
 			withWatchSupervisorFatalObserver(func() { close(withdrawn) }),
 		)
 	}()
+
 	awaitWatchTestValue(t, started, "first dynamic mutation admission")
 	awaitWatchTestValue(t, started, "second dynamic mutation admission")
 	close(triggerFatal)
 	awaitWatchTestValue(t, canceled, "first dynamic mutation cancellation")
 	awaitWatchTestValue(t, canceled, "second dynamic mutation cancellation")
 	close(linkedRelease)
+
 	if err := awaitWatchTestValue(t, linkedMutationDone, "linked mutation return"); err != nil {
 		t.Fatalf("linked handle() error = %v", err)
 	}
+
 	select {
 	case <-withdrawn:
 		t.Fatal("dynamic readiness was withdrawn with another session mutating")
 	default:
 	}
+
 	close(mainRelease)
 	awaitWatchTestSignal(t, withdrawn, "dynamic readiness withdrawal")
+
 	if err := awaitWatchTestValue(t, result, "dynamic supervisor return"); !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal", err)
 	}
@@ -100,8 +119,10 @@ func TestDynamicReadyQueuedDuringFatalDrainIsNotPublished(t *testing.T) {
 		if projectRoot == linkedRoot {
 			onReady()
 			<-linkedMayFail
+
 			return fatal
 		}
+
 		if err := fence.handle(ctx, func(eventCtx context.Context) {
 			close(mainMutationStarted)
 			<-eventCtx.Done()
@@ -111,7 +132,9 @@ func TestDynamicReadyQueuedDuringFatalDrainIsNotPublished(t *testing.T) {
 		}); err != nil {
 			return err
 		}
+
 		<-ctx.Done()
+
 		return ctx.Err()
 	}
 
@@ -124,6 +147,7 @@ func TestDynamicReadyQueuedDuringFatalDrainIsNotPublished(t *testing.T) {
 			withWatchSupervisorMutationFence(fence),
 			withWatchSupervisorInitialReadyObserver(func(int) error {
 				published <- struct{}{}
+
 				return nil
 			}),
 			withWatchSupervisorFatalObserver(func() { close(withdrawn) }),
@@ -131,32 +155,39 @@ func TestDynamicReadyQueuedDuringFatalDrainIsNotPublished(t *testing.T) {
 				if projectRoot == linkedRoot && state == "running" {
 					close(linkedRunning)
 				}
+
 				if projectRoot == mainRoot && state == "running" {
 					close(mainRunning)
 				}
 			}),
 		)
 	}()
+
 	awaitWatchTestSignal(t, mainMutationStarted, "main mutation admission")
 	awaitWatchTestSignal(t, linkedRunning, "linked session readiness")
 	close(linkedMayFail)
 	awaitWatchTestSignal(t, mainMutationCanceled, "main mutation cancellation")
 	awaitWatchTestSignal(t, mainRunning, "final initial readiness processing")
+
 	select {
 	case <-published:
 		t.Fatal("initial readiness published while fatal mutation was draining")
 	default:
 	}
+
 	select {
 	case <-withdrawn:
 		t.Fatal("readiness withdrawn before fatal mutation drained")
 	default:
 	}
+
 	close(mainRelease)
 	awaitWatchTestSignal(t, withdrawn, "fatal readiness withdrawal")
+
 	if err := awaitWatchTestValue(t, result, "dynamic fatal return"); !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal", err)
 	}
+
 	select {
 	case <-published:
 		t.Fatal("stale initial readiness was eventually published")

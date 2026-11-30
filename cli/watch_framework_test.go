@@ -62,6 +62,7 @@ func TestExtractSymbolsWithFramework_RemapsFileAndLines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extractSymbolsWithFramework failed: %v", err)
 	}
+
 	if len(symbols) != 1 || len(refs) != 1 {
 		t.Fatalf("unexpected symbols/refs counts: %d/%d", len(symbols), len(refs))
 	}
@@ -69,6 +70,7 @@ func TestExtractSymbolsWithFramework_RemapsFileAndLines(t *testing.T) {
 	if symbols[0].File != "src/Test.vue" {
 		t.Fatalf("symbol file = %q, want src/Test.vue", symbols[0].File)
 	}
+
 	if symbols[0].Line != 20 || symbols[0].EndLine != 30 {
 		t.Fatalf("symbol lines = %d-%d, want 20-30", symbols[0].Line, symbols[0].EndLine)
 	}
@@ -76,6 +78,7 @@ func TestExtractSymbolsWithFramework_RemapsFileAndLines(t *testing.T) {
 	if refs[0].File != "src/Test.vue" || refs[0].CallerFile != "src/Test.vue" {
 		t.Fatalf("reference file remap failed: file=%q caller=%q", refs[0].File, refs[0].CallerFile)
 	}
+
 	if refs[0].Line != 30 || refs[0].CallerLine != 10 {
 		t.Fatalf("reference lines = %d/%d, want 30/10", refs[0].Line, refs[0].CallerLine)
 	}

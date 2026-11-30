@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -121,10 +122,12 @@ func runWorkspaceList(cmd *cobra.Command, args []string) error {
 	if cfg == nil || len(cfg.Workspaces) == 0 {
 		fmt.Println("No workspaces configured.")
 		fmt.Println("\nCreate one with: grepai workspace create <name>")
+
 		return nil
 	}
 
 	fmt.Printf("Workspaces (%d):\n\n", len(cfg.Workspaces))
+
 	for name, ws := range cfg.Workspaces {
 		fmt.Printf("  %s\n", name)
 		fmt.Printf("    Backend: %s\n", ws.Store.Backend)
@@ -149,8 +152,9 @@ func runWorkspaceShow(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Workspace: %s\n\n", ws.Name)
-	fmt.Printf("Store:\n")
+	fmt.Print("Store:\n")
 	fmt.Printf("  Backend: %s\n", ws.Store.Backend)
+
 	switch ws.Store.Backend {
 	case "postgres":
 		// Mask DSN for security
@@ -158,26 +162,31 @@ func runWorkspaceShow(cmd *cobra.Command, args []string) error {
 		if dsn != "" {
 			dsn = maskDSN(dsn)
 		}
+
 		fmt.Printf("  DSN: %s\n", dsn)
 	case "qdrant":
 		fmt.Printf("  Endpoint: %s\n", ws.Store.Qdrant.Endpoint)
 		fmt.Printf("  Port: %d\n", ws.Store.Qdrant.Port)
+
 		if ws.Store.Qdrant.Collection != "" {
 			fmt.Printf("  Collection: %s\n", ws.Store.Qdrant.Collection)
 		}
 	}
 
-	fmt.Printf("\nEmbedder:\n")
+	fmt.Print("\nEmbedder:\n")
 	fmt.Printf("  Provider: %s\n", ws.Embedder.Provider)
 	fmt.Printf("  Model: %s\n", ws.Embedder.Model)
+
 	if ws.Embedder.Endpoint != "" {
 		fmt.Printf("  Endpoint: %s\n", ws.Embedder.Endpoint)
 	}
+
 	if ws.Embedder.Dimensions != nil {
 		fmt.Printf("  Dimensions: %d\n", *ws.Embedder.Dimensions)
 	}
 
 	fmt.Printf("\nProjects (%d):\n", len(ws.Projects))
+
 	for _, p := range ws.Projects {
 		fmt.Printf("  - %s: %s\n", p.Name, p.Path)
 	}
@@ -193,6 +202,7 @@ func runWorkspaceStatus(cmd *cobra.Command, args []string) error {
 
 	if cfg == nil || len(cfg.Workspaces) == 0 {
 		fmt.Println("No workspaces configured.")
+
 		return nil
 	}
 
@@ -202,9 +212,11 @@ func runWorkspaceStatus(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
+
 		if workspaceStatusUI && workspaceStatusUISelector(isInteractiveTerminal(), false) {
 			return workspaceStatusUIRunner(cfg, args)
 		}
+
 		return showWorkspaceStatus(ws)
 	}
 
@@ -217,6 +229,7 @@ func runWorkspaceStatus(cmd *cobra.Command, args []string) error {
 		if err := showWorkspaceStatus(&ws); err != nil {
 			fmt.Printf("Error getting status for %s: %v\n", ws.Name, err)
 		}
+
 		fmt.Println()
 	}
 
@@ -234,6 +247,7 @@ func showWorkspaceStatus(ws *config.Workspace) error {
 		if _, err := os.Stat(p.Path); os.IsNotExist(err) {
 			exists = "✗ (path not found)"
 		}
+
 		fmt.Printf("    - %s: %s %s\n", p.Name, p.Path, exists)
 	}
 
@@ -248,12 +262,14 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 		if useYes {
 			backend = "qdrant"
 		} else {
-			return nil, fmt.Errorf("--backend is required in non-interactive mode (or use --yes for defaults)")
+			return nil, errors.New("--backend is required in non-interactive mode (or use --yes for defaults)")
 		}
 	}
+
 	if provider == "" {
 		provider = "ollama"
 	}
+
 	if model == "" {
 		switch provider {
 		case "openai":
@@ -264,6 +280,7 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 	}
 
 	var storeConfig config.StoreConfig
+
 	storeConfig.Backend = backend
 
 	switch backend {
@@ -271,14 +288,17 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 		if dsn == "" {
 			dsn = "postgres://localhost:5432/grepai"
 		}
+
 		storeConfig.Postgres.DSN = dsn
 	case "qdrant":
 		if qdrantEndpoint == "" {
 			qdrantEndpoint = "http://localhost"
 		}
+
 		if qdrantPort == 0 {
 			qdrantPort = 6334
 		}
+
 		storeConfig.Qdrant.Endpoint = qdrantEndpoint
 		storeConfig.Qdrant.Port = qdrantPort
 		storeConfig.Qdrant.Collection = collection
@@ -287,6 +307,7 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 	}
 
 	var embedderConfig config.EmbedderConfig
+
 	embedderConfig.Provider = provider
 	embedderConfig.Model = model
 
@@ -295,6 +316,7 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 		if endpoint == "" {
 			endpoint = config.DefaultOllamaEndpoint
 		}
+
 		embedderConfig.Endpoint = endpoint
 		dim := config.DefaultLocalEmbeddingDimensions
 		embedderConfig.Dimensions = &dim
@@ -302,6 +324,7 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 		if endpoint == "" {
 			endpoint = config.DefaultLMStudioEndpoint
 		}
+
 		embedderConfig.Endpoint = endpoint
 		dim := config.DefaultLocalEmbeddingDimensions
 		embedderConfig.Dimensions = &dim
@@ -309,6 +332,7 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 		if endpoint == "" {
 			endpoint = config.DefaultOpenAIEndpoint
 		}
+
 		embedderConfig.Endpoint = endpoint
 		embedderConfig.Parallelism = workspaceCreateOpenAIParallelism
 	default:
@@ -325,8 +349,8 @@ func buildWorkspaceFromFlags(name, backend, provider, model, dsn, endpoint, qdra
 
 // WorkspaceFileConfig is the struct for --from file input.
 type WorkspaceFileConfig struct {
-	Store    config.StoreConfig    `yaml:"store" json:"store"`
-	Embedder config.EmbedderConfig `yaml:"embedder" json:"embedder"`
+	Store    config.StoreConfig    `json:"store"    yaml:"store"`
+	Embedder config.EmbedderConfig `json:"embedder" yaml:"embedder"`
 }
 
 // buildWorkspaceFromFile loads workspace config from a JSON or YAML file.
@@ -373,6 +397,7 @@ func hasNonInteractiveFlags(cmd *cobra.Command) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -384,6 +409,7 @@ func runWorkspaceCreate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if cfg == nil {
 		cfg = config.DefaultWorkspaceConfig()
 	}
@@ -461,41 +487,58 @@ func createWorkspaceInteractive(workspaceName string) (*config.Workspace, error)
 	fmt.Println("  1. PostgreSQL (recommended for production)")
 	fmt.Println("  2. Qdrant (for advanced vector search)")
 	fmt.Print("Choice [1]: ")
+
 	backendChoice, _ := reader.ReadString('\n')
+
 	backendChoice = strings.TrimSpace(backendChoice)
 	if backendChoice == "" {
 		backendChoice = "1"
 	}
 
 	var storeConfig config.StoreConfig
+
 	switch backendChoice {
 	case "1":
 		storeConfig.Backend = "postgres"
+
 		fmt.Print("PostgreSQL DSN [postgres://localhost:5432/grepai]: ")
+
 		dsn, _ := reader.ReadString('\n')
+
 		dsn = strings.TrimSpace(dsn)
 		if dsn == "" {
 			dsn = "postgres://localhost:5432/grepai"
 		}
+
 		storeConfig.Postgres.DSN = dsn
 	case "2":
 		storeConfig.Backend = "qdrant"
+
 		fmt.Print("Qdrant endpoint [http://localhost]: ")
+
 		endpoint, _ := reader.ReadString('\n')
+
 		endpoint = strings.TrimSpace(endpoint)
 		if endpoint == "" {
 			endpoint = "http://localhost"
 		}
+
 		storeConfig.Qdrant.Endpoint = endpoint
+
 		fmt.Print("Qdrant port [6334]: ")
+
 		portStr, _ := reader.ReadString('\n')
 		portStr = strings.TrimSpace(portStr)
+
 		port := 6334
 		if portStr != "" {
 			_, _ = fmt.Sscanf(portStr, "%d", &port)
 		}
+
 		storeConfig.Qdrant.Port = port
+
 		fmt.Print("Collection name (leave empty for auto): ")
+
 		collection, _ := reader.ReadString('\n')
 		storeConfig.Qdrant.Collection = strings.TrimSpace(collection)
 	default:
@@ -507,61 +550,86 @@ func createWorkspaceInteractive(workspaceName string) (*config.Workspace, error)
 	fmt.Println("  2. OpenAI")
 	fmt.Println("  3. LM Studio (local)")
 	fmt.Print("Choice [1]: ")
+
 	embedderChoice, _ := reader.ReadString('\n')
+
 	embedderChoice = strings.TrimSpace(embedderChoice)
 	if embedderChoice == "" {
 		embedderChoice = "1"
 	}
 
 	var embedderConfig config.EmbedderConfig
+
 	switch embedderChoice {
 	case "1":
 		embedderConfig.Provider = "ollama"
+
 		fmt.Print("Ollama endpoint [http://localhost:11434]: ")
+
 		endpoint, _ := reader.ReadString('\n')
+
 		endpoint = strings.TrimSpace(endpoint)
 		if endpoint == "" {
 			endpoint = "http://localhost:11434"
 		}
+
 		embedderConfig.Endpoint = endpoint
+
 		fmt.Print("Model [nomic-embed-text]: ")
+
 		model, _ := reader.ReadString('\n')
+
 		model = strings.TrimSpace(model)
 		if model == "" {
 			model = "nomic-embed-text"
 		}
+
 		embedderConfig.Model = model
 		dim := 768
 		embedderConfig.Dimensions = &dim
 	case "2":
 		embedderConfig.Provider = "openai"
+
 		fmt.Print("OpenAI API Key: ")
+
 		apiKey, _ := reader.ReadString('\n')
 		embedderConfig.APIKey = strings.TrimSpace(apiKey)
+
 		fmt.Printf("Model [%s]: ", config.DefaultOpenAIEmbeddingModel)
+
 		model, _ := reader.ReadString('\n')
+
 		model = strings.TrimSpace(model)
 		if model == "" {
 			model = config.DefaultOpenAIEmbeddingModel
 		}
+
 		embedderConfig.Model = model
 		embedderConfig.Endpoint = config.DefaultOpenAIEndpoint
 		embedderConfig.Parallelism = workspaceCreateOpenAIParallelism
 	case "3":
 		embedderConfig.Provider = "lmstudio"
+
 		fmt.Print("LM Studio endpoint [http://127.0.0.1:1234]: ")
+
 		endpoint, _ := reader.ReadString('\n')
+
 		endpoint = strings.TrimSpace(endpoint)
 		if endpoint == "" {
 			endpoint = "http://127.0.0.1:1234"
 		}
+
 		embedderConfig.Endpoint = endpoint
+
 		fmt.Print("Model [nomic-embed-text]: ")
+
 		model, _ := reader.ReadString('\n')
+
 		model = strings.TrimSpace(model)
 		if model == "" {
 			model = "nomic-embed-text"
 		}
+
 		embedderConfig.Model = model
 		dim := 768
 		embedderConfig.Dimensions = &dim
@@ -592,6 +660,7 @@ func runWorkspaceAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("path does not exist: %s", absPath)
 	}
+
 	if !info.IsDir() {
 		return fmt.Errorf("path is not a directory: %s", absPath)
 	}
@@ -601,8 +670,9 @@ func runWorkspaceAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if cfg == nil {
-		return fmt.Errorf("no workspaces configured; create one first with: grepai workspace create <name>")
+		return errors.New("no workspaces configured; create one first with: grepai workspace create <name>")
 	}
 
 	// Derive project name from directory
@@ -622,6 +692,7 @@ func runWorkspaceAdd(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Added project %q (%s) to workspace %q\n", projectName, absPath, workspaceName)
+
 	return nil
 }
 
@@ -634,8 +705,9 @@ func runWorkspaceRemove(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if cfg == nil {
-		return fmt.Errorf("no workspaces configured")
+		return errors.New("no workspaces configured")
 	}
 
 	// Remove project
@@ -649,6 +721,7 @@ func runWorkspaceRemove(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Removed project %q from workspace %q\n", projectName, workspaceName)
+
 	return nil
 }
 
@@ -660,8 +733,9 @@ func runWorkspaceDelete(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if cfg == nil {
-		return fmt.Errorf("no workspaces configured")
+		return errors.New("no workspaces configured")
 	}
 
 	// Remove workspace
@@ -675,10 +749,11 @@ func runWorkspaceDelete(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Deleted workspace %q\n", workspaceName)
+
 	return nil
 }
 
-// maskDSN masks password in DSN for display
+// maskDSN masks password in DSN for display.
 func maskDSN(dsn string) string {
 	// Simple password masking for postgresql:// URLs
 	if strings.Contains(dsn, "@") {
@@ -691,5 +766,6 @@ func maskDSN(dsn string) string {
 			}
 		}
 	}
+
 	return dsn
 }

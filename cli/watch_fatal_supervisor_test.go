@@ -21,8 +21,10 @@ func TestDynamicWatchSupervisorLinkedWatcherFatalStopsAllSessions(t *testing.T) 
 		if projectRoot == linkedRoot {
 			return fatal
 		}
+
 		onReady()
 		<-ctx.Done()
+
 		return ctx.Err()
 	}
 
@@ -44,8 +46,10 @@ func TestDynamicWatchSupervisorReadyPublicationFailureReturns(t *testing.T) {
 	runner := func(ctx context.Context, _ string, _ embedder.Embedder, _ bool, onReady func(), _ watchSessionEventObserver, _ func(int, int, string), _ func(indexer.BatchProgressInfo), _ func(string, int, int), _ watchActivityObserver, _ watchStatsObserver) error {
 		onReady()
 		<-ctx.Done()
+
 		return ctx.Err()
 	}
+
 	err := runDynamicWatchSupervisor(
 		context.Background(), root, nil,
 		withWatchSupervisorInitialLinkedWorktrees([]string{}),
@@ -69,13 +73,19 @@ func TestDynamicWatchSupervisorDiscardsReadyQueuedAfterFatal(t *testing.T) {
 			onReady()
 			close(readyQueued)
 		}()
+
 		return fatal
 	}
+
 	err := runDynamicWatchSupervisor(
 		context.Background(), root, nil,
 		withWatchSupervisorInitialLinkedWorktrees([]string{}),
 		withWatchSupervisorSessionRunner(runner),
-		withWatchSupervisorInitialReadyObserver(func(int) error { readyPublished = true; return nil }),
+		withWatchSupervisorInitialReadyObserver(func(int) error {
+			readyPublished = true
+
+			return nil
+		}),
 		withWatchSupervisorLifecycleObserver(func(_ string, state, _ string) {
 			if state == "error" {
 				close(releaseReady)
@@ -85,7 +95,9 @@ func TestDynamicWatchSupervisorDiscardsReadyQueuedAfterFatal(t *testing.T) {
 	if !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal", err)
 	}
+
 	<-readyQueued
+
 	if readyPublished {
 		t.Fatal("stale ready queued after fatal was published")
 	}
@@ -98,14 +110,18 @@ func TestDynamicWatchSupervisorFatalWithdrawalPreventsReadinessRecreation(t *tes
 	linkedRunning := make(chan struct{})
 	fatalObserverEntered := make(chan struct{})
 	mainReadyQueued := make(chan struct{})
+
 	var linkedRunningOnce sync.Once
+
 	readyPublished := false
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+
 	runner := func(ctx context.Context, projectRoot string, _ embedder.Embedder, _ bool, onReady func(), _ watchSessionEventObserver, _ func(int, int, string), _ func(indexer.BatchProgressInfo), _ func(string, int, int), _ watchActivityObserver, _ watchStatsObserver) error {
 		if projectRoot == linkedRoot {
 			onReady()
+
 			select {
 			case <-linkedRunning:
 				return fatal
@@ -119,6 +135,7 @@ func TestDynamicWatchSupervisorFatalWithdrawalPreventsReadinessRecreation(t *tes
 			onReady()
 			close(mainReadyQueued)
 			<-ctx.Done()
+
 			return ctx.Err()
 		case <-ctx.Done():
 			return ctx.Err()
@@ -138,10 +155,12 @@ func TestDynamicWatchSupervisorFatalWithdrawalPreventsReadinessRecreation(t *tes
 		}),
 		withWatchSupervisorInitialReadyObserver(func(int) error {
 			readyPublished = true
+
 			return nil
 		}),
 		withWatchSupervisorFatalObserver(func() {
 			close(fatalObserverEntered)
+
 			select {
 			case <-mainReadyQueued:
 			case <-ctx.Done():
@@ -151,16 +170,19 @@ func TestDynamicWatchSupervisorFatalWithdrawalPreventsReadinessRecreation(t *tes
 	if !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want fatal watcher error", err)
 	}
+
 	select {
 	case <-fatalObserverEntered:
 	default:
 		t.Fatal("fatal observer was not called before supervisor shutdown")
 	}
+
 	select {
 	case <-mainReadyQueued:
 	default:
 		t.Fatal("final initial-ready session was not queued during fatal withdrawal")
 	}
+
 	if readyPublished {
 		t.Fatal("readiness was recreated after fatal withdrawal")
 	}

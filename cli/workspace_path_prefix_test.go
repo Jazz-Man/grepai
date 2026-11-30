@@ -11,7 +11,7 @@ import (
 	"github.com/yoanbernabeu/grepai/store"
 )
 
-// TestWorkspacePathPrefixing tests that workspace name and project are automatically prepended to search paths
+// TestWorkspacePathPrefixing tests that workspace name and project are automatically prepended to search paths.
 func TestWorkspacePathPrefixing(t *testing.T) {
 	ctx := context.Background()
 	mockStore := NewMockStore()
@@ -149,6 +149,7 @@ func TestWorkspacePathPrefixing(t *testing.T) {
 			if tt.project != "" {
 				fullPathPrefix += tt.project + "/"
 			}
+
 			if tt.userPath != "" {
 				fullPathPrefix += tt.userPath
 			}
@@ -161,6 +162,7 @@ func TestWorkspacePathPrefixing(t *testing.T) {
 			// Determine if we need post-filtering
 			// (when no project is specified but user path is provided)
 			needsPostFilter := tt.project == "" && tt.userPath != ""
+
 			searchPrefix := fullPathPrefix
 			if needsPostFilter {
 				// Search with workspace prefix only, then post-filter by relative path
@@ -176,16 +178,19 @@ func TestWorkspacePathPrefixing(t *testing.T) {
 			// Apply post-filtering if needed
 			if needsPostFilter {
 				filtered := make([]store.SearchResult, 0)
+
 				for _, r := range results {
 					parts := strings.SplitN(r.Chunk.FilePath, "/", 3)
 					if len(parts) < 3 {
 						continue
 					}
+
 					relative := parts[2]
 					if strings.HasPrefix(relative, tt.userPath) {
 						filtered = append(filtered, r)
 					}
 				}
+
 				results = filtered
 			}
 
@@ -199,6 +204,7 @@ func TestWorkspacePathPrefixing(t *testing.T) {
 				for _, r := range results {
 					resultFiles[r.Chunk.FilePath] = true
 				}
+
 				for _, file := range tt.expectedFiles {
 					if !resultFiles[file] {
 						t.Errorf("expected file %q not in results", file)
@@ -213,18 +219,18 @@ func TestWorkspacePathPrefixing(t *testing.T) {
 					parts := strings.SplitN(result.Chunk.FilePath, "/", 3)
 					if len(parts) < 3 {
 						t.Errorf("result %q has unexpected structure", result.Chunk.FilePath)
+
 						continue
 					}
+
 					relative := parts[2]
 					if !strings.HasPrefix(relative, tt.userPath) {
 						t.Errorf("result %q relative path doesn't start with %q", result.Chunk.FilePath, tt.userPath)
 					}
-				} else {
-					// Normal case: check if full path matches the full prefix
-					if len(result.Chunk.FilePath) < len(fullPathPrefix) ||
-						result.Chunk.FilePath[:len(fullPathPrefix)] != fullPathPrefix {
-						t.Errorf("result %q doesn't match prefix %q", result.Chunk.FilePath, fullPathPrefix)
-					}
+				} else if len(result.Chunk.FilePath) < len(fullPathPrefix) ||
+					result.Chunk.FilePath[:len(fullPathPrefix)] != fullPathPrefix {
+					// Normal case: the full path has to start with the full prefix.
+					t.Errorf("result %q doesn't match prefix %q", result.Chunk.FilePath, fullPathPrefix)
 				}
 			}
 		})

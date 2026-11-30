@@ -12,6 +12,7 @@ func removeProjectReadyMarker(logDir, worktreeID string) error {
 	if worktreeID != "" {
 		return daemon.RemoveWorktreeReadyFile(logDir, worktreeID)
 	}
+
 	return daemon.RemoveReadyFile(logDir)
 }
 
@@ -28,6 +29,7 @@ func removeProjectDaemonMarkers(logDir, worktreeID string, ownerPID int) error {
 			func() error { return daemon.RemoveWorktreeReadyFile(logDir, worktreeID) },
 		)
 	}
+
 	return removeDaemonMarkersOwnedBy(ownerPID,
 		func() (int, error) { return daemon.ReadPIDFile(logDir) },
 		func() error { return daemon.RemovePIDFile(logDir) },
@@ -54,9 +56,11 @@ func removeDaemonMarkersOwnedBy(ownerPID int, readPID func() (int, error), remov
 	if pid, err := readPID(); err == nil && pid == ownerPID {
 		return errors.Join(removeReady(), removePID())
 	}
+
 	if readyOwned() {
 		return removeReady()
 	}
+
 	return nil
 }
 
@@ -71,6 +75,7 @@ func stillIndexingAfterTimeout(exitCh <-chan struct{}, childPID int, isStarted f
 		return false
 	default:
 	}
+
 	return isStarted(childPID)
 }
 
@@ -83,9 +88,11 @@ func waitForBackgroundReady(exitCh <-chan struct{}, expectedPID int, isReady fun
 			return errors.New("background process exited before becoming ready")
 		default:
 		}
+
 		if isReady(expectedPID) {
 			return nil
 		}
+
 		return errNotReady
 	}
 	if err := check(); !errors.Is(err, errNotReady) {
@@ -94,8 +101,10 @@ func waitForBackgroundReady(exitCh <-chan struct{}, expectedPID int, isReady fun
 
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
+
 	for {
 		select {
 		case <-exitCh:
@@ -113,6 +122,7 @@ func waitForBackgroundReady(exitCh <-chan struct{}, expectedPID int, isReady fun
 func waitForBackgroundExit(exitCh <-chan struct{}, timeout time.Duration) error {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+
 	select {
 	case <-exitCh:
 		return nil
@@ -124,15 +134,19 @@ func waitForBackgroundExit(exitCh <-chan struct{}, timeout time.Duration) error 
 func abortBackgroundStart(primary error, childPID int, exitCh <-chan struct{}, cleanup func() error) error {
 	stopErr := watchStopProcess(childPID)
 	exitErr := waitForBackgroundExit(exitCh, backgroundExitTimeout)
+
 	var cleanupErr error
 	if stopErr == nil && exitErr == nil {
 		cleanupErr = cleanup()
 	}
+
 	if stopErr != nil {
 		stopErr = fmt.Errorf("stop failed background process %d: %w", childPID, stopErr)
 	}
+
 	if cleanupErr != nil {
 		cleanupErr = fmt.Errorf("remove failed background markers: %w", cleanupErr)
 	}
+
 	return errors.Join(primary, stopErr, exitErr, cleanupErr)
 }

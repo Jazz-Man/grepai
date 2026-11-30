@@ -13,11 +13,14 @@ import (
 
 func TestWaitForBackgroundReadyChecksChildExitFirst(t *testing.T) {
 	logDir := t.TempDir()
+
 	const childPID = 4242
+
 	readyPath := daemon.GetWorkspaceReadyFile(logDir, "ws")
 	if err := os.WriteFile(readyPath, []byte("ready\n4242\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	exitCh := make(chan struct{})
 	close(exitCh)
 
@@ -41,9 +44,11 @@ func TestRegistrationStartupClearsStaleReadyMarkers(t *testing.T) {
 	if err := daemon.WriteReadyFile(logDir); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := removeProjectReadyMarker(logDir, ""); err != nil {
 		t.Fatal(err)
 	}
+
 	if daemon.IsReady(logDir) {
 		t.Fatal("project ready marker survived startup preparation")
 	}
@@ -51,9 +56,11 @@ func TestRegistrationStartupClearsStaleReadyMarkers(t *testing.T) {
 	if err := daemon.WriteWorktreeReadyFile(logDir, "wt"); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := removeProjectReadyMarker(logDir, "wt"); err != nil {
 		t.Fatal(err)
 	}
+
 	if daemon.IsWorktreeReady(logDir, "wt") {
 		t.Fatal("worktree ready marker survived startup preparation")
 	}
@@ -64,19 +71,25 @@ func TestStartBackgroundWatchRejectsStaleReadyWhenChildFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(logDir, "grepai-watch.pid"), []byte("-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(logDir, "grepai-watch.ready"), []byte("ready\n4242\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	original := watchSpawnBackground
 	originalStop := watchStopProcess
+
 	t.Cleanup(func() { watchSpawnBackground = original; watchStopProcess = originalStop })
+
 	watchStopProcess = func(int) error { return errors.New("child already exited") }
 	watchSpawnBackground = func(dir string, _ []string) (int, <-chan struct{}, error) {
 		if daemon.IsReady(dir) {
 			t.Fatal("stale ready marker was not removed before spawn")
 		}
+
 		exited := make(chan struct{})
 		close(exited) // Simulates registration ENOSPC terminating the child.
+
 		return 4242, exited, nil
 	}
 
@@ -87,23 +100,30 @@ func TestStartBackgroundWatchRejectsStaleReadyWhenChildFails(t *testing.T) {
 
 func TestStartBackgroundWorkspaceRejectsStaleReadyWhenChildFails(t *testing.T) {
 	logDir := t.TempDir()
+
 	ws := &config.Workspace{Name: "ws"}
 	if err := os.WriteFile(daemon.GetWorkspacePIDFile(logDir, ws.Name), []byte("-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(daemon.GetWorkspaceReadyFile(logDir, ws.Name), []byte("ready\n4242\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	original := watchSpawnWorkspace
 	originalStop := watchStopProcess
+
 	t.Cleanup(func() { watchSpawnWorkspace = original; watchStopProcess = originalStop })
+
 	watchStopProcess = func(int) error { return errors.New("child already exited") }
 	watchSpawnWorkspace = func(dir, name string, _ []string) (int, <-chan struct{}, error) {
 		if daemon.IsWorkspaceReady(dir, name) {
 			t.Fatal("stale workspace ready marker was not removed before spawn")
 		}
+
 		exited := make(chan struct{})
 		close(exited)
+
 		return 4242, exited, nil
 	}
 
@@ -115,13 +135,17 @@ func TestStartBackgroundWorkspaceRejectsStaleReadyWhenChildFails(t *testing.T) {
 func TestStartBackgroundWatchMatchingReadyPathUnaffected(t *testing.T) {
 	logDir := t.TempDir()
 	original := watchSpawnBackground
+
 	t.Cleanup(func() { watchSpawnBackground = original })
+
 	watchSpawnBackground = func(dir string, _ []string) (int, <-chan struct{}, error) {
 		if err := daemon.WriteReadyFile(dir); err != nil {
 			t.Fatal(err)
 		}
+
 		return os.Getpid(), make(chan struct{}), nil
 	}
+
 	if err := startBackgroundWatch(logDir, ""); err != nil {
 		t.Fatalf("startBackgroundWatch() error = %v", err)
 	}
@@ -133,11 +157,13 @@ func TestStartBackgroundWatchTimeoutStopsChildAndCleansMarkers(t *testing.T) {
 	originalSpawn := watchSpawnBackground
 	originalWait := watchWaitForReady
 	originalStop := watchStopProcess
+
 	t.Cleanup(func() {
 		watchSpawnBackground = originalSpawn
 		watchWaitForReady = originalWait
 		watchStopProcess = originalStop
 	})
+
 	watchSpawnBackground = func(dir string, _ []string) (int, <-chan struct{}, error) {
 		if err := os.WriteFile(filepath.Join(dir, "grepai-watch.pid"), []byte("4242\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -146,6 +172,7 @@ func TestStartBackgroundWatchTimeoutStopsChildAndCleansMarkers(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "grepai-watch.ready"), []byte("ready\n9999\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		return 4242, exitCh, nil
 	}
 	watchWaitForReady = func(<-chan struct{}, int, func(int) bool, time.Duration, time.Duration) error {
@@ -154,19 +181,24 @@ func TestStartBackgroundWatchTimeoutStopsChildAndCleansMarkers(t *testing.T) {
 	stopCalled := false
 	watchStopProcess = func(pid int) error {
 		stopCalled = pid == 4242
+
 		close(exitCh)
+
 		return nil
 	}
 
 	if err := startBackgroundWatch(logDir, ""); err == nil {
 		t.Fatal("startBackgroundWatch() succeeded after timeout")
 	}
+
 	if !stopCalled {
 		t.Fatal("timed-out child was not stopped")
 	}
+
 	if _, err := os.Stat(filepath.Join(logDir, "grepai-watch.pid")); !os.IsNotExist(err) {
 		t.Fatalf("PID marker remains: %v", err)
 	}
+
 	if daemon.IsReady(logDir) {
 		t.Fatal("ready marker remains after timeout")
 	}
@@ -179,11 +211,13 @@ func TestStartBackgroundWorkspaceTimeoutStopsChildAndCleansMarkers(t *testing.T)
 	originalSpawn := watchSpawnWorkspace
 	originalWait := watchWaitForReady
 	originalStop := watchStopProcess
+
 	t.Cleanup(func() {
 		watchSpawnWorkspace = originalSpawn
 		watchWaitForReady = originalWait
 		watchStopProcess = originalStop
 	})
+
 	watchSpawnWorkspace = func(dir, name string, _ []string) (int, <-chan struct{}, error) {
 		if err := os.WriteFile(daemon.GetWorkspacePIDFile(dir, name), []byte("4242\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -192,6 +226,7 @@ func TestStartBackgroundWorkspaceTimeoutStopsChildAndCleansMarkers(t *testing.T)
 		if err := os.WriteFile(daemon.GetWorkspaceReadyFile(dir, name), []byte("ready\n9999\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		return 4242, exitCh, nil
 	}
 	watchWaitForReady = func(<-chan struct{}, int, func(int) bool, time.Duration, time.Duration) error {
@@ -200,19 +235,24 @@ func TestStartBackgroundWorkspaceTimeoutStopsChildAndCleansMarkers(t *testing.T)
 	stopCalled := false
 	watchStopProcess = func(int) error {
 		stopCalled = true
+
 		close(exitCh)
+
 		return nil
 	}
 
 	if err := startBackgroundWorkspaceWatch(logDir, ws); err == nil {
 		t.Fatal("startBackgroundWorkspaceWatch() succeeded after timeout")
 	}
+
 	if !stopCalled {
 		t.Fatal("timed-out workspace child was not stopped")
 	}
+
 	if _, err := os.Stat(daemon.GetWorkspacePIDFile(logDir, ws.Name)); !os.IsNotExist(err) {
 		t.Fatalf("workspace PID marker remains: %v", err)
 	}
+
 	if daemon.IsWorkspaceReady(logDir, ws.Name) {
 		t.Fatal("workspace ready marker remains after timeout")
 	}
@@ -226,18 +266,22 @@ func TestStartBackgroundWatchTimeoutKeepsStartedChild(t *testing.T) {
 	originalSpawn := watchSpawnBackground
 	originalWait := watchWaitForReady
 	originalStop := watchStopProcess
+
 	t.Cleanup(func() {
 		watchSpawnBackground = originalSpawn
 		watchWaitForReady = originalWait
 		watchStopProcess = originalStop
 	})
+
 	watchSpawnBackground = func(dir string, _ []string) (int, <-chan struct{}, error) {
 		if err := os.WriteFile(filepath.Join(dir, "grepai-watch.pid"), []byte("4242\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		if err := os.WriteFile(filepath.Join(dir, "grepai-watch.ready"), []byte("started\n4242\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+
 		return 4242, exitCh, nil
 	}
 	watchWaitForReady = func(<-chan struct{}, int, func(int) bool, time.Duration, time.Duration) error {
@@ -245,12 +289,14 @@ func TestStartBackgroundWatchTimeoutKeepsStartedChild(t *testing.T) {
 	}
 	watchStopProcess = func(int) error {
 		t.Fatal("a started child must not be stopped")
+
 		return nil
 	}
 
 	if err := startBackgroundWatch(logDir, ""); err != nil {
 		t.Fatalf("startBackgroundWatch() error = %v", err)
 	}
+
 	if !daemon.IsStartedForPID(logDir, 4242) || daemon.IsReadyForPID(logDir, 4242) {
 		t.Fatal("started marker should be kept and not count as ready")
 	}

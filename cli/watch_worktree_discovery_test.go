@@ -10,11 +10,14 @@ import (
 
 func runGitDiscovery(t *testing.T, repo string, args ...string) string {
 	t.Helper()
+
 	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v failed: %v\noutput: %s", args, err, string(out))
 	}
+
 	return strings.TrimSpace(string(out))
 }
 
@@ -36,6 +39,7 @@ func setupMainRepoForWorktreeDiscovery(t *testing.T) (string, string) {
 	if err := os.WriteFile(filepath.Join(mainRepo, "README.md"), []byte("hello\n"), 0644); err != nil {
 		t.Fatalf("failed to write README: %v", err)
 	}
+
 	runGitDiscovery(t, mainRepo, "add", "README.md")
 	runGitDiscovery(t, mainRepo, "commit", "-m", "init")
 
@@ -43,11 +47,13 @@ func setupMainRepoForWorktreeDiscovery(t *testing.T) (string, string) {
 	if err := os.MkdirAll(grepaiDir, 0755); err != nil {
 		t.Fatalf("failed to create .grepai: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(grepaiDir, "config.yaml"), []byte("watch:\n  debounce_ms: 500\n"), 0644); err != nil {
 		t.Fatalf("failed to write config.yaml: %v", err)
 	}
 
 	runGitDiscovery(t, mainRepo, "worktree", "add", worktreePath, "-b", "feature/test-discovery")
+
 	return mainRepo, worktreePath
 }
 
@@ -58,6 +64,7 @@ func TestDiscoverWorktreesForWatch_MainRepoDetectsAndAutoInitsLinkedWorktrees(t 
 	if len(got) != 1 {
 		t.Fatalf("discoverWorktreesForWatch() returned %d worktrees, want 1", len(got))
 	}
+
 	if canonicalPath(got[0]) != canonicalPath(worktreePath) {
 		t.Fatalf("discoverWorktreesForWatch()[0]=%q, want %q", got[0], worktreePath)
 	}
@@ -68,10 +75,12 @@ func TestDiscoverWorktreesForWatch_MainRepoDetectsAndAutoInitsLinkedWorktrees(t 
 	}
 
 	gitignorePath := filepath.Join(worktreePath, ".gitignore")
+
 	content, err := os.ReadFile(gitignorePath)
 	if err != nil {
 		t.Fatalf("failed to read .gitignore: %v", err)
 	}
+
 	if !strings.Contains(string(content), ".grepai/") {
 		t.Fatalf("expected .gitignore to contain .grepai/, got: %s", string(content))
 	}
@@ -90,6 +99,7 @@ func TestDiscoverWorktreesForWatch_DisabledByConfig(t *testing.T) {
 	mainRepo, worktreePath := setupMainRepoForWorktreeDiscovery(t)
 
 	configPath := filepath.Join(mainRepo, ".grepai", "config.yaml")
+
 	configYAML := "watch:\n  debounce_ms: 500\n  discover_worktrees: false\n"
 	if err := os.WriteFile(configPath, []byte(configYAML), 0644); err != nil {
 		t.Fatalf("failed to write config.yaml: %v", err)
@@ -102,7 +112,7 @@ func TestDiscoverWorktreesForWatch_DisabledByConfig(t *testing.T) {
 
 	// Discovery must not have auto-initialized the linked worktree either.
 	if _, err := os.Stat(filepath.Join(worktreePath, ".grepai")); !os.IsNotExist(err) {
-		t.Fatalf("expected no .grepai auto-init in linked worktree when discovery is disabled")
+		t.Fatal("expected no .grepai auto-init in linked worktree when discovery is disabled")
 	}
 }
 
@@ -121,8 +131,9 @@ func TestDiscoverWorktreesForWatch_UnreadableConfigFailsClosed(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("discoverWorktreesForWatch() returned %d worktrees with unreadable config, want 0 (fail closed)", len(got))
 	}
+
 	if _, err := os.Stat(filepath.Join(worktreePath, ".grepai")); !os.IsNotExist(err) {
-		t.Fatalf("expected no .grepai auto-init in linked worktree when config load fails")
+		t.Fatal("expected no .grepai auto-init in linked worktree when config load fails")
 	}
 }
 
@@ -132,9 +143,11 @@ func TestDiscoverWorktreesForWatch_LeavesInvalidLinkedConfigAlone(t *testing.T) 
 	// The linked worktree's own config carries an invalid option.
 	configPath := filepath.Join(worktreePath, ".grepai", "config.yaml")
 	invalidConfig := "watch:\n  debounce_ms: 500\n  rpg_persist_interval_ms: 5\n"
+
 	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
 		t.Fatalf("failed to create .grepai in linked worktree: %v", err)
 	}
+
 	if err := os.WriteFile(configPath, []byte(invalidConfig), 0644); err != nil {
 		t.Fatalf("failed to write linked worktree config: %v", err)
 	}
@@ -150,6 +163,7 @@ func TestDiscoverWorktreesForWatch_LeavesInvalidLinkedConfigAlone(t *testing.T) 
 	if err != nil {
 		t.Fatalf("failed to read linked worktree config: %v", err)
 	}
+
 	if string(data) != invalidConfig {
 		t.Fatalf("linked worktree config was replaced by the main worktree's copy: %s", data)
 	}

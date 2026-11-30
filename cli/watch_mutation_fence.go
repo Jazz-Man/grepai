@@ -32,24 +32,31 @@ type watchMutationWorker struct {
 func completedWatchMutationWorker() watchMutationWorker {
 	started := make(chan struct{})
 	done := make(chan struct{})
+
 	close(started)
 	close(done)
+
 	return watchMutationWorker{started: started, done: done}
 }
 
 func startWatchMutationWorker(ctx context.Context, fence *watchMutationFence, run func(context.Context)) watchMutationWorker {
 	started := make(chan struct{})
+
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+
 		var startedOnce sync.Once
+
 		markStarted := func() { startedOnce.Do(func() { close(started) }) }
 		_ = fence.handle(ctx, func(workerCtx context.Context) {
 			markStarted()
 			run(workerCtx)
 		})
+
 		markStarted()
 	}()
+
 	return watchMutationWorker{started: started, done: done}
 }
 
@@ -58,6 +65,7 @@ func newWatchMutationFence() *watchMutationFence {
 	f.mu.Lock()
 	f.initializeLocked()
 	f.mu.Unlock()
+
 	return f
 }
 
@@ -66,6 +74,7 @@ func (f *watchMutationFence) initializeLocked() {
 		f.idle = make(chan struct{})
 		close(f.idle)
 	}
+
 	if f.cancellations == nil {
 		f.cancellations = make(map[uint64]context.CancelCauseFunc)
 	}
@@ -74,20 +83,26 @@ func (f *watchMutationFence) initializeLocked() {
 func (f *watchMutationFence) addWatcher(w watchSource) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	f.initializeLocked()
+
 	if f.closed {
 		return false
 	}
+
 	f.watchers = append(f.watchers, w)
+
 	return true
 }
 
 func (f *watchMutationFence) removeWatcher(w watchSource) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	for i, candidate := range f.watchers {
 		if candidate == w {
 			f.watchers = append(f.watchers[:i], f.watchers[i+1:]...)
+
 			return
 		}
 	}
@@ -96,10 +111,13 @@ func (f *watchMutationFence) removeWatcher(w watchSource) {
 func (f *watchMutationFence) ready(publish func() error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	f.initializeLocked()
+
 	if f.closed {
 		return f.closedErrorLocked()
 	}
+
 	return withWatchSourcesReady(f.watchers, publish)
 }
 
@@ -108,51 +126,67 @@ func (f *watchMutationFence) ready(publish func() error) error {
 func (f *watchMutationFence) publishReadiness(publish func() error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	f.initializeLocked()
+
 	if f.closed {
 		return nil
 	}
+
 	return withWatchSourcesReady(f.watchers, publish)
 }
 
 func (f *watchMutationFence) admit(parent context.Context) (context.Context, func(), error) {
 	f.mu.Lock()
 	f.initializeLocked()
+
 	if f.closed {
 		err := f.closedErrorLocked()
 		f.mu.Unlock()
-		return nil, nil, err
-	}
-	if err := parent.Err(); err != nil {
-		f.mu.Unlock()
+
 		return nil, nil, err
 	}
 
-	var operationCtx context.Context
-	var cancel context.CancelCauseFunc
+	if err := parent.Err(); err != nil {
+		f.mu.Unlock()
+
+		return nil, nil, err
+	}
+
+	// The operation context exists before the sources confirm that they are
+	// ready; an admission that fails releases it below.
+	operationCtx, cancel := context.WithCancelCause(parent)
+
 	var id uint64
+
 	err := withWatchSourcesReady(f.watchers, func() error {
-		operationCtx, cancel = context.WithCancelCause(parent)
 		if f.active == 0 {
 			f.idle = make(chan struct{})
 		}
+
 		f.active++
 		f.nextID++
 		id = f.nextID
 		f.cancellations[id] = cancel
+
 		return nil
 	})
 	f.mu.Unlock()
+
 	if err != nil {
+		cancel(nil)
+
 		return nil, nil, err
 	}
 
 	var finishOnce sync.Once
+
 	finish := func() {
 		finishOnce.Do(func() {
 			cancel(nil)
 			f.mu.Lock()
 			delete(f.cancellations, id)
+
 			f.active--
 			if f.active == 0 {
 				close(f.idle)
@@ -160,6 +194,7 @@ func (f *watchMutationFence) admit(parent context.Context) (context.Context, fun
 			f.mu.Unlock()
 		})
 	}
+
 	return operationCtx, finish, nil
 }
 
@@ -169,7 +204,9 @@ func (f *watchMutationFence) handle(parent context.Context, mutate func(context.
 		return err
 	}
 	defer finish()
+
 	mutate(operationCtx)
+
 	return nil
 }
 
@@ -178,14 +215,19 @@ func (f *watchMutationFence) handle(parent context.Context, mutate func(context.
 func (f *watchMutationFence) cleanup(parent context.Context, cleanup func()) {
 	f.mu.Lock()
 	f.initializeLocked()
+
 	if f.closed || isFatalWatcherError(context.Cause(parent)) {
 		f.mu.Unlock()
+
 		return
 	}
+
 	operationCtx, cancel := context.WithCancelCause(context.WithoutCancel(parent))
+
 	if f.active == 0 {
 		f.idle = make(chan struct{})
 	}
+
 	f.active++
 	f.nextID++
 	id := f.nextID
@@ -196,12 +238,14 @@ func (f *watchMutationFence) cleanup(parent context.Context, cleanup func()) {
 		cancel(nil)
 		f.mu.Lock()
 		delete(f.cancellations, id)
+
 		f.active--
 		if f.active == 0 {
 			close(f.idle)
 		}
 		f.mu.Unlock()
 	}()
+
 	if !isFatalWatcherError(context.Cause(operationCtx)) {
 		cleanup()
 	}
@@ -217,38 +261,50 @@ func (f *watchMutationFence) fail(withdraw func()) {
 func (f *watchMutationFence) failWithCause(cause error, afterClose, withdraw func()) {
 	f.mu.Lock()
 	f.initializeLocked()
+
 	if f.closed {
 		failed := f.failed
 		f.mu.Unlock()
+
 		if failed != nil {
 			<-failed
 		}
+
 		return
 	}
+
 	f.closed = true
+
 	if cause == nil {
 		cause = errWatchMutationAdmissionClosed
 	}
+
 	f.cause = cause
 	f.failed = make(chan struct{})
 	failed := f.failed
+
 	cancels := make([]context.CancelCauseFunc, 0, len(f.cancellations))
 	for _, cancel := range f.cancellations {
 		cancels = append(cancels, cancel)
 	}
+
 	idle := f.idle
 	f.mu.Unlock()
 
 	for _, cancel := range cancels {
 		cancel(cause)
 	}
+
 	if afterClose != nil {
 		afterClose()
 	}
+
 	<-idle
+
 	if withdraw != nil {
 		withdraw()
 	}
+
 	close(failed)
 }
 
@@ -256,5 +312,6 @@ func (f *watchMutationFence) closedErrorLocked() error {
 	if f.cause != nil {
 		return f.cause
 	}
+
 	return errWatchMutationAdmissionClosed
 }

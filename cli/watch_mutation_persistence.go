@@ -15,12 +15,16 @@ func persistProjectPeriodically(ctx context.Context, fence *watchMutationFence, 
 		persisted := true
 		if err := st.Persist(persistCtx); err != nil {
 			persisted = false
+
 			log.Printf("Warning: failed to persist index for %s: %v", projectRoot, err)
 		}
+
 		if err := symbolStore.Persist(persistCtx); err != nil {
 			persisted = false
+
 			log.Printf("Warning: failed to persist symbol index for %s: %v", projectRoot, err)
 		}
+
 		if rpgStore != nil {
 			if err := rpgStore.Persist(persistCtx); err != nil {
 				log.Printf("Warning: failed to persist RPG graph for %s: %v", projectRoot, err)
@@ -39,10 +43,12 @@ func persistWorkspacePeriodically(ctx context.Context, fence *watchMutationFence
 		if err := st.Persist(persistCtx); err != nil {
 			log.Printf("Warning: failed to persist index: %v", err)
 		}
+
 		for _, runtime := range runtimes {
 			if err := runtime.symbolStore.Persist(persistCtx); err != nil {
 				log.Printf("Warning: failed to persist symbol index for %s: %v", runtime.project.Name, err)
 			}
+
 			if runtime.rpgStore != nil {
 				if err := runtime.rpgStore.Persist(persistCtx); err != nil {
 					log.Printf("Warning: failed to persist RPG graph for %s: %v", runtime.project.Name, err)
@@ -64,6 +70,7 @@ func persistWorkspaceOnShutdown(ctx context.Context, st store.VectorStore, runti
 		if runtime == nil || runtime.cfg == nil {
 			continue
 		}
+
 		persistLastIndexTime(runtime.project.Path, runtime.cfg, runtime.cfg.Watch.LastIndexTime)
 	}
 }

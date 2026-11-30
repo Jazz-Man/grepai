@@ -48,6 +48,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 
 	// Check for updates
 	fmt.Println("Checking for updates...")
+
 	result, err := u.CheckForUpdate(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to check for updates: %w", err)
@@ -58,14 +59,16 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 
 	if !result.UpdateAvailable && !updateForce {
 		fmt.Println("\nYou are already running the latest version!")
+
 		return nil
 	}
 
 	if updateCheck {
 		if result.UpdateAvailable {
-			fmt.Printf("\nUpdate available! Run 'grepai update' to install.\n")
+			fmt.Print("\nUpdate available! Run 'grepai update' to install.\n")
 			fmt.Printf("Release notes: %s\n", result.ReleaseURL)
 		}
+
 		return nil
 	}
 
@@ -88,8 +91,10 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		if isPermissionError(err) {
 			execPath, _ := os.Executable()
 			dir := filepath.Dir(execPath)
+
 			return fmt.Errorf("permission denied - cannot write to %s\n\nRun with sudo: sudo grepai update", dir)
 		}
+
 		return fmt.Errorf("update failed: %w", err)
 	}
 
@@ -100,13 +105,8 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 }
 
 func progressBar(percent, width int) string {
-	filled := width * percent / 100
-	if filled > width {
-		filled = width
-	}
-	if filled < 0 {
-		filled = 0
-	}
+	filled := max(min(width*percent/100, width), 0)
+
 	return strings.Repeat("#", filled) + strings.Repeat("-", width-filled)
 }
 
@@ -114,7 +114,9 @@ func isPermissionError(err error) bool {
 	if err == nil {
 		return false
 	}
+
 	errStr := strings.ToLower(err.Error())
+
 	return strings.Contains(errStr, "permission denied") ||
 		strings.Contains(errStr, "no write permission") ||
 		strings.Contains(errStr, "access denied")

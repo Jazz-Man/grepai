@@ -17,6 +17,7 @@ func TestDynamicSupervisorPreservesPeerFatalDuringMainStoreLoad(t *testing.T) {
 	mainRoot := canonicalPath(t.TempDir())
 	linkedRoot := canonicalPath(t.TempDir())
 	cfg := config.DefaultConfig()
+
 	cfg.Store.Backend = "gob"
 	if err := cfg.Save(mainRoot); err != nil {
 		t.Fatalf("save main config: %v", err)
@@ -33,14 +34,17 @@ func TestDynamicSupervisorPreservesPeerFatalDuringMainStoreLoad(t *testing.T) {
 			<-ctx.Done()
 			close(loadCanceled)
 			<-releaseLoad
+
 			return nil, ctx.Err()
 		},
 	}
 	runner := func(ctx context.Context, projectRoot string, emb embedder.Embedder, background bool, onReady func(), onEvent watchSessionEventObserver, onScan func(int, int, string), onEmbed func(indexer.BatchProgressInfo), onRPG func(string, int, int), onActivity watchActivityObserver, onStats watchStatsObserver) error {
 		if projectRoot == linkedRoot {
 			<-loadStarted
+
 			return fatal
 		}
+
 		return watchProjectWithEventObserverAndFence(
 			ctx, projectRoot, emb, background, onReady, watchEventObserver(onEvent),
 			onScan, onEmbed, onRPG, onActivity, onStats, nil, fence, wiring,
@@ -56,12 +60,15 @@ func TestDynamicSupervisorPreservesPeerFatalDuringMainStoreLoad(t *testing.T) {
 			withWatchSupervisorMutationFence(fence),
 		)
 	}()
+
 	awaitWatchTestSignal(t, loadCanceled, "main store load fatal cancellation")
 	close(releaseLoad)
+
 	err := awaitWatchTestValue(t, result, "dynamic supervisor fatal return")
 	if !errors.Is(err, fatal) {
 		t.Fatalf("runDynamicWatchSupervisor() error = %v, want original linked fatal", err)
 	}
+
 	if errors.Is(err, context.Canceled) {
 		t.Fatalf("runDynamicWatchSupervisor() masked peer fatal as context cancellation: %v", err)
 	}

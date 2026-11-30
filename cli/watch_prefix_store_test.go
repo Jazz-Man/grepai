@@ -32,11 +32,13 @@ type mockVectorStore struct {
 
 func (m *mockVectorStore) SaveChunks(_ context.Context, chunks []store.Chunk) error {
 	m.savedChunks = chunks
+
 	return nil
 }
 
 func (m *mockVectorStore) DeleteByFile(_ context.Context, filePath string) error {
 	m.deletedByFilePath = filePath
+
 	return nil
 }
 
@@ -44,21 +46,25 @@ func (m *mockVectorStore) Search(_ context.Context, queryVector []float32, limit
 	m.searchVector = queryVector
 	m.searchLimit = limit
 	m.searchPathPrefix = opts.PathPrefix
+
 	return m.searchResults, nil
 }
 
 func (m *mockVectorStore) GetDocument(_ context.Context, filePath string) (*store.Document, error) {
 	m.getDocumentPath = filePath
+
 	return m.getDocumentResult, nil
 }
 
 func (m *mockVectorStore) SaveDocument(_ context.Context, doc store.Document) error {
 	m.savedDocument = doc
+
 	return nil
 }
 
 func (m *mockVectorStore) DeleteDocument(_ context.Context, filePath string) error {
 	m.deletedDocumentPath = filePath
+
 	return nil
 }
 
@@ -88,6 +94,7 @@ func (m *mockVectorStore) ListFilesWithStats(_ context.Context) ([]store.FileSta
 
 func (m *mockVectorStore) GetChunksForFile(_ context.Context, filePath string) ([]store.Chunk, error) {
 	m.getChunksForFilePath = filePath
+
 	return m.getChunksForFileItems, nil
 }
 
@@ -99,6 +106,7 @@ var _ store.EmbeddingCache = (*projectPrefixStore)(nil)
 
 type mockPrefixEmbeddingCache struct {
 	mockVectorStore
+
 	lookup func(context.Context, string, string) ([]float32, bool, error)
 }
 
@@ -119,8 +127,7 @@ func TestProjectPrefixStore_EmbeddingCache(t *testing.T) {
 		{"error", nil, false, lookupErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
+			ctx := t.Context()
 			called := false
 			backing := &mockPrefixEmbeddingCache{lookup: func(gotCtx context.Context, hash, contentPrefix string) ([]float32, bool, error) {
 				called = true
@@ -129,18 +136,23 @@ func TestProjectPrefixStore_EmbeddingCache(t *testing.T) {
 				if gotCtx != ctx || hash != "content-hash" || contentPrefix != "File: a.go\n\n" {
 					t.Errorf("lookup did not preserve context/hash/prefix: %q %q", hash, contentPrefix)
 				}
+
 				return tc.vector, tc.found, tc.err
 			}}
 			p := &projectPrefixStore{store: backing, workspaceName: "workspace", projectName: "project"}
+
 			var cache store.EmbeddingCache = p
+
 			vector, found, err := cache.LookupByContentHash(ctx, "content-hash", "File: a.go\n\n")
 			if !called || !reflect.DeepEqual(vector, tc.vector) || found != tc.found || !errors.Is(err, tc.err) {
 				t.Fatalf("lookup = %v, %v, %v; called=%v", vector, found, err, called)
 			}
 		})
 	}
+
 	t.Run("backend without cache", func(t *testing.T) {
 		p := &projectPrefixStore{store: &mockVectorStore{}}
+
 		vector, found, err := p.LookupByContentHash(context.Background(), "content-hash", "")
 		if vector != nil || found || err != nil {
 			t.Fatalf("lookup = %v, %v, %v; want cache miss", vector, found, err)
@@ -198,6 +210,7 @@ func TestProjectPrefixStore_SaveChunks(t *testing.T) {
 	if mock.savedChunks[0].FilePath != expectedPrefixedRel {
 		t.Errorf("chunk0 path = %q, want %q", mock.savedChunks[0].FilePath, expectedPrefixedRel)
 	}
+
 	if mock.savedChunks[0].ID != expectedPrefixedRel+"_0" {
 		t.Errorf("chunk0 id = %q, want %q", mock.savedChunks[0].ID, expectedPrefixedRel+"_0")
 	}
@@ -206,10 +219,12 @@ func TestProjectPrefixStore_SaveChunks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("filepath.Rel failed: %v", err)
 	}
+
 	expectedPrefixedAbs := wrapped.getPrefix() + "/" + filepath.ToSlash(absRel)
 	if mock.savedChunks[1].FilePath != expectedPrefixedAbs {
 		t.Errorf("chunk1 path = %q, want %q", mock.savedChunks[1].FilePath, expectedPrefixedAbs)
 	}
+
 	if mock.savedChunks[1].ID != expectedPrefixedAbs+"_1" {
 		t.Errorf("chunk1 id = %q, want %q", mock.savedChunks[1].ID, expectedPrefixedAbs+"_1")
 	}
@@ -242,6 +257,7 @@ func TestProjectPrefixStore_SaveChunks_keepsReChunkedIDsUnique(t *testing.T) {
 	}
 
 	prefixed := wrapped.getPrefix() + "/" + relPath
+
 	want := []string{prefixed + "_0_0", prefixed + "_0_1", prefixed + "_1"}
 	for i, w := range want {
 		if mock.savedChunks[i].ID != w {
@@ -262,15 +278,18 @@ func TestProjectPrefixStore_PathMappedMethods(t *testing.T) {
 	}
 
 	abs := filepath.Join(projectRoot, "pkg", "x.go")
+
 	rel, err := filepath.Rel(projectRoot, abs)
 	if err != nil {
 		t.Fatalf("filepath.Rel failed: %v", err)
 	}
+
 	prefixed := wrapped.getPrefix() + "/" + filepath.ToSlash(rel)
 
 	if err := wrapped.DeleteByFile(ctx, abs); err != nil {
 		t.Fatalf("DeleteByFile(abs) failed: %v", err)
 	}
+
 	if mock.deletedByFilePath != prefixed {
 		t.Errorf("DeleteByFile(abs) path = %q, want %q", mock.deletedByFilePath, prefixed)
 	}
@@ -278,6 +297,7 @@ func TestProjectPrefixStore_PathMappedMethods(t *testing.T) {
 	if _, err := wrapped.GetDocument(ctx, abs); err != nil {
 		t.Fatalf("GetDocument(abs) failed: %v", err)
 	}
+
 	if mock.getDocumentPath != prefixed {
 		t.Errorf("GetDocument(abs) path = %q, want %q", mock.getDocumentPath, prefixed)
 	}
@@ -286,6 +306,7 @@ func TestProjectPrefixStore_PathMappedMethods(t *testing.T) {
 	if err := wrapped.SaveDocument(ctx, doc); err != nil {
 		t.Fatalf("SaveDocument(abs) failed: %v", err)
 	}
+
 	if mock.savedDocument.Path != prefixed {
 		t.Errorf("SaveDocument(abs) path = %q, want %q", mock.savedDocument.Path, prefixed)
 	}
@@ -293,6 +314,7 @@ func TestProjectPrefixStore_PathMappedMethods(t *testing.T) {
 	if err := wrapped.DeleteDocument(ctx, abs); err != nil {
 		t.Fatalf("DeleteDocument(abs) failed: %v", err)
 	}
+
 	if mock.deletedDocumentPath != prefixed {
 		t.Errorf("DeleteDocument(abs) path = %q, want %q", mock.deletedDocumentPath, prefixed)
 	}
@@ -330,6 +352,7 @@ func TestProjectPrefixStore_PassThroughAndGetChunks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Search failed: %v", err)
 	}
+
 	if len(results) != 1 || results[0].Score != 0.9 {
 		t.Fatalf("unexpected search result: %+v", results)
 	}
@@ -338,44 +361,55 @@ func TestProjectPrefixStore_PassThroughAndGetChunks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDocuments failed: %v", err)
 	}
+
 	wantDocs := []string{"main.go", "sub/file.go"}
 	if len(docs) != len(wantDocs) {
 		t.Fatalf("ListDocuments: expected %d paths (filtered + stripped), got %d: %v",
 			len(wantDocs), len(docs), docs)
 	}
+
 	for i, want := range wantDocs {
 		if docs[i] != want {
 			t.Errorf("ListDocuments[%d]: got %q, want %q", i, docs[i], want)
 		}
 	}
+
 	if err := wrapped.Load(ctx); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
+
 	if err := wrapped.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
+
 	if err := wrapped.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
+
 	if _, err := wrapped.GetStats(ctx); err != nil {
 		t.Fatalf("GetStats failed: %v", err)
 	}
+
 	if _, err := wrapped.ListFilesWithStats(ctx); err != nil {
 		t.Fatalf("ListFilesWithStats failed: %v", err)
 	}
+
 	if _, err := wrapped.GetAllChunks(ctx); err != nil {
 		t.Fatalf("GetAllChunks failed: %v", err)
 	}
 
 	abs := filepath.Join(projectRoot, "pkg", "x.go")
+
 	rel, err := filepath.Rel(projectRoot, abs)
 	if err != nil {
 		t.Fatalf("filepath.Rel failed: %v", err)
 	}
+
 	wantPrefixed := wrapped.getPrefix() + "/" + filepath.ToSlash(rel)
 	if _, err := wrapped.GetChunksForFile(ctx, abs); err != nil {
 		t.Fatalf("GetChunksForFile(abs) failed: %v", err)
 	}
+
 	if mock.getChunksForFilePath != wantPrefixed {
 		t.Errorf("GetChunksForFile(abs) path = %q, want %q", mock.getChunksForFilePath, wantPrefixed)
 	}
@@ -384,6 +418,7 @@ func TestProjectPrefixStore_PassThroughAndGetChunks(t *testing.T) {
 	if _, err := wrapped.GetChunksForFile(ctx, "relative.go"); err != nil {
 		t.Fatalf("GetChunksForFile(rel) failed: %v", err)
 	}
+
 	if want := wrapped.getPrefix() + "/relative.go"; mock.getChunksForFilePath != want {
 		t.Errorf("GetChunksForFile(rel) path = %q, want %q", mock.getChunksForFilePath, want)
 	}

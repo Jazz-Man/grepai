@@ -20,9 +20,12 @@ type watchLifecycleEvent struct {
 
 func waitForWatchLifecycleState(t *testing.T, ch <-chan watchLifecycleEvent, projectRoot, state string, timeout time.Duration) watchLifecycleEvent {
 	t.Helper()
+
 	wantProjectRoot := canonicalPath(projectRoot)
+
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+
 	for {
 		select {
 		case ev := <-ch:
@@ -37,8 +40,10 @@ func waitForWatchLifecycleState(t *testing.T, ch <-chan watchLifecycleEvent, pro
 
 func waitForWatchScopeValue(t *testing.T, ch <-chan int, want int, timeout time.Duration) {
 	t.Helper()
+
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+
 	for {
 		select {
 		case got := <-ch:
@@ -66,6 +71,7 @@ func steadyWatchSessionRunner(
 ) error {
 	onReady()
 	<-ctx.Done()
+
 	return ctx.Err()
 }
 
@@ -74,15 +80,18 @@ func TestDynamicWatch_AddLinkedWorktreeAfterStart(t *testing.T) {
 	linkedRoot := canonicalPath("/tmp/wt-a")
 
 	var mu sync.Mutex
+
 	linked := []string{}
 	discover := func(string) []string {
 		mu.Lock()
 		defer mu.Unlock()
+
 		return append([]string(nil), linked...)
 	}
 
 	lifecycleCh := make(chan watchLifecycleEvent, 128)
 	ctx, cancel := context.WithCancel(context.Background())
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runDynamicWatchSupervisor(
@@ -107,6 +116,7 @@ func TestDynamicWatch_AddLinkedWorktreeAfterStart(t *testing.T) {
 	waitForWatchLifecycleState(t, lifecycleCh, linkedRoot, "running", 2*time.Second)
 
 	cancel()
+
 	if err := <-errCh; err != nil {
 		t.Fatalf("runDynamicWatchSupervisor() error: %v", err)
 	}
@@ -117,10 +127,12 @@ func TestDynamicWatch_RemoveLinkedWorktreeDuringRun(t *testing.T) {
 	linkedRoot := canonicalPath("/tmp/wt-b")
 
 	var mu sync.Mutex
+
 	linked := []string{linkedRoot}
 	discover := func(string) []string {
 		mu.Lock()
 		defer mu.Unlock()
+
 		return append([]string(nil), linked...)
 	}
 
@@ -140,14 +152,17 @@ func TestDynamicWatch_RemoveLinkedWorktreeDuringRun(t *testing.T) {
 	) error {
 		onReady()
 		<-ctx.Done()
+
 		if projectRoot == linkedRoot {
 			linkedStoppedCh <- struct{}{}
 		}
+
 		return ctx.Err()
 	}
 
 	lifecycleCh := make(chan watchLifecycleEvent, 128)
 	ctx, cancel := context.WithCancel(context.Background())
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runDynamicWatchSupervisor(
@@ -179,6 +194,7 @@ func TestDynamicWatch_RemoveLinkedWorktreeDuringRun(t *testing.T) {
 	}
 
 	cancel()
+
 	if err := <-errCh; err != nil {
 		t.Fatalf("runDynamicWatchSupervisor() error: %v", err)
 	}
@@ -190,15 +206,18 @@ func TestDynamicWatch_RemoveAllLinkedWorktrees(t *testing.T) {
 	linkedB := canonicalPath("/tmp/wt-d")
 
 	var mu sync.Mutex
+
 	linked := []string{linkedA, linkedB}
 	discover := func(string) []string {
 		mu.Lock()
 		defer mu.Unlock()
+
 		return append([]string(nil), linked...)
 	}
 
 	scopeCh := make(chan int, 32)
 	ctx, cancel := context.WithCancel(context.Background())
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runDynamicWatchSupervisor(
@@ -224,6 +243,7 @@ func TestDynamicWatch_RemoveAllLinkedWorktrees(t *testing.T) {
 	waitForWatchScopeValue(t, scopeCh, 1, 2*time.Second)
 
 	cancel()
+
 	if err := <-errCh; err != nil {
 		t.Fatalf("runDynamicWatchSupervisor() error: %v", err)
 	}
@@ -238,6 +258,7 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 	}
 
 	var mu sync.Mutex
+
 	attempts := 0
 	runner := func(
 		ctx context.Context,
@@ -255,6 +276,7 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 		if projectRoot == mainRoot {
 			onReady()
 			<-ctx.Done()
+
 			return ctx.Err()
 		}
 
@@ -269,12 +291,14 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 
 		onReady()
 		<-ctx.Done()
+
 		return ctx.Err()
 	}
 
 	lifecycleCh := make(chan watchLifecycleEvent, 128)
 	initialReadyCh := make(chan int, 1)
 	ctx, cancel := context.WithCancel(context.Background())
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runDynamicWatchSupervisor(
@@ -290,6 +314,7 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 			}),
 			withWatchSupervisorInitialReadyObserver(func(totalProjects int) error {
 				initialReadyCh <- totalProjects
+
 				return nil
 			}),
 			withWatchSupervisorLifecycleObserver(func(projectRoot, state, note string) {
@@ -302,14 +327,17 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 		projectRoot string
 		state       string
 	}
+
 	pending := map[lifecycleKey]bool{
 		{projectRoot: canonicalPath(mainRoot), state: "running"}:    true,
 		{projectRoot: canonicalPath(linkedRoot), state: "error"}:    true,
 		{projectRoot: canonicalPath(linkedRoot), state: "retrying"}: true,
 		{projectRoot: canonicalPath(linkedRoot), state: "running"}:  true,
 	}
+
 	deadline := time.NewTimer(2 * time.Second)
 	defer deadline.Stop()
+
 	for len(pending) > 0 {
 		select {
 		case ev := <-lifecycleCh:
@@ -321,6 +349,7 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 			t.Fatalf("timeout waiting lifecycle states, missing=%v", pending)
 		}
 	}
+
 	waitForWatchScopeValue(t, initialReadyCh, 2, 2*time.Second)
 
 	select {
@@ -330,6 +359,7 @@ func TestDynamicWatch_LinkedFailureIsIsolatedWithRetry(t *testing.T) {
 	}
 
 	cancel()
+
 	if err := <-errCh; err != nil {
 		t.Fatalf("runDynamicWatchSupervisor() error: %v", err)
 	}
@@ -355,12 +385,15 @@ func TestDynamicWatch_MainFailureStopsAll(t *testing.T) {
 	) error {
 		if projectRoot == mainRoot {
 			onReady()
+
 			return errors.New("main session failed")
 		}
 
 		onReady()
 		<-ctx.Done()
+
 		linkedStoppedCh <- struct{}{}
+
 		return ctx.Err()
 	}
 
@@ -378,6 +411,7 @@ func TestDynamicWatch_MainFailureStopsAll(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected main failure error")
 	}
+
 	if !strings.Contains(err.Error(), "main session failed") {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -409,13 +443,16 @@ func TestDynamicWatch_InitialReadySelector_MainOnly(t *testing.T) {
 		if projectRoot == mainRoot {
 			onReady()
 			<-ctx.Done()
+
 			return ctx.Err()
 		}
+
 		return errors.New("linked startup failure")
 	}
 
 	initialReadyCh := make(chan int, 1)
 	ctx, cancel := context.WithCancel(context.Background())
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runDynamicWatchSupervisor(
@@ -434,6 +471,7 @@ func TestDynamicWatch_InitialReadySelector_MainOnly(t *testing.T) {
 			}),
 			withWatchSupervisorInitialReadyObserver(func(totalProjects int) error {
 				initialReadyCh <- totalProjects
+
 				return nil
 			}),
 		)
@@ -448,6 +486,7 @@ func TestDynamicWatch_InitialReadySelector_MainOnly(t *testing.T) {
 	}
 
 	cancel()
+
 	if err := <-errCh; err != nil {
 		t.Fatalf("runDynamicWatchSupervisor() error: %v", err)
 	}
@@ -457,7 +496,7 @@ func TestDynamicWatch_ContextCancelRemainsGracefulUnderRace(t *testing.T) {
 	mainRoot := canonicalPath("/tmp/main")
 	linkedRoot := canonicalPath("/tmp/wt-h")
 
-	for i := 0; i < 120; i++ {
+	for i := range 120 {
 		lifecycleCh := make(chan watchLifecycleEvent, 64)
 		ctx, cancel := context.WithCancel(context.Background())
 		errCh := make(chan error, 1)

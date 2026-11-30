@@ -19,11 +19,14 @@ import (
 
 func contentSHA256(tb testing.TB, path string) string {
 	tb.Helper()
+
 	content, err := os.ReadFile(path)
 	if err != nil {
 		tb.Fatalf("failed to read %s: %v", path, err)
 	}
+
 	sum := sha256.Sum256(content)
+
 	return hex.EncodeToString(sum[:])
 }
 
@@ -32,6 +35,7 @@ func contentSHA256(tb testing.TB, path string) string {
 // can use the mtime fast-path gate.
 func TestRefreshLastIndexTimeAfterScan_RepairsZeroValue(t *testing.T) {
 	projectRoot := t.TempDir()
+
 	cfg := config.DefaultConfig()
 	if !cfg.Watch.LastIndexTime.IsZero() {
 		t.Fatalf("expected default LastIndexTime to be zero, got %v", cfg.Watch.LastIndexTime)
@@ -56,6 +60,7 @@ func TestRefreshLastIndexTimeAfterScan_KeepsNonZeroWhenNothingIndexed(t *testing
 	projectRoot := t.TempDir()
 	cfg := config.DefaultConfig()
 	existing := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+
 	cfg.Watch.LastIndexTime = existing
 	if err := cfg.Save(projectRoot); err != nil {
 		t.Fatalf("failed to save config: %v", err)
@@ -91,6 +96,7 @@ func TestPersistLastIndexTimeOnShutdown_DoesNotClobberOtherFields(t *testing.T) 
 	projectRoot := t.TempDir()
 	cfg := config.DefaultConfig()
 	cfg.Chunking.Size = 256
+
 	cfg.Watch.LastIndexTime = time.Time{}
 	if err := cfg.Save(projectRoot); err != nil {
 		t.Fatalf("failed to save config: %v", err)
@@ -106,6 +112,7 @@ func TestPersistLastIndexTimeOnShutdown_DoesNotClobberOtherFields(t *testing.T) 
 	if err != nil {
 		t.Fatalf("failed to load config: %v", err)
 	}
+
 	if onDiskBefore.Chunking.Size != 256 {
 		t.Fatalf("precondition: expected disk chunking size 256, got %d", onDiskBefore.Chunking.Size)
 	}
@@ -116,9 +123,11 @@ func TestPersistLastIndexTimeOnShutdown_DoesNotClobberOtherFields(t *testing.T) 
 	if err != nil {
 		t.Fatalf("failed to reload config: %v", err)
 	}
+
 	if !onDisk.Watch.LastIndexTime.Equal(memCfg.Watch.LastIndexTime) {
 		t.Fatalf("expected stamp %v on disk, got %v", memCfg.Watch.LastIndexTime, onDisk.Watch.LastIndexTime)
 	}
+
 	if onDisk.Chunking.Size != 256 {
 		t.Fatalf("expected disk chunking size to remain 256, got %d (in-memory clobber)", onDisk.Chunking.Size)
 	}
@@ -138,6 +147,7 @@ func TestPersistLastIndexTimeOnShutdown_WritesConfigWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to load config: %v", err)
 	}
+
 	if !loaded.Watch.LastIndexTime.Equal(stamp) {
 		t.Fatalf("expected stamp %v, got %v", stamp, loaded.Watch.LastIndexTime)
 	}
@@ -151,6 +161,7 @@ func TestHandleFileEvent_AdvancesLastIndexTimeOnlyInMemory(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -208,10 +219,12 @@ func TestIndexTimestampPreservesUserIgnore(t *testing.T) {
 			if err := h.cfg.Save(h.projectRoot); err != nil {
 				t.Fatal(err)
 			}
+
 			onDisk, err := config.Load(h.projectRoot)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			onDisk.Ignore = []string{"_archive"}
 			if err := onDisk.Save(h.projectRoot); err != nil {
 				t.Fatal(err)
@@ -223,6 +236,7 @@ func TestIndexTimestampPreservesUserIgnore(t *testing.T) {
 				if err := os.WriteFile(h.srcPath, []byte("package main\n\nfunc updated() {}\n"), 0644); err != nil {
 					t.Fatal(err)
 				}
+
 				h.dispatch(context.Background(), watcher.FileEvent{Type: watcher.EventModify, Path: "main.go"})
 			}
 			// The stamp is written once the index is saved.
@@ -232,9 +246,11 @@ func TestIndexTimestampPreservesUserIgnore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if len(saved.Ignore) != 1 || saved.Ignore[0] != "_archive" {
 				t.Errorf("user's ignore edits were overwritten: %v", saved.Ignore)
 			}
+
 			if !saved.Watch.LastIndexTime.Equal(h.cfg.Watch.LastIndexTime) {
 				t.Error("last_index_time was not persisted")
 			}
@@ -247,6 +263,7 @@ func TestRunInitialScan_ReusesHashedFilesForSymbols(t *testing.T) {
 	projectRoot := t.TempDir()
 
 	srcPath := filepath.Join(projectRoot, "main.go")
+
 	srcContent := "package main\n\nfunc real() {}\n"
 	if err := os.WriteFile(srcPath, []byte(srcContent), 0644); err != nil {
 		t.Fatalf("failed to create source file: %v", err)
@@ -290,10 +307,12 @@ func TestRunInitialScan_ReusesHashedFilesForSymbols(t *testing.T) {
 	}
 
 	callsBefore := scanner.ScanFileCallCount()
+
 	stats, err := runInitialScan(ctx, idx, scanner, extractor, symbolStore, []string{".go"}, time.Time{}, true, nil, nil)
 	if err != nil {
 		t.Fatalf("runInitialScan failed: %v", err)
 	}
+
 	callsAfter := scanner.ScanFileCallCount()
 
 	// Vector decision phase reads main.go once; the symbol phase must reuse
@@ -314,6 +333,7 @@ func TestRunInitialScan_ReusesHashedFilesForSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to lookup real symbol: %v", err)
 	}
+
 	if len(realSymbols) == 0 {
 		t.Fatal("expected real symbols to be extracted from reused HashedFiles content")
 	}
@@ -332,22 +352,27 @@ func TestPersistProjectPeriodically_KeepsStampWhenIndexNotSaved(t *testing.T) {
 	projectRoot := t.TempDir()
 	cfg := config.DefaultConfig()
 	before := time.Now().Add(-time.Hour).Truncate(time.Second)
+
 	cfg.Watch.LastIndexTime = before
 	if err := cfg.Save(projectRoot); err != nil {
 		t.Fatal(err)
 	}
+
 	symbolStore := trace.NewGOBSymbolStore(filepath.Join(projectRoot, "symbols.gob"))
 	defer symbolStore.Close()
 
 	cfg.Watch.LastIndexTime = time.Now()
+
 	failing := failingPersistStore{store.NewGOBStore(filepath.Join(projectRoot, "index.gob"))}
 	if err := persistProjectPeriodically(ctx, newWatchMutationFence(), failing, symbolStore, nil, projectRoot, cfg); err != nil {
 		t.Fatal(err)
 	}
+
 	onDisk, err := config.Load(projectRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !onDisk.Watch.LastIndexTime.Equal(before) {
 		t.Fatalf("stamp advanced to %v although the index was not saved", onDisk.Watch.LastIndexTime)
 	}
@@ -356,6 +381,7 @@ func TestPersistProjectPeriodically_KeepsStampWhenIndexNotSaved(t *testing.T) {
 	if err := persistProjectPeriodically(ctx, newWatchMutationFence(), ok, symbolStore, nil, projectRoot, cfg); err != nil {
 		t.Fatal(err)
 	}
+
 	if onDisk, _ = config.Load(projectRoot); !onDisk.Watch.LastIndexTime.Equal(cfg.Watch.LastIndexTime.Truncate(time.Second)) && !onDisk.Watch.LastIndexTime.Equal(cfg.Watch.LastIndexTime) {
 		t.Fatalf("stamp not written after a successful save: got %v want %v", onDisk.Watch.LastIndexTime, cfg.Watch.LastIndexTime)
 	}

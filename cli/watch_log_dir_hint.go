@@ -21,8 +21,10 @@ func readWatchLogDirHint(projectRoot string) (string, error) {
 		if os.IsNotExist(err) {
 			return "", nil
 		}
+
 		return "", err
 	}
+
 	return strings.TrimSpace(string(data)), nil
 }
 
@@ -31,6 +33,7 @@ func clearWatchLogDirHint(projectRoot string) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
+
 	return nil
 }
 
@@ -38,10 +41,12 @@ func saveWatchLogDirHint(projectRoot, logDir string) error {
 	if projectRoot == "" {
 		return nil
 	}
+
 	rawLogDir := strings.TrimSpace(logDir)
 	if rawLogDir == "" {
 		return clearWatchLogDirHint(projectRoot)
 	}
+
 	cleanLogDir := filepath.Clean(rawLogDir)
 	if !filepath.IsAbs(cleanLogDir) {
 		if absLogDir, err := filepath.Abs(cleanLogDir); err == nil {
@@ -58,5 +63,6 @@ func saveWatchLogDirHint(projectRoot, logDir string) error {
 	if err := os.MkdirAll(cfgDir, 0755); err != nil {
 		return err
 	}
+
 	return os.WriteFile(watchLogDirHintPath(projectRoot), []byte(cleanLogDir+"\n"), 0600)
 }

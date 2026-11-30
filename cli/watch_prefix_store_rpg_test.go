@@ -43,6 +43,7 @@ func TestProjectPrefixStore_RPGLinksChunksInWorkspace(t *testing.T) {
 	if err := wrapped.SaveChunks(ctx, chunks); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := wrapped.SaveDocument(ctx, store.Document{Path: "main.go", Hash: "h", ModTime: time.Now(), ChunkIDs: []string{"main.go_0", "main.go_1"}}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
@@ -51,9 +52,11 @@ func TestProjectPrefixStore_RPGLinksChunksInWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetChunksForFile failed: %v", err)
 	}
+
 	if len(got) != 2 {
 		t.Fatalf("GetChunksForFile(relative) returned %d chunks, want 2", len(got))
 	}
+
 	for i, c := range got {
 		if c.FilePath != "main.go" || c.ID != chunks[i].ID {
 			t.Errorf("chunk %d = (%q, %q), want the project-relative (%q, %q)", i, c.ID, c.FilePath, chunks[i].ID, "main.go")
@@ -64,6 +67,7 @@ func TestProjectPrefixStore_RPGLinksChunksInWorkspace(t *testing.T) {
 	if err := symbolStore.SaveFile(ctx, "main.go", []trace.Symbol{{Name: "Foo", Kind: trace.KindFunction, File: "main.go", Line: 1, EndLine: 20, Language: "go"}}, nil); err != nil {
 		t.Fatalf("SaveFile failed: %v", err)
 	}
+
 	rpgStore := rpg.NewGOBRPGStore(filepath.Join(dir, "rpg.gob"))
 	encoder := rpg.NewRPGEncoder(rpgStore, rpg.NewLocalExtractor(), wrapped.projectPath, rpg.RPGEncoderConfig{DriftThreshold: 0.35})
 
@@ -73,29 +77,35 @@ func TestProjectPrefixStore_RPGLinksChunksInWorkspace(t *testing.T) {
 	if err := encoder.BuildFull(ctx, symbolStore, wrapped, nil); err != nil {
 		t.Fatalf("BuildFull failed: %v", err)
 	}
+
 	assertChunkLinks(t, "BuildFull", rpgStore.GetGraph(), 2)
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		linked, err := wrapped.GetChunksForFile(ctx, "main.go")
 		if err != nil {
 			t.Fatalf("GetChunksForFile failed: %v", err)
 		}
+
 		if err := encoder.LinkChunksForFile(ctx, "main.go", linked); err != nil {
 			t.Fatalf("LinkChunksForFile failed: %v", err)
 		}
+
 		assertChunkLinks(t, "LinkChunksForFile", rpgStore.GetGraph(), 2)
 	}
 }
 
 func assertChunkLinks(t *testing.T, step string, g *rpg.Graph, want int) {
 	t.Helper()
+
 	stats := g.Stats()
 	if got := stats.NodesByKind[rpg.KindChunk]; got != want {
 		t.Errorf("%s: %d chunk nodes, want %d", step, got, want)
 	}
+
 	if got := stats.EdgesByType[rpg.EdgeMapsToChunk]; got != want {
 		t.Errorf("%s: %d maps_to_chunk edges, want %d", step, got, want)
 	}
+
 	for _, id := range []string{"main.go_0", "main.go_1"} {
 		n := g.GetNode(rpg.MakeNodeID(rpg.KindChunk, id))
 		if n == nil || n.Path != "main.go" {
@@ -108,17 +118,20 @@ func assertChunkLinks(t *testing.T, step string, g *rpg.Graph, want int) {
 // it returns a file's chunks by matching the stored file path.
 type pathKeyedStore struct {
 	mockVectorStore
+
 	chunks []store.Chunk
 	docs   []string
 }
 
 func (s *pathKeyedStore) SaveChunks(_ context.Context, chunks []store.Chunk) error {
 	s.chunks = append(s.chunks, chunks...)
+
 	return nil
 }
 
 func (s *pathKeyedStore) SaveDocument(_ context.Context, doc store.Document) error {
 	s.docs = append(s.docs, doc.Path)
+
 	return nil
 }
 
@@ -128,10 +141,12 @@ func (s *pathKeyedStore) ListDocuments(context.Context) ([]string, error) {
 
 func (s *pathKeyedStore) GetChunksForFile(_ context.Context, filePath string) ([]store.Chunk, error) {
 	var out []store.Chunk
+
 	for _, c := range s.chunks {
 		if c.FilePath == filePath {
 			out = append(out, c)
 		}
 	}
+
 	return out, nil
 }
