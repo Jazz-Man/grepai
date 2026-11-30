@@ -62,13 +62,17 @@ func runInit(cmd *cobra.Command, args []string) error {
 	if config.Exists(cwd) {
 		fmt.Println("grepai is already initialized in this directory.")
 		fmt.Printf("Configuration: %s\n", config.GetConfigPath(cwd))
+
 		return nil
 	}
 
 	cfg := config.DefaultConfig()
 	skipPrompts := false
-	var detectedGitInfo *git.DetectInfo
-	var detectedMainCfg *config.Config
+
+	var (
+		detectedGitInfo *git.DetectInfo
+		detectedMainCfg *config.Config
+	)
 
 	// Detect git worktree and offer config inheritance
 	gitInfo, gitErr := git.Detect(cwd)
@@ -77,7 +81,8 @@ func runInit(cmd *cobra.Command, args []string) error {
 		if loadErr == nil {
 			detectedGitInfo = gitInfo
 			detectedMainCfg = mainCfg
-			fmt.Printf("\nGit worktree detected.\n")
+
+			fmt.Print("\nGit worktree detected.\n")
 			fmt.Printf("  Main worktree: %s\n", gitInfo.MainWorktree)
 			fmt.Printf("  Worktree ID:   %s\n", gitInfo.WorktreeID)
 			fmt.Printf("  Backend:       %s\n", mainCfg.Store.Backend)
@@ -85,7 +90,9 @@ func runInit(cmd *cobra.Command, args []string) error {
 			shouldInherit := initInherit
 			if shouldPromptInheritChoice(shouldInherit, initNonInteractive, initUI) {
 				reader := bufio.NewReader(os.Stdin)
+
 				fmt.Print("\nInherit configuration from main worktree? [Y/n]: ")
+
 				input, _ := reader.ReadString('\n')
 				input = strings.TrimSpace(strings.ToLower(input))
 				shouldInherit = input == "" || input == "y" || input == "yes"
@@ -112,6 +119,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		if uiErr != nil {
 			return uiErr
 		}
+
 		cfg = uiCfg
 		skipPrompts = true
 	}
@@ -137,12 +145,16 @@ func runInit(cmd *cobra.Command, args []string) error {
 			switch input {
 			case "2", "lmstudio":
 				cfg.Embedder.Provider = "lmstudio"
+
 				fmt.Print("LM Studio endpoint [http://127.0.0.1:1234]: ")
+
 				endpoint, _ := reader.ReadString('\n')
+
 				endpoint = strings.TrimSpace(endpoint)
 				if endpoint == "" {
 					endpoint = "http://127.0.0.1:1234"
 				}
+
 				cfg.Embedder.Endpoint = endpoint
 				cfg.Embedder.Model = "text-embedding-nomic-embed-text-v1.5"
 				dim := lmStudioEmbeddingDimensions
@@ -189,12 +201,16 @@ func runInit(cmd *cobra.Command, args []string) error {
 				// Requesty: leave Dimensions nil to use model's native dimensions
 			default:
 				cfg.Embedder.Provider = "ollama"
+
 				fmt.Print("Ollama endpoint [http://localhost:11434]: ")
+
 				endpoint, _ := reader.ReadString('\n')
+
 				endpoint = strings.TrimSpace(endpoint)
 				if endpoint == "" {
 					endpoint = "http://localhost:11434"
 				}
+
 				cfg.Embedder.Endpoint = endpoint
 			}
 		} else {
@@ -242,43 +258,56 @@ func runInit(cmd *cobra.Command, args []string) error {
 			switch input {
 			case "2", "postgres":
 				cfg.Store.Backend = "postgres"
+
 				fmt.Print("PostgreSQL DSN: ")
+
 				dsn, _ := reader.ReadString('\n')
 				cfg.Store.Postgres.DSN = strings.TrimSpace(dsn)
 			case "3", "qdrant":
 				cfg.Store.Backend = "qdrant"
+
 				fmt.Print("Qdrant endpoint [localhost]: ")
+
 				endpoint, _ := reader.ReadString('\n')
+
 				endpoint = strings.TrimSpace(endpoint)
 				if endpoint == "" {
 					endpoint = "localhost"
 				}
+
 				cfg.Store.Qdrant.Endpoint = endpoint
 
 				fmt.Print("Qdrant port [6334]: ")
+
 				port, _ := reader.ReadString('\n')
+
 				port = strings.TrimSpace(port)
 				if port == "" {
 					cfg.Store.Qdrant.Port = 6334
 				} else {
 					var portInt int
+
 					_, err := fmt.Sscanf(port, "%d", &portInt)
 					if err != nil {
 						return fmt.Errorf("invalid port number: %w", err)
 					}
+
 					cfg.Store.Qdrant.Port = portInt
 				}
 
 				fmt.Print("Use TLS? (y/n) [n]: ")
+
 				useTLS, _ := reader.ReadString('\n')
 				useTLS = strings.TrimSpace(strings.ToLower(useTLS))
 				cfg.Store.Qdrant.UseTLS = useTLS == "y" || useTLS == "yes"
 
 				fmt.Print("Collection name (optional, defaults to sanitized project path): ")
+
 				collection, _ := reader.ReadString('\n')
 				cfg.Store.Qdrant.Collection = strings.TrimSpace(collection)
 
 				fmt.Print("API key (optional, for Qdrant Cloud): ")
+
 				apiKey, _ := reader.ReadString('\n')
 				cfg.Store.Qdrant.APIKey = strings.TrimSpace(apiKey)
 			default:
@@ -320,6 +349,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 				cfg.Embedder.Model = resolveInitModel(initProvider, initModel)
 			}
 		}
+
 		if initBackend != "" {
 			cfg.Store = config.DefaultStoreForBackend(initBackend)
 		}
@@ -364,8 +394,10 @@ func runInit(cmd *cobra.Command, args []string) error {
 		if cfg.Embedder.APIKey == "" && !embedder.UsesOfficialEndpoint(cfg.Embedder.Provider, cfg.Embedder.Endpoint) {
 			fmt.Printf("\n%s is a custom endpoint: environment API keys are only sent to the\n", embedder.RedactEndpoint(cfg.Embedder.Endpoint))
 			fmt.Printf("official endpoint. Set embedder.api_key in %s.\n", config.GetConfigPath(cwd))
+
 			break
 		}
+
 		printCloudKeyHint(cfg.Embedder.Provider)
 	}
 
@@ -404,11 +436,13 @@ func shouldPromptInheritChoice(shouldInherit, nonInteractive, uiMode bool) bool 
 
 func resolveInitModel(provider, requestedModel string) string {
 	requestedModel = strings.TrimSpace(requestedModel)
+
 	switch provider {
 	case "openai":
 		if requestedModel != "" {
 			return requestedModel
 		}
+
 		return config.DefaultOpenAIEmbeddingModel
 	case "openrouter":
 		switch requestedModel {
@@ -425,11 +459,13 @@ func resolveInitModel(provider, requestedModel string) string {
 		if requestedModel != "" {
 			return requestedModel
 		}
+
 		return config.DefaultRequestyEmbeddingModel
 	case "ollama", "lmstudio", "synthetic":
 		if requestedModel != "" {
 			return requestedModel
 		}
+
 		return localDefaultModel(provider)
 	default:
 		return requestedModel
