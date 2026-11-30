@@ -10,6 +10,8 @@ output:
   formats:
     text:
       path: stdout
+      # One line per finding, without the source line under it.
+      print-issued-lines: false
 
 severity:
   # Every finding fails the run whatever its label; this only sets the label.
