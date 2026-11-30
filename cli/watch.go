@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -111,20 +111,24 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	if watchBackground {
 		activeFlags++
 	}
+
 	if watchStatus {
 		activeFlags++
 	}
+
 	if watchStop {
 		activeFlags++
 	}
+
 	if activeFlags > 1 {
-		return fmt.Errorf("flags --background, --status, and --stop are mutually exclusive")
+		return errors.New("flags --background, --status, and --stop are mutually exclusive")
 	}
 
 	// Determine log directory
 	logDir := watchLogDir
 	if logDir == "" {
 		var err error
+
 		logDir, err = daemon.GetDefaultLogDir()
 		if err != nil {
 			return fmt.Errorf("failed to get default log directory: %w", err)
@@ -143,6 +147,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	}
 
 	gitInfo, gitErr := git.Detect(cwd)
+
 	var worktreeID string
 	if gitErr == nil && gitInfo.WorktreeID != "" {
 		worktreeID = gitInfo.WorktreeID
@@ -157,22 +162,28 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	if watchStop {
 		projectRoot, rootErr := config.FindProjectRoot()
 		stopLogDirs := []string{logDir}
+
 		if watchLogDir == "" && rootErr == nil {
 			if candidates, err := resolveWatcherCandidateLogDirs(projectRoot); err == nil && len(candidates) > 0 {
 				stopLogDirs = candidates
 			}
 		}
+
 		stopped, _, err := stopWatchAcrossLogDirs(stopLogDirs, worktreeID, watchStopDaemonRunner)
 		if err != nil {
 			return err
 		}
+
 		if !stopped {
 			fmt.Println("No background watcher is running")
+
 			return nil
 		}
+
 		if rootErr == nil {
 			_ = clearWatchLogDirHint(projectRoot)
 		}
+
 		return nil
 	}
 
@@ -181,9 +192,11 @@ func runWatch(cmd *cobra.Command, args []string) error {
 		if err := startBackgroundWatch(logDir, worktreeID); err != nil {
 			return err
 		}
+
 		if projectRoot, rootErr := config.FindProjectRoot(); rootErr == nil {
 			_ = saveWatchLogDirHint(projectRoot, logDir)
 		}
+
 		return nil
 	}
 
@@ -198,9 +211,11 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	} else {
 		pid, err = daemon.GetRunningPID(logDir)
 	}
+
 	if err != nil {
 		return fmt.Errorf("failed to check running status: %w", err)
 	}
+
 	if pid > 0 {
 		return fmt.Errorf("watcher is already running in background (PID %d)\nUse 'grepai watch --stop' to stop it", pid)
 	}
@@ -222,9 +237,11 @@ func runWatch(cmd *cobra.Command, args []string) error {
 
 func showWatchStatus(logDir, worktreeID string) error {
 	// Get running PID (automatically cleans up stale PIDs)
-	var pid int
-	var err error
-	var logFile string
+	var (
+		pid     int
+		err     error
+		logFile string
+	)
 
 	if worktreeID != "" {
 		pid, err = daemon.GetRunningWorktreePID(logDir, worktreeID)
@@ -241,9 +258,11 @@ func showWatchStatus(logDir, worktreeID string) error {
 	if pid == 0 {
 		fmt.Println("Status: not running")
 		fmt.Printf("Log directory: %s\n", logDir)
+
 		if worktreeID != "" {
 			fmt.Printf("Worktree ID: %s\n", worktreeID)
 		}
+
 		return nil
 	}
 
@@ -251,6 +270,7 @@ func showWatchStatus(logDir, worktreeID string) error {
 	fmt.Printf("PID: %d\n", pid)
 	fmt.Printf("Log directory: %s\n", logDir)
 	fmt.Printf("Log file: %s\n", logFile)
+
 	if worktreeID != "" {
 		fmt.Printf("Worktree ID: %s\n", worktreeID)
 	}
@@ -265,24 +285,29 @@ func stopWatchAcrossLogDirs(logDirs []string, worktreeID string, stopFn func(str
 		if seen[cleanLogDir] {
 			continue
 		}
+
 		seen[cleanLogDir] = true
 
 		stopped, err := stopFn(cleanLogDir, worktreeID)
 		if err != nil {
 			return false, "", err
 		}
+
 		if stopped {
 			return true, cleanLogDir, nil
 		}
 	}
+
 	return false, "", nil
 }
 
 func stopWatchDaemon(logDir, worktreeID string) (bool, error) {
 	// Get running PID (automatically cleans up stale PIDs)
-	var pid int
-	var err error
-	var logFile string
+	var (
+		pid     int
+		err     error
+		logFile string
+	)
 
 	if worktreeID != "" {
 		pid, err = daemon.GetRunningWorktreePID(logDir, worktreeID)
@@ -301,13 +326,17 @@ func stopWatchDaemon(logDir, worktreeID string) (bool, error) {
 	}
 
 	fmt.Printf("Stopping background watcher (PID %d)...\n", pid)
+
 	if err := daemon.StopProcess(pid); err != nil {
 		return false, fmt.Errorf("failed to stop process: %w", err)
 	}
 
 	// Wait for process to stop with timeout
-	const shutdownTimeout = 30 * time.Second
-	const shutdownPollInterval = 500 * time.Millisecond
+	const (
+		shutdownTimeout      = 30 * time.Second
+		shutdownPollInterval = 500 * time.Millisecond
+	)
+
 	deadline := time.Now().Add(shutdownTimeout)
 	lastProgress := time.Now()
 
@@ -319,6 +348,7 @@ func stopWatchDaemon(logDir, worktreeID string) (bool, error) {
 		// Show progress message every 5 seconds
 		if time.Since(lastProgress) >= 5*time.Second {
 			fmt.Println("Waiting for graceful shutdown...")
+
 			lastProgress = time.Now()
 		}
 
@@ -343,14 +373,17 @@ func stopWatchDaemon(logDir, worktreeID string) (bool, error) {
 	}
 
 	fmt.Println("Background watcher stopped")
+
 	return true, nil
 }
 
 func startBackgroundWatch(logDir, worktreeID string) error {
 	// Check if already running (automatically cleans up stale PIDs)
-	var pid int
-	var err error
-	var logFile string
+	var (
+		pid     int
+		err     error
+		logFile string
+	)
 
 	if worktreeID != "" {
 		pid, err = daemon.GetRunningWorktreePID(logDir, worktreeID)
@@ -363,9 +396,11 @@ func startBackgroundWatch(logDir, worktreeID string) error {
 	if err != nil {
 		return fmt.Errorf("failed to check running status: %w", err)
 	}
+
 	if pid > 0 {
 		return fmt.Errorf("watcher is already running (PID %d)", pid)
 	}
+
 	if err := removeProjectReadyMarker(logDir, worktreeID); err != nil {
 		return fmt.Errorf("failed to remove stale ready marker: %w", err)
 	}
@@ -377,50 +412,65 @@ func startBackgroundWatch(logDir, worktreeID string) error {
 	}
 
 	// Spawn background process
-	var childPID int
-	var exitCh <-chan struct{}
+	var (
+		childPID int
+		exitCh   <-chan struct{}
+	)
 	if worktreeID != "" {
 		childPID, exitCh, err = watchSpawnWorktree(logDir, worktreeID, args)
 	} else {
 		childPID, exitCh, err = watchSpawnBackground(logDir, args)
 	}
+
 	if err != nil {
 		return fmt.Errorf("failed to start background process: %w", err)
 	}
 
 	// Wait for process to become ready or fail
 	// Poll for ready file with timeout, also checking for early child exit
-	const startupTimeout = 30 * time.Second
-	const pollInterval = 250 * time.Millisecond
+	const (
+		startupTimeout = 30 * time.Second
+		pollInterval   = 250 * time.Millisecond
+	)
+
 	isReady := func(expectedPID int) bool {
 		if worktreeID != "" {
 			return daemon.IsWorktreeReadyForPID(logDir, worktreeID, expectedPID)
 		}
+
 		return daemon.IsReadyForPID(logDir, expectedPID)
 	}
+
 	isStarted := func(expectedPID int) bool {
 		if worktreeID != "" {
 			return daemon.IsWorktreeStartedForPID(logDir, worktreeID, expectedPID)
 		}
+
 		return daemon.IsStartedForPID(logDir, expectedPID)
 	}
 	if err := watchWaitForReady(exitCh, childPID, isReady, startupTimeout, pollInterval); err != nil {
 		if !stillIndexingAfterTimeout(exitCh, childPID, isStarted) {
 			primary := fmt.Errorf("background process failed to become ready: %w (check logs at %s)", err, logFile)
+
 			return abortBackgroundStart(primary, childPID, exitCh, func() error {
 				return removeProjectDaemonMarkers(logDir, worktreeID, childPID)
 			})
 		}
+
 		fmt.Printf("Background watcher started (PID %d), initial indexing still in progress\n", childPID)
 	} else {
 		fmt.Printf("Background watcher started (PID %d)\n", childPID)
 	}
+
 	fmt.Printf("Logs: %s\n", logFile)
+
 	if worktreeID != "" {
 		fmt.Printf("Worktree ID: %s\n", worktreeID)
 	}
-	fmt.Printf("\nUse 'grepai watch --status' to check status\n")
-	fmt.Printf("Use 'grepai watch --stop' to stop the watcher\n")
+
+	fmt.Print("\nUse 'grepai watch --status' to check status\n")
+	fmt.Print("Use 'grepai watch --stop' to stop the watcher\n")
+
 	return nil
 }
 
@@ -456,10 +506,12 @@ func initializeStore(ctx context.Context, cfg *config.Config, projectRoot string
 	switch cfg.Store.Backend {
 	case "gob":
 		indexPath := config.GetIndexPath(projectRoot)
+
 		gobStore := store.NewGOBStore(indexPath)
 		if err := gobStore.Load(ctx); err != nil {
 			return nil, fmt.Errorf("failed to load index: %w", err)
 		}
+
 		return gobStore, nil
 	case "postgres":
 		return store.NewPostgresStore(ctx, cfg.Store.Postgres.DSN, projectRoot, cfg.Embedder.GetDimensions(), cfg.Embedder.CacheNamespace())
@@ -468,7 +520,9 @@ func initializeStore(ctx context.Context, cfg *config.Config, projectRoot string
 		if collectionName == "" {
 			collectionName = store.SanitizeCollectionName(projectRoot)
 		}
+
 		namespace := store.QdrantProjectNamespace(cfg.Store.Qdrant.Collection, projectRoot)
+
 		return store.NewQdrantStoreWithNamespace(ctx, cfg.Store.Qdrant.Endpoint, cfg.Store.Qdrant.Port, cfg.Store.Qdrant.UseTLS, collectionName, cfg.Store.Qdrant.APIKey, cfg.Embedder.GetDimensions(), namespace, false)
 	default:
 		return nil, fmt.Errorf("unknown storage backend: %s", cfg.Store.Backend)
@@ -493,6 +547,7 @@ func newRPGRealtimeManager(maxDirtyFiles int) *rpgRealtimeManager {
 	if maxDirtyFiles < 1 {
 		maxDirtyFiles = 1
 	}
+
 	return &rpgRealtimeManager{
 		dirtyFiles:       make(map[string]struct{}),
 		maxDirtyFileSize: maxDirtyFiles,
@@ -504,10 +559,12 @@ func (m *rpgRealtimeManager) MarkFileDirty(filePath string) {
 	defer m.mu.Unlock()
 
 	m.dirtyDerived = true
+
 	m.dirtyPersist = true
 	if filePath != "" {
 		m.dirtyFiles[filePath] = struct{}{}
 	}
+
 	if len(m.dirtyFiles) > m.maxDirtyFileSize {
 		m.forceFull = true
 		m.dirtyFiles = make(map[string]struct{})
@@ -517,18 +574,21 @@ func (m *rpgRealtimeManager) MarkFileDirty(filePath string) {
 func (m *rpgRealtimeManager) MarkPersistDirty() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.dirtyPersist = true
 }
 
 func (m *rpgRealtimeManager) ShouldPersist() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	return m.dirtyPersist
 }
 
 func (m *rpgRealtimeManager) MarkPersisted() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.dirtyPersist = false
 	m.lastPersistRun = time.Now()
 }
@@ -536,6 +596,7 @@ func (m *rpgRealtimeManager) MarkPersisted() {
 func (m *rpgRealtimeManager) ScheduleFullReconcile() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.forceFull = true
 	m.dirtyDerived = true
 }
@@ -557,9 +618,11 @@ func (m *rpgRealtimeManager) NextDerivedBatch(maxBatch int) ([]string, bool) {
 		for f := range m.dirtyFiles {
 			files = append(files, f)
 		}
+
 		m.forceFull = false
 		m.dirtyDerived = false
 		m.dirtyFiles = make(map[string]struct{})
+
 		return files, true
 	}
 
@@ -567,17 +630,21 @@ func (m *rpgRealtimeManager) NextDerivedBatch(maxBatch int) ([]string, bool) {
 	for f := range m.dirtyFiles {
 		files = append(files, f)
 		delete(m.dirtyFiles, f)
+
 		if len(files) >= maxBatch {
 			break
 		}
 	}
+
 	m.dirtyDerived = len(m.dirtyFiles) > 0
+
 	return files, false
 }
 
 func (m *rpgRealtimeManager) MarkDerivedSuccess() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.derivedFailures = 0
 	m.lastDerivedRun = time.Now()
 }
@@ -590,18 +657,22 @@ func (m *rpgRealtimeManager) MarkDerivedFailure(files []string, full bool) int {
 	if full {
 		m.forceFull = true
 	}
+
 	for _, f := range files {
 		if f != "" {
 			m.dirtyFiles[f] = struct{}{}
 		}
 	}
+
 	m.derivedFailures++
+
 	return m.derivedFailures
 }
 
 func (m *rpgRealtimeManager) Snapshot() (dirtyFiles int, dirtyPersist bool, lastDerivedRun, lastPersistRun time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	return len(m.dirtyFiles), m.dirtyPersist, m.lastDerivedRun, m.lastPersistRun
 }
 
@@ -614,6 +685,7 @@ func startRPGRealtimeWorkers(ctx context.Context, mutationFence *watchMutationFe
 		derivedTicker := time.NewTicker(time.Duration(watchCfg.RPGDerivedDebounceMs) * time.Millisecond)
 		persistTicker := time.NewTicker(time.Duration(watchCfg.RPGPersistIntervalMs) * time.Millisecond)
 		reconcileTicker := time.NewTicker(time.Duration(watchCfg.RPGFullReconcileIntervalSec) * time.Second)
+
 		defer derivedTicker.Stop()
 		defer persistTicker.Stop()
 		defer reconcileTicker.Stop()
@@ -634,7 +706,9 @@ func startRPGRealtimeWorkers(ctx context.Context, mutationFence *watchMutationFe
 				}
 
 				start := time.Now()
+
 				var err error
+
 				mode := "incremental"
 				if full {
 					mode = "full"
@@ -649,6 +723,7 @@ func startRPGRealtimeWorkers(ctx context.Context, mutationFence *watchMutationFe
 						manager.ScheduleFullReconcile()
 						log.Printf("rpg_full_reconcile_triggered=true project=%s reason=retry_threshold failures=%d", projectLabel, failures)
 					}
+
 					dirtyCount, _, _, _ := manager.Snapshot()
 					log.Printf("Warning: rpg_derived_refresh_ms=%d project=%s mode=%s changed_files=%d rpg_dirty_files_count=%d err=%v",
 						time.Since(start).Milliseconds(),
@@ -658,6 +733,7 @@ func startRPGRealtimeWorkers(ctx context.Context, mutationFence *watchMutationFe
 						dirtyCount,
 						err,
 					)
+
 					continue
 				}
 
@@ -680,15 +756,19 @@ func startRPGRealtimeWorkers(ctx context.Context, mutationFence *watchMutationFe
 				start := time.Now()
 				if err := rpgStore.Persist(workerCtx); err != nil {
 					log.Printf("Warning: rpg_persist_ms=%d project=%s err=%v", time.Since(start).Milliseconds(), projectLabel, err)
+
 					continue
 				}
+
 				manager.MarkPersisted()
 
 				_, _, lastDerived, _ := manager.Snapshot()
+
 				lagMs := int64(0)
 				if !lastDerived.IsZero() {
 					lagMs = time.Since(lastDerived).Milliseconds()
 				}
+
 				log.Printf("rpg_persist_ms=%d project=%s persist_lag_ms=%d", time.Since(start).Milliseconds(), projectLabel, lagMs)
 			}
 		}
@@ -700,6 +780,7 @@ func runWatchLoop(ctx context.Context, st store.VectorStore, symbolStore *trace.
 	// Handle signals
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
 	loopStopCh := daemon.StopChannel()
 
 	if !isBackgroundChild {
@@ -719,9 +800,11 @@ func runWatchLoop(ctx context.Context, st store.VectorStore, symbolStore *trace.
 		if err := st.Persist(ctx); err != nil {
 			log.Printf("Warning: failed to persist index on shutdown: %v", err)
 		}
+
 		if err := symbolStore.Persist(ctx); err != nil {
 			log.Printf("Warning: failed to persist symbol index on shutdown: %v", err)
 		}
+
 		return nil
 	}
 
@@ -734,16 +817,19 @@ func runWatchLoop(ctx context.Context, st store.VectorStore, symbolStore *trace.
 			} else {
 				log.Println("Shutting down...")
 			}
+
 			return persistAndExit()
 
 		case <-loopStopCh:
 			log.Println("Stop file detected, shutting down...")
+
 			return persistAndExit()
 
 		case <-persistTicker.C:
 			if err := st.Persist(ctx); err != nil {
 				log.Printf("Warning: failed to persist index: %v", err)
 			}
+
 			if err := symbolStore.Persist(ctx); err != nil {
 				log.Printf("Warning: failed to persist symbol index: %v", err)
 			}
@@ -753,6 +839,7 @@ func runWatchLoop(ctx context.Context, st store.VectorStore, symbolStore *trace.
 
 		case err := <-w.Errors():
 			_ = persistAndExit()
+
 			return fmt.Errorf("filesystem watcher failed for %s: %w", projectRoot, err)
 		}
 	}
@@ -779,12 +866,15 @@ func refreshLastIndexTimeAfterScan(cfg *config.Config, projectRoot string, stats
 	if stats == nil || cfg == nil {
 		return
 	}
+
 	if stats.FilesIndexed == 0 && stats.ChunksCreated == 0 && !cfg.Watch.LastIndexTime.IsZero() {
 		return
 	}
+
 	if scanStartedAt.IsZero() {
 		scanStartedAt = time.Now()
 	}
+
 	cfg.Watch.LastIndexTime = scanStartedAt
 }
 
@@ -799,21 +889,27 @@ func persistLastIndexTime(projectRoot string, memCfg *config.Config, lastIndexTi
 	if memCfg == nil || projectRoot == "" || lastIndexTime.IsZero() {
 		return
 	}
+
 	if config.Exists(projectRoot) {
 		onDisk, err := config.Load(projectRoot)
 		if err != nil {
 			log.Printf("Warning: failed to reload config to persist last_index_time for %s: %v", projectRoot, err)
+
 			return
 		}
+
 		if onDisk.Watch.LastIndexTime.Equal(lastIndexTime) {
 			return
 		}
+
 		onDisk.Watch.LastIndexTime = lastIndexTime
 		if err := onDisk.Save(projectRoot); err != nil {
 			log.Printf("Warning: failed to save last_index_time for %s: %v", projectRoot, err)
 		}
+
 		return
 	}
+
 	if err := memCfg.Save(projectRoot); err != nil {
 		log.Printf("Warning: failed to save config for %s: %v", projectRoot, err)
 	}
@@ -827,8 +923,10 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 		log.Println("Performing initial scan...")
 	}
 
-	var stats *indexer.IndexStats
-	var err error
+	var (
+		stats *indexer.IndexStats
+		err   error
+	)
 	if !isBackgroundChild {
 		stats, err = idx.IndexAllWithBatchProgress(ctx,
 			func(info indexer.ProgressInfo) {
@@ -846,6 +944,7 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 				}
 			},
 		)
+
 		watchProgressOutput.clear()
 		fmt.Println()
 	} else {
@@ -863,6 +962,7 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 	if err != nil {
 		return nil, fmt.Errorf("initial indexing failed: %w", err)
 	}
+
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -893,6 +993,7 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 	} else {
 		log.Println("Checking symbol index...")
 	}
+
 	symbolCount := 0
 	files := stats.ScannedFiles
 	hashedFiles := stats.HashedFiles
@@ -901,6 +1002,7 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+
 		ext := strings.ToLower(filepath.Ext(file.Path))
 		if !isTracedLanguage(ext, tracedLanguages) {
 			continue
@@ -921,21 +1023,26 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 		}
 
 		var fileInfo *indexer.FileInfo
+
 		if hashedFiles != nil {
 			if fi, ok := hashedFiles[file.Path]; ok {
 				copied := fi
 				fileInfo = &copied
 			}
 		}
+
 		if fileInfo == nil {
 			scanned, err := scanner.ScanFile(file.Path)
 			if err != nil {
 				log.Printf("Warning: failed to scan %s for symbols: %v", file.Path, err)
+
 				continue
 			}
+
 			if scanned == nil {
 				continue
 			}
+
 			fileInfo = scanned
 		}
 
@@ -945,6 +1052,7 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 		// grammar, expanded regex patterns, bug-fixed query) needs to
 		// re-process unchanged files to surface the improved symbols.
 		existingHash, hashOK := symbolStore.GetFileContentHash(fileInfo.Path)
+
 		existingVersion, versionOK := symbolStore.GetFileExtractorVersion(fileInfo.Path)
 		if hashOK && versionOK && existingHash == fileInfo.Hash && existingVersion == extractor.Version() {
 			continue
@@ -955,32 +1063,40 @@ func runInitialScan(ctx context.Context, idx *indexer.Indexer, scanner *indexer.
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+
 			log.Printf("Warning: failed to extract symbols from %s: %v", fileInfo.Path, err)
+
 			continue
 		}
+
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+
 		if err := symbolStore.SaveFileWithSignature(ctx, fileInfo.Path, fileInfo.Hash, extractor.Version(), symbols, refs); err != nil {
 			log.Printf("Warning: failed to save symbols for %s: %v", fileInfo.Path, err)
 		}
+
 		symbolCount += len(symbols)
 	}
+
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+
 	if err := symbolStore.Persist(ctx); err != nil {
 		log.Printf("Warning: failed to persist symbol index: %v", err)
 	}
+
 	if !isBackgroundChild {
 		if symbolCount == 0 {
-			fmt.Printf("Symbol index unchanged (0 symbols extracted)\n")
+			fmt.Print("Symbol index unchanged (0 symbols extracted)\n")
 		} else {
 			fmt.Printf("Symbol index built: %d symbols extracted\n", symbolCount)
 		}
 	} else {
 		if symbolCount == 0 {
-			log.Printf("Symbol index unchanged (0 symbols extracted)")
+			log.Print("Symbol index unchanged (0 symbols extracted)")
 		} else {
 			log.Printf("Symbol index built: %d symbols extracted", symbolCount)
 		}
@@ -1020,8 +1136,10 @@ func discoverWorktreesForWatch(projectRoot string) []string {
 		// edits .gitignore), which is not free to undo. Skipping a pass is:
 		// the next successful load resumes discovery.
 		log.Printf("Warning: skipping worktree discovery: failed to load config for %s: %v", projectRoot, err)
+
 		return nil
 	}
+
 	if !cfg.Watch.WorktreeDiscoveryEnabled() {
 		return nil
 	}
@@ -1030,17 +1148,20 @@ func discoverWorktreesForWatch(projectRoot string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", projectRoot, "worktree", "list", "--porcelain")
+	cmd := exec.CommandContext(ctx, "git", "-C", projectRoot, "worktree", "list", "--porcelain") //nolint:gosec // G204: git, with the path of the local checkout
+
 	output, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
 
 	var worktrees []string
+
 	seen := make(map[string]bool)
-	for _, line := range strings.Split(string(output), "\n") {
-		if strings.HasPrefix(line, "worktree ") {
-			wtPath := strings.TrimPrefix(line, "worktree ")
+
+	for line := range strings.SplitSeq(string(output), "\n") {
+		if after, ok := strings.CutPrefix(line, "worktree "); ok {
+			wtPath := after
 			wtPathCanonical := canonicalPath(wtPath)
 			// Skip the main worktree itself
 			if wtPathCanonical == projectRootCanonical {
@@ -1050,6 +1171,7 @@ func discoverWorktreesForWatch(projectRoot string) []string {
 			if seen[wtPathCanonical] {
 				continue
 			}
+
 			seen[wtPathCanonical] = true
 			// Auto-init .grepai/ where none exists yet (FindProjectRoot does
 			// this when called from within the worktree, but we're not in it,
@@ -1060,13 +1182,17 @@ func discoverWorktreesForWatch(projectRoot string) []string {
 				// Auto-init from main
 				if initErr := config.AutoInitWorktree(wtPathCanonical, projectRootCanonical); initErr != nil {
 					log.Printf("Warning: failed to auto-init worktree %s: %v", wtPathCanonical, initErr)
+
 					continue
 				}
+
 				log.Printf("Auto-initialized worktree: %s", wtPathCanonical)
 			}
+
 			worktrees = append(worktrees, wtPathCanonical)
 		}
 	}
+
 	return worktrees
 }
 
@@ -1074,9 +1200,11 @@ func canonicalPath(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
+
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
+
 	return filepath.Clean(path)
 }
 
@@ -1084,6 +1212,7 @@ func buildFrameworkRegistry(cfg *config.Config, projectRoot string) *framework.P
 	// node_path comes from the project config, which may ship with a cloned
 	// repository: never execute a file that the repository itself provides.
 	roots := append([]string{projectRoot}, framework.RepositoryRoots(projectRoot)...)
+
 	nodePath, err := framework.ValidateNodePath(cfg.Framework.NodePath, roots...)
 	if err != nil {
 		nodePath = framework.DefaultNodePath
@@ -1145,6 +1274,7 @@ func runProjectWatchWithWriterLock(projectRoot string, run func(canonicalRoot st
 			err = fmt.Errorf("failed to release writer lock for project %s: %w", writerLock.ProjectRoot(), closeErr)
 		}
 	}()
+
 	return run(writerLock.ProjectRoot())
 }
 
@@ -1155,6 +1285,7 @@ type watchProjectStartupWiring struct {
 
 func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot string, emb embedder.Embedder, isBackgroundChild bool, onReady func(), onEvent watchEventObserver, onScan func(current, total int, file string), onEmbed func(info indexer.BatchProgressInfo), onRPG func(step string, current, total int), onActivity watchActivityObserver, onStats watchStatsObserver, onFatal func(), mutationFence *watchMutationFence, startupWiring ...watchProjectStartupWiring) (resultErr error) {
 	var fatalOnce sync.Once
+
 	notifyFatal := func() {
 		fatalOnce.Do(func() {
 			if onFatal != nil {
@@ -1162,17 +1293,21 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 			}
 		})
 	}
+
 	startupCtx, finishStartup, err := mutationFence.admit(ctx)
 	if err != nil {
 		if isFatalWatcherError(err) {
 			mutationFence.failWithCause(err, nil, notifyFatal)
 		}
+
 		return err
 	}
+
 	defer func() {
 		if cause := context.Cause(startupCtx); isFatalWatcherError(cause) {
 			resultErr = cause
 		}
+
 		if isFatalWatcherError(resultErr) {
 			mutationFence.failWithCause(resultErr, nil, notifyFatal)
 		}
@@ -1184,6 +1319,7 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 	if err != nil {
 		return fmt.Errorf("failed to load config for %s: %w", projectRoot, err)
 	}
+
 	if err := startupCtx.Err(); err != nil {
 		return context.Cause(startupCtx)
 	}
@@ -1195,12 +1331,15 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 	if len(startupWiring) > 0 && startupWiring[0].initializeStore != nil {
 		storeInitializer = startupWiring[0].initializeStore
 	}
+
 	st, err := storeInitializer(startupCtx, cfg, projectRoot)
 	if err != nil {
 		return err
 	}
+
 	abortStores := false
 	defer func() { closeWithMutationFence(ctx, mutationFence, &abortStores, st.Close) }()
+
 	if err := startupCtx.Err(); err != nil {
 		return context.Cause(startupCtx)
 	}
@@ -1210,12 +1349,15 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 		if cause := context.Cause(startupCtx); isFatalWatcherError(cause) {
 			return cause
 		}
+
 		return err
 	}
 	defer func() { closeWithMutationFence(ctx, mutationFence, &abortStores, runtime.symbolStore.Close) }()
+
 	if runtime.rpgStore != nil {
 		defer func() { closeWithMutationFence(ctx, mutationFence, &abortStores, runtime.rpgStore.Close) }()
 	}
+
 	if err := startupCtx.Err(); err != nil {
 		return context.Cause(startupCtx)
 	}
@@ -1225,14 +1367,18 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 		if cause := context.Cause(startupCtx); isFatalWatcherError(cause) {
 			return cause
 		}
+
 		return err
 	}
+
 	if cause := context.Cause(startupCtx); isFatalWatcherError(cause) {
 		return cause
 	}
+
 	if err := runtime.persistInitialIndex(startupCtx); err != nil {
 		log.Printf("Warning: %v", err)
 	}
+
 	if cause := context.Cause(startupCtx); isFatalWatcherError(cause) {
 		return cause
 	}
@@ -1240,15 +1386,20 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 	if len(startupWiring) > 0 && startupWiring[0].beforeWatcherRegistration != nil {
 		startupWiring[0].beforeWatcherRegistration(startupCtx)
 	}
+
 	if err := startupCtx.Err(); err != nil {
 		return context.Cause(startupCtx)
 	}
+
 	w, err := watcher.NewWatcher(projectRoot, runtime.ignoreMatcher, cfg.Watch.DebounceMs)
 	if err != nil {
 		abortStores = isFatalWatcherError(err)
+
 		return fmt.Errorf("failed to initialize watcher for %s: %w", projectRoot, err)
 	}
+
 	w.WithSupportedExtensions(runtime.scanner.IsSupported)
+
 	abortWatcherClose := false
 	defer func() {
 		if !abortWatcherClose {
@@ -1259,30 +1410,39 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 	if err := w.Start(ctx); err != nil {
 		abortStores = isFatalWatcherError(err)
 		abortWatcherClose = abortStores
+
 		return fmt.Errorf("failed to start watcher for %s: %w", projectRoot, err)
 	}
+
 	if !mutationFence.addWatcher(w) {
 		abortStores = true
 		abortWatcherClose = true
+
 		w.Abort()
+
 		return fmt.Errorf("watcher failed before event admission for %s: %w", projectRoot, errWatchMutationAdmissionClosed)
 	}
 	defer mutationFence.removeWatcher(w)
+
 	finishStartup()
 
 	if err := mutationFence.ready(func() error {
 		if onReady != nil {
 			onReady()
 		}
+
 		return nil
 	}); err != nil {
 		abortWatcherClose = true
 		abortStores = true
+
 		fatalErr := err
 		if !isFatalWatcherError(fatalErr) {
 			fatalErr = &watcher.FatalError{Operation: "publish watcher readiness", Path: projectRoot, Cause: err}
 		}
+
 		mutationFence.failWithCause(fatalErr, w.Abort, notifyFatal)
+
 		return fmt.Errorf("watcher failed before readiness for %s: %w", projectRoot, fatalErr)
 	}
 
@@ -1290,6 +1450,7 @@ func watchProjectWithEventObserverAndFence(ctx context.Context, projectRoot stri
 	err = runProjectWatchLoopWithFence(ctx, st, runtime.symbolStore, w, runtime.idx, runtime.scanner, runtime.extractor, runtime.rpgEncoder, runtime.rpgStore, runtime.tracedLanguages, projectRoot, cfg, onEvent, onActivity, onStats, notifyFatal, mutationFence, runtime.processor)
 	abortStores = isFatalWatcherError(err)
 	abortWatcherClose = abortStores
+
 	return err
 }
 
@@ -1299,6 +1460,7 @@ func emitInitialStatsSnapshot(ctx context.Context, vectorStore store.VectorStore
 	}
 
 	var delta watchStatsDelta
+
 	hasSnapshot := false
 
 	if vectorStore != nil {
@@ -1334,49 +1496,64 @@ func runProjectWatchLoop(ctx context.Context, st store.VectorStore, symbolStore 
 		return errWatchMutationAdmissionClosed
 	}
 	defer mutationFence.removeWatcher(w)
+
 	return runProjectWatchLoopWithFence(ctx, st, symbolStore, w, idx, scanner, extractor, rpgEncoder, rpgStore, tracedLanguages, projectRoot, cfg, onEvent, onActivity, onStats, onFatal, mutationFence, processors...)
 }
 
 func runProjectWatchLoopWithFence(ctx context.Context, st store.VectorStore, symbolStore *trace.GOBSymbolStore, w watchSource, idx *indexer.Indexer, scanner *indexer.Scanner, extractor *trace.RegexExtractor, rpgEncoder *rpg.RPGEncoder, rpgStore rpg.RPGStore, tracedLanguages []string, projectRoot string, cfg *config.Config, onEvent watchEventObserver, onActivity watchActivityObserver, onStats watchStatsObserver, onFatal func(), mutationFence *watchMutationFence, processors ...*framework.ProcessorRegistry) error {
 	persistTicker := time.NewTicker(30 * time.Second)
 	defer persistTicker.Stop()
+
 	fatalMonitorCtx, stopFatalMonitor := context.WithCancel(ctx)
 	fatalMonitorDone := make(chan struct{})
+
 	defer func() {
 		stopFatalMonitor()
 		<-fatalMonitorDone
 	}()
+
 	fatalChan := make(chan error, 1)
+
 	go func() {
 		defer close(fatalMonitorDone)
+
 		select {
 		case <-fatalMonitorCtx.Done():
 			return
 		case err := <-w.Errors():
 			primary := fmt.Errorf("filesystem watcher failed for %s: %w", projectRoot, err)
 			mutationFence.failWithCause(primary, w.Abort, onFatal)
+
 			fatalChan <- primary
 		}
 	}()
 
 	var rpgManager *rpgRealtimeManager
+
 	rpgWorker := completedWatchMutationWorker()
+
 	if rpgEncoder != nil && rpgStore != nil {
 		rpgManager = newRPGRealtimeManager(cfg.Watch.RPGMaxDirtyFilesPerBatch)
 		rpgWorker = startRPGRealtimeWorkers(ctx, mutationFence, projectRoot, symbolStore, rpgEncoder, rpgStore, cfg.Watch, rpgManager)
 	}
+
 	persistAndShutdown := func() {
 		mutationFence.cleanup(ctx, func() {
 			<-rpgWorker.done
+
 			persisted := true
 			if err := st.Persist(ctx); err != nil {
 				persisted = false
+
 				log.Printf("Warning: failed to persist index on shutdown for %s: %v", projectRoot, err)
 			}
+
 			if err := symbolStore.Persist(ctx); err != nil {
 				persisted = false
+
 				log.Printf("Warning: failed to persist symbol index on shutdown for %s: %v", projectRoot, err)
 			}
+
 			if rpgStore != nil {
 				if err := rpgStore.Persist(ctx); err != nil {
 					log.Printf("Warning: failed to persist RPG graph on shutdown for %s: %v", projectRoot, err)
@@ -1398,19 +1575,25 @@ func runProjectWatchLoopWithFence(ctx context.Context, st store.VectorStore, sym
 		case <-ctx.Done():
 			if cause := context.Cause(ctx); isFatalWatcherError(cause) {
 				mutationFence.failWithCause(cause, w.Abort, onFatal)
+
 				return cause
 			}
+
 			persistAndShutdown()
+
 			return nil
 
 		case <-persistTicker.C:
 			if err := persistProjectPeriodically(ctx, mutationFence, st, symbolStore, rpgStore, projectRoot, cfg); err != nil {
 				if ctx.Err() != nil {
 					persistAndShutdown()
+
 					return nil
 				}
+
 				primary := fmt.Errorf("filesystem watcher failed during periodic persistence for %s: %w", projectRoot, err)
 				mutationFence.failWithCause(primary, w.Abort, onFatal)
+
 				return primary
 			}
 
@@ -1419,14 +1602,18 @@ func runProjectWatchLoopWithFence(ctx context.Context, st store.VectorStore, sym
 				if onEvent != nil {
 					onEvent(projectRoot, event)
 				}
+
 				handleFileEvent(eventCtx, idx, scanner, extractor, symbolStore, rpgEncoder, st, tracedLanguages, projectRoot, cfg, rpgManager, event, onActivity, onStats, processors...)
 			}); err != nil {
 				if ctx.Err() != nil {
 					persistAndShutdown()
+
 					return nil
 				}
+
 				primary := fmt.Errorf("filesystem watcher failed during event admission for %s: %w", projectRoot, err)
 				mutationFence.failWithCause(primary, w.Abort, onFatal)
+
 				return primary
 			}
 
@@ -1438,9 +1625,10 @@ func runProjectWatchLoopWithFence(ctx context.Context, st store.VectorStore, sym
 
 type watchProjectRunner func(ctx context.Context, projectRoot string, emb embedder.Embedder, isBackgroundChild bool, onReady func()) error
 
-func startProjectWatch(g *errgroup.Group, gCtx context.Context, projectRoot string, emb embedder.Embedder, makeOnReady func() func(), startFn watchProjectRunner) {
+func startProjectWatch(gCtx context.Context, g *errgroup.Group, projectRoot string, emb embedder.Embedder, makeOnReady func() func(), startFn watchProjectRunner) {
 	g.Go(func() error {
 		onReady := makeOnReady()
+
 		return startFn(gCtx, projectRoot, emb, true, onReady)
 	})
 }
@@ -1455,6 +1643,7 @@ func waitForProjectsReady(ctx context.Context, total int, readyCh <-chan struct{
 			return ctx.Err()
 		}
 	}
+
 	return nil
 }
 
@@ -1507,8 +1696,10 @@ func withWatchSupervisorInitialLinkedWorktrees(linked []string) dynamicWatchSupe
 	return func(cfg *dynamicWatchSupervisorConfig) {
 		if linked == nil {
 			cfg.initialLinkedWorktree = nil
+
 			return
 		}
+
 		cfg.initialLinkedWorktree = append([]string(nil), linked...)
 	}
 }
@@ -1662,22 +1853,31 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+
 	if cfg.discoverWorktrees == nil {
 		cfg.discoverWorktrees = discoverWorktreesForWatch
 	}
+
 	if cfg.mutationFence == nil {
 		cfg.mutationFence = newWatchMutationFence()
 	}
+
 	mutationFence := cfg.mutationFence
+
 	var readinessMu sync.Mutex
+
 	fatalObserved := false
 	fatalObserver := cfg.fatalObserver
+
 	var fatalOnce sync.Once
+
 	cfg.fatalObserver = func() {
 		fatalOnce.Do(func() {
 			readinessMu.Lock()
 			defer readinessMu.Unlock()
+
 			fatalObserved = true
+
 			if fatalObserver != nil {
 				fatalObserver()
 			}
@@ -1701,12 +1901,15 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 			if onEvent != nil {
 				observer = watchEventObserver(onEvent)
 			}
+
 			return watchProjectWithEventObserverAndFence(ctx, projectRoot, emb, isBackgroundChild, onReady, observer, onScan, onEmbed, onRPG, onActivity, onStats, cfg.fatalObserver, mutationFence)
 		}
 	}
+
 	if cfg.reconcileInterval <= 0 {
 		cfg.reconcileInterval = worktreeReconcileInterval
 	}
+
 	if cfg.retryBackoff == nil {
 		cfg.retryBackoff = computeWatchSessionRetryBackoff
 	}
@@ -1719,13 +1922,16 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 	desired := buildWatchDesiredProjects(mainRoot, initialLinked)
 	initialRoots := make(map[string]bool, len(desired))
 	initialReady := make(map[string]bool, len(desired))
+
 	countAsInitialReady := cfg.initialReadySelector
 	for root := range desired {
 		if countAsInitialReady != nil && !countAsInitialReady(mainRoot, root) {
 			continue
 		}
+
 		initialRoots[root] = true
 	}
+
 	if len(initialRoots) == 0 {
 		initialRoots[canonicalPath(mainRoot)] = true
 	}
@@ -1744,24 +1950,31 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		if !initialRoots[projectRoot] || initialReady[projectRoot] {
 			return nil
 		}
+
 		initialReady[projectRoot] = true
+
 		if cfg.initialReadyObserver == nil {
 			return nil
 		}
+
 		for root := range initialRoots {
 			if !initialReady[root] {
 				return nil
 			}
 		}
+
 		return mutationFence.publishReadiness(func() error {
 			readinessMu.Lock()
 			defer readinessMu.Unlock()
+
 			if fatalObserved {
 				return nil
 			}
+
 			if err := cfg.initialReadyObserver(len(initialRoots)); err != nil {
 				return &watcher.FatalError{Operation: "publish daemon readiness", Path: mainRoot, Cause: err}
 			}
+
 			return nil
 		})
 	}
@@ -1782,6 +1995,7 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		if _, exists := managed[projectRoot]; exists {
 			return
 		}
+
 		nextGeneration++
 		sessionCtx, sessionCancel := context.WithCancel(supervisorCtx)
 		handle := &watchSessionHandle{
@@ -1802,12 +2016,15 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 				if readySent {
 					return
 				}
+
 				readySent = true
+
 				sessionReady <- watchSessionReady{
 					projectRoot: project,
 					generation:  generation,
 				}
 			}
+
 			err := cfg.sessionRunner(
 				sessionCtx,
 				project,
@@ -1824,6 +2041,7 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 			if isFatalWatcherError(err) {
 				mutationFence.failWithCause(err, nil, cfg.fatalObserver)
 			}
+
 			sessionResults <- watchSessionResult{
 				projectRoot: project,
 				generation:  generation,
@@ -1836,16 +2054,14 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		attempt := retryAttempts[projectRoot] + 1
 		retryAttempts[projectRoot] = attempt
 
-		delay := cfg.retryBackoff(attempt)
-		if delay < 0 {
-			delay = 0
-		}
+		delay := max(cfg.retryBackoff(attempt), 0)
 		scheduledRetry[projectRoot] = attempt
 		emitLifecycle(projectRoot, "retrying", fmt.Sprintf("attempt=%d wait=%s", attempt, delay))
 
 		go func(project string, retryAttempt int, waitFor time.Duration) {
 			timer := time.NewTimer(waitFor)
 			defer timer.Stop()
+
 			select {
 			case <-supervisorCtx.Done():
 				return
@@ -1863,12 +2079,15 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 			if nextDesired[root] {
 				continue
 			}
+
 			delete(desired, root)
 			delete(scheduledRetry, root)
 			emitLifecycle(root, "removed", "worktree removed")
+
 			if err := markInitialReady(root); err != nil {
 				return err
 			}
+
 			if handle, ok := managed[root]; ok {
 				handle.markedClose = true
 				handle.cancel()
@@ -1879,10 +2098,12 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 			if desired[root] {
 				continue
 			}
+
 			desired[root] = true
 			emitLifecycle(root, "queued", watchSessionRole(mainRoot, root))
 			startSession(root, false)
 		}
+
 		return nil
 	}
 
@@ -1894,6 +2115,7 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 
 		timeout := time.NewTimer(sessionShutdownTimeout)
 		defer timeout.Stop()
+
 		for len(managed) > 0 {
 			select {
 			case result := <-sessionResults:
@@ -1901,12 +2123,14 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 				if !ok || handle.generation != result.generation {
 					continue
 				}
+
 				delete(managed, result.projectRoot)
 				emitLifecycle(result.projectRoot, "stopped", stopNote)
 			case <-timeout.C:
 				for root := range managed {
 					emitLifecycle(root, "stopped", "shutdown timeout")
 				}
+
 				return
 			}
 		}
@@ -1917,14 +2141,18 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		if !ok || handle.generation != result.generation {
 			return false, nil
 		}
+
 		delete(managed, result.projectRoot)
+
 		if handle.markedClose {
 			if desired[result.projectRoot] {
 				emitLifecycle(result.projectRoot, "queued", watchSessionRole(mainRoot, result.projectRoot))
 				startSession(result.projectRoot, false)
 			}
+
 			return false, nil
 		}
+
 		if !desired[result.projectRoot] {
 			return false, nil
 		}
@@ -1933,34 +2161,46 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		if shuttingDown && (result.err == nil || errors.Is(result.err, context.Canceled)) {
 			if result.projectRoot == mainRoot {
 				shutdownSessions("context canceled")
+
 				return true, nil
 			}
+
 			return false, nil
 		}
+
 		if result.err == nil || errors.Is(result.err, context.Canceled) {
 			if result.projectRoot == mainRoot {
 				supervisorCancel(nil)
 				shutdownSessions("main session stopped")
-				return true, fmt.Errorf("main watch session stopped unexpectedly")
+
+				return true, errors.New("main watch session stopped unexpectedly")
 			}
+
 			emitLifecycle(result.projectRoot, "error", "session stopped unexpectedly")
 			scheduleRetry(result.projectRoot)
+
 			return false, nil
 		}
+
 		if isFatalWatcherError(result.err) {
 			emitLifecycle(result.projectRoot, "error", result.err.Error())
 			supervisorCancel(result.err)
 			shutdownSessions("filesystem watcher failed")
+
 			return true, result.err
 		}
+
 		if result.projectRoot == mainRoot {
 			emitLifecycle(result.projectRoot, "error", result.err.Error())
 			supervisorCancel(nil)
 			shutdownSessions("main session failed")
+
 			return true, result.err
 		}
+
 		emitLifecycle(result.projectRoot, "error", result.err.Error())
 		scheduleRetry(result.projectRoot)
+
 		return false, nil
 	}
 
@@ -1976,6 +2216,7 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 		select {
 		case <-supervisorCtx.Done():
 			shutdownSessions("context canceled")
+
 			return nil
 		case <-reconcileTicker.C:
 			nextDesired := buildWatchDesiredProjects(mainRoot, cfg.discoverWorktrees(mainRoot))
@@ -1983,8 +2224,10 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 				mutationFence.failWithCause(err, nil, cfg.fatalObserver)
 				supervisorCancel(err)
 				shutdownSessions("readiness publication failed")
+
 				return err
 			}
+
 			if cfg.scopeObserver != nil {
 				cfg.scopeObserver(len(desired))
 			}
@@ -1995,26 +2238,33 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 				if done, err := handleSessionResult(result); done {
 					return err
 				}
+
 				sessionReady <- readyMsg
+
 				continue
 			default:
 			}
+
 			handle, ok := managed[readyMsg.projectRoot]
 			if !ok || handle.generation != readyMsg.generation {
 				continue
 			}
+
 			if handle.ready {
 				continue
 			}
+
 			handle.ready = true
 			retryAttempts[readyMsg.projectRoot] = 0
 			delete(scheduledRetry, readyMsg.projectRoot)
 			emitLifecycle(readyMsg.projectRoot, "running", "steady")
+
 			if handle.initial {
 				if err := markInitialReady(readyMsg.projectRoot); err != nil {
 					mutationFence.failWithCause(err, nil, cfg.fatalObserver)
 					supervisorCancel(err)
 					shutdownSessions("readiness publication failed")
+
 					return err
 				}
 			}
@@ -2026,13 +2276,16 @@ func runDynamicWatchSupervisor(ctx context.Context, mainRoot string, emb embedde
 			if !desired[retrySignal.projectRoot] {
 				continue
 			}
+
 			expectedAttempt, ok := scheduledRetry[retrySignal.projectRoot]
 			if !ok || expectedAttempt != retrySignal.attempt {
 				continue
 			}
+
 			if _, alreadyRunning := managed[retrySignal.projectRoot]; alreadyRunning {
 				continue
 			}
+
 			delete(scheduledRetry, retrySignal.projectRoot)
 			emitLifecycle(retrySignal.projectRoot, "queued", watchSessionRole(mainRoot, retrySignal.projectRoot))
 			startSession(retrySignal.projectRoot, false)
@@ -2044,14 +2297,17 @@ func buildWatchDesiredProjects(mainRoot string, linked []string) map[string]bool
 	desired := map[string]bool{
 		canonicalPath(mainRoot): true,
 	}
+
 	mainCanonical := canonicalPath(mainRoot)
 	for _, root := range linked {
 		canonical := canonicalPath(root)
 		if canonical == mainCanonical {
 			continue
 		}
+
 		desired[canonical] = true
 	}
+
 	return desired
 }
 
@@ -2060,7 +2316,9 @@ func sortedWatchProjectRoots(projects map[string]bool) []string {
 	for root := range projects {
 		roots = append(roots, root)
 	}
-	sort.Strings(roots)
+
+	slices.Sort(roots)
+
 	return roots
 }
 
@@ -2068,6 +2326,7 @@ func computeWatchSessionRetryBackoff(attempt int) time.Duration {
 	if attempt < 1 {
 		attempt = 1
 	}
+
 	delay := time.Second
 	for i := 1; i < attempt; i++ {
 		delay *= 2
@@ -2075,9 +2334,11 @@ func computeWatchSessionRetryBackoff(attempt int) time.Duration {
 			return maxSessionRetryBackoff
 		}
 	}
+
 	if delay > maxSessionRetryBackoff {
 		return maxSessionRetryBackoff
 	}
+
 	return delay
 }
 
@@ -2085,6 +2346,7 @@ func watchSessionRole(mainRoot, projectRoot string) string {
 	if canonicalPath(mainRoot) == canonicalPath(projectRoot) {
 		return "primary"
 	}
+
 	return "linked"
 }
 
@@ -2096,14 +2358,18 @@ func runWatchForeground() error {
 	isBackgroundChild := os.Getenv("GREPAI_BACKGROUND") == "1"
 
 	// If running in background, determine log directory and write PID file
-	var logDir string
-	var worktreeID string
+	var (
+		logDir     string
+		worktreeID string
+	)
+
 	if isBackgroundChild {
 		// Configure structured logging with timestamps for daemon mode
 		log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
 		log.SetPrefix("[grepai-watch] ")
 
 		var err error
+
 		logDir = watchLogDir
 		if logDir == "" {
 			logDir, err = daemon.GetDefaultLogDir()
@@ -2142,6 +2408,7 @@ func runWatchForeground() error {
 			if err := removeProjectReadyMarker(logDir, worktreeID); err != nil {
 				log.Printf("Warning: failed to remove ready file on exit: %v", err)
 			}
+
 			if worktreeID != "" {
 				if err := daemon.RemoveWorktreePIDFile(logDir, worktreeID); err != nil {
 					log.Printf("Warning: failed to remove PID file on exit: %v", err)
@@ -2170,6 +2437,7 @@ func runWatchForeground() error {
 		fmt.Printf("Starting grepai watch in %s\n", projectRoot)
 		fmt.Printf("Provider: %s (%s)\n", cfg.Embedder.Provider, cfg.Embedder.Model)
 		fmt.Printf("Backend: %s\n", cfg.Store.Backend)
+
 		if cfg.RPG.Enabled {
 			fmt.Printf("RPG: enabled (feature_mode: %s, llm: %s/%s)\n", cfg.RPG.FeatureMode, cfg.RPG.LLMProvider, cfg.RPG.LLMModel)
 		} else {
@@ -2179,10 +2447,11 @@ func runWatchForeground() error {
 		log.Printf("Starting grepai watch in %s", projectRoot)
 		log.Printf("Provider: %s (%s)", cfg.Embedder.Provider, cfg.Embedder.Model)
 		log.Printf("Backend: %s", cfg.Store.Backend)
+
 		if cfg.RPG.Enabled {
 			log.Printf("RPG: enabled (feature_mode: %s, llm: %s/%s)", cfg.RPG.FeatureMode, cfg.RPG.LLMProvider, cfg.RPG.LLMModel)
 		} else {
-			log.Printf("RPG: disabled")
+			log.Print("RPG: disabled")
 		}
 	}
 
@@ -2208,6 +2477,7 @@ func runWatchForeground() error {
 		} else {
 			startedErr = daemon.WriteStartedFile(logDir)
 		}
+
 		if startedErr != nil {
 			return startedErr
 		}
@@ -2215,15 +2485,18 @@ func runWatchForeground() error {
 
 	// Discover linked worktrees (only from main worktree) for initial ready semantics.
 	linkedWorktrees := discoverWorktreesForWatch(projectRoot)
+
 	initialTotalProjects := 1 + len(linkedWorktrees)
 	if len(linkedWorktrees) > 0 {
 		if !isBackgroundChild {
 			fmt.Printf("Detected %d linked worktree(s), watching all:\n", len(linkedWorktrees))
+
 			for _, wt := range linkedWorktrees {
 				fmt.Printf("  - %s\n", wt)
 			}
 		} else {
 			log.Printf("Detected %d linked worktree(s), watching all", len(linkedWorktrees))
+
 			for _, wt := range linkedWorktrees {
 				log.Printf("  - %s", wt)
 			}
@@ -2232,6 +2505,7 @@ func runWatchForeground() error {
 
 	// Handle signals at top level
 	sigChan := make(chan os.Signal, 1)
+
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigChan)
 
@@ -2240,6 +2514,7 @@ func runWatchForeground() error {
 	defer watchCancel()
 
 	stopCh := daemon.StopChannel()
+
 	go func() {
 		select {
 		case <-sigChan:
@@ -2248,6 +2523,7 @@ func runWatchForeground() error {
 			} else {
 				log.Println("Shutting down...")
 			}
+
 			watchCancel()
 		case <-stopCh:
 			log.Println("Stop file detected, shutting down...")
@@ -2257,8 +2533,10 @@ func runWatchForeground() error {
 	}()
 
 	var initialReadyOnce sync.Once
+
 	initialReadyObserver := func(totalProjects int) error {
 		var readyErr error
+
 		initialReadyOnce.Do(func() {
 			if isBackgroundChild {
 				if worktreeID != "" {
@@ -2266,30 +2544,40 @@ func runWatchForeground() error {
 				} else {
 					readyErr = daemon.WriteReadyFile(logDir)
 				}
+
 				if readyErr != nil {
 					readyErr = fmt.Errorf("failed to write ready file: %w", readyErr)
 				}
+
 				return
 			}
+
 			if totalProjects <= 1 {
 				fmt.Println("\nWatching for changes... (Press Ctrl+C to stop)")
+
 				return
 			}
+
 			fmt.Printf("\nWatching %d projects for changes... (Press Ctrl+C to stop)\n", totalProjects)
 		})
+
 		return readyErr
 	}
 
 	printLifecycle := func(project, state, note string) {
 		level := strings.ToUpper(state)
+
 		message := fmt.Sprintf("[%s] %s", level, project)
 		if note != "" {
 			message += " - " + note
 		}
+
 		if isBackgroundChild {
 			log.Println(message)
+
 			return
 		}
+
 		fmt.Println(message)
 	}
 
@@ -2327,12 +2615,14 @@ func extractSymbolsWithFramework(ctx context.Context, extractor trace.SymbolExtr
 	if err != nil {
 		return nil, nil, err
 	}
+
 	framework.LogWarningsOnce(result.Warnings)
 
 	inputPath := result.VirtualPath
 	if inputPath == "" {
 		inputPath = filePath
 	}
+
 	inputText := result.Text
 	if inputText == "" {
 		inputText = source
@@ -2345,14 +2635,17 @@ func extractSymbolsWithFramework(ctx context.Context, extractor trace.SymbolExtr
 
 	for i := range symbols {
 		symbols[i].File = filePath
+
 		symbols[i].Line = framework.RemapLine(result.GeneratedToSourceLine, symbols[i].Line)
 		if symbols[i].EndLine > 0 {
 			symbols[i].EndLine = framework.RemapLine(result.GeneratedToSourceLine, symbols[i].EndLine)
 		}
 	}
+
 	for i := range refs {
 		refs[i].File = filePath
 		refs[i].CallerFile = filePath
+
 		refs[i].Line = framework.RemapLine(result.GeneratedToSourceLine, refs[i].Line)
 		if refs[i].CallerLine > 0 {
 			refs[i].CallerLine = framework.RemapLine(result.GeneratedToSourceLine, refs[i].CallerLine)
@@ -2369,17 +2662,22 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 		docs, err := idx.DocumentsUnder(ctx, event.Path)
 		if err != nil {
 			log.Printf("Failed to list indexed files under %s: %v", event.Path, err)
+
 			return
 		}
+
 		for _, doc := range docs {
 			if _, err := os.Stat(filepath.Join(projectRoot, doc)); err == nil {
 				continue // still on disk (the directory came back): keep it
 			}
+
 			handleFileEvent(ctx, idx, scanner, extractor, symbolStore, rpgEncoder, vectorStore, enabledLanguages, projectRoot, cfg, rpgManager, watcher.FileEvent{Type: watcher.EventDelete, Path: doc}, onActivity, onStats, processors...)
 		}
+
 		if len(docs) > 0 {
 			log.Printf("Removed %d indexed files under %s", len(docs), event.Path)
 		}
+
 		return
 	}
 
@@ -2403,14 +2701,17 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 		if eventType == watcher.EventDelete {
 			op = "removing"
 		}
+
 		onActivity(op, event.Path)
 		defer onActivity("steady", "")
 	}
 
 	// Capture previous state for stats delta
-	var oldChunkCount int
-	var oldSymbolCount int
-	var fileExisted bool
+	var (
+		oldChunkCount  int
+		oldSymbolCount int
+		fileExisted    bool
+	)
 
 	if vectorStore != nil {
 		if doc, err := vectorStore.GetDocument(ctx, event.Path); err == nil && doc != nil {
@@ -2418,6 +2719,7 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 			fileExisted = true
 		}
 	}
+
 	if symbolStore != nil {
 		if syms, err := symbolStore.GetSymbolsForFile(ctx, event.Path); err == nil {
 			oldSymbolCount = len(syms)
@@ -2427,11 +2729,14 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 	switch eventType {
 	case watcher.EventCreate, watcher.EventModify:
 		start := time.Now()
+
 		fileInfo, err := scanner.ScanFile(event.Path)
 		if err != nil {
 			log.Printf("Failed to scan %s: %v", event.Path, err)
+
 			return
 		}
+
 		if fileInfo == nil {
 			return // File was skipped (binary, too large, etc.)
 		}
@@ -2439,18 +2744,23 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 		needsReindex, err := idx.NeedsReindex(ctx, fileInfo.Path, fileInfo.Hash)
 		if err != nil {
 			log.Printf("Failed to check reindex status for %s: %v", event.Path, err)
+
 			return
 		}
+
 		if !needsReindex {
 			log.Printf("Skipped unchanged %s", event.Path)
+
 			return
 		}
 
 		chunks, err := idx.IndexFile(ctx, *fileInfo)
 		if err != nil {
 			log.Printf("Failed to index %s: %v", event.Path, err)
+
 			return
 		}
+
 		log.Printf("Indexed %s (%d chunks)", event.Path, chunks)
 
 		// Report stats (files/chunks)
@@ -2462,6 +2772,7 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 			if !fileExisted {
 				delta.FilesIndexed = 1
 			}
+
 			onStats(projectRoot, delta)
 		}
 
@@ -2494,9 +2805,11 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 					if eventType == watcher.EventModify {
 						rpgEventType = "modify"
 					}
+
 					if err := rpgEncoder.HandleFileEvent(ctx, rpgEventType, fileInfo.Path, symbols); err != nil {
 						log.Printf("Warning: failed to update RPG for %s: %v", event.Path, err)
 					}
+
 					if vectorStore != nil {
 						if chunks, err := vectorStore.GetChunksForFile(ctx, fileInfo.Path); err == nil {
 							if err := rpgEncoder.LinkChunksForFile(ctx, fileInfo.Path, chunks); err != nil {
@@ -2504,6 +2817,7 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 							}
 						}
 					}
+
 					if rpgManager != nil {
 						rpgManager.MarkFileDirty(fileInfo.Path)
 						dirtyCount, _, _, _ := rpgManager.Snapshot()
@@ -2520,8 +2834,10 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 
 	case watcher.EventDelete, watcher.EventRename:
 		start := time.Now()
+
 		if err := idx.RemoveFile(ctx, event.Path); err != nil {
 			log.Printf("Failed to remove %s from index: %v", event.Path, err)
+
 			return
 		}
 		// Also remove from symbol index
@@ -2551,21 +2867,17 @@ func handleFileEvent(ctx context.Context, idx *indexer.Indexer, scanner *indexer
 				)
 			}
 		}
+
 		log.Printf("Removed %s from index", event.Path)
 	}
 }
 
 // isTracedLanguage checks if a file extension is in the enabled languages list.
 func isTracedLanguage(ext string, enabledLanguages []string) bool {
-	for _, lang := range enabledLanguages {
-		if ext == lang {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(enabledLanguages, ext)
 }
 
-// printProgress displays a progress bar for indexing
+// printProgress displays a progress bar for indexing.
 func printProgress(current, total int, filePath string) {
 	if total == 0 {
 		return
@@ -2581,6 +2893,7 @@ func printProgress(current, total int, filePath string) {
 
 	// Truncate file path if too long
 	maxPathLen := 35
+
 	displayPath := filePath
 	if len(filePath) > maxPathLen {
 		displayPath = "..." + filePath[len(filePath)-maxPathLen+3:]
@@ -2605,6 +2918,7 @@ func printBatchProgress(info indexer.BatchProgressInfo) {
 func (r *watchProgressRenderer) render(line string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	r.currentLine = line
 	fmt.Printf("\r%s", line)
 }
@@ -2612,6 +2926,7 @@ func (r *watchProgressRenderer) render(line string) {
 func (r *watchProgressRenderer) println(line string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	r.clearLocked()
 	fmt.Println(line)
 	r.redrawLocked()
@@ -2620,6 +2935,7 @@ func (r *watchProgressRenderer) println(line string) {
 func (r *watchProgressRenderer) clear() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	r.clearLocked()
 }
 
@@ -2627,6 +2943,7 @@ func (r *watchProgressRenderer) clearLocked() {
 	if r.currentLine == "" {
 		return
 	}
+
 	fmt.Printf("\r%s\r", strings.Repeat(" ", len(r.currentLine)))
 }
 
@@ -2634,6 +2951,7 @@ func (r *watchProgressRenderer) redrawLocked() {
 	if r.currentLine == "" {
 		return
 	}
+
 	fmt.Printf("\r%s", r.currentLine)
 }
 
@@ -2646,9 +2964,13 @@ func (f *watchPlainLogForwarder) Write(p []byte) (int, error) {
 	// to temporarily clear and then redraw that line.
 	watchProgressOutput.mu.Lock()
 	defer watchProgressOutput.mu.Unlock()
+
 	watchProgressOutput.clearLocked()
+
 	n, err := f.writer.Write(p)
+
 	watchProgressOutput.redrawLocked()
+
 	return n, err
 }
 
@@ -2668,7 +2990,7 @@ func captureWatchPlainLogs() func() {
 	}
 }
 
-// describeRetryReason returns a human-readable description of why a retry is happening
+// describeRetryReason returns a human-readable description of why a retry is happening.
 func describeRetryReason(statusCode int) string {
 	switch {
 	case statusCode == 429:
@@ -2682,15 +3004,16 @@ func describeRetryReason(statusCode int) string {
 	}
 }
 
-// runWorkspaceWatch handles workspace-level watch operations
+// runWorkspaceWatch handles workspace-level watch operations.
 func runWorkspaceWatch(logDir string) error {
 	// Load workspace config
 	wsCfg, err := config.LoadWorkspaceConfig()
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if wsCfg == nil {
-		return fmt.Errorf("no workspaces configured; create one with: grepai workspace create <name>")
+		return errors.New("no workspaces configured; create one with: grepai workspace create <name>")
 	}
 
 	ws, err := wsCfg.GetWorkspace(watchWorkspace)
@@ -2723,6 +3046,7 @@ func runWorkspaceWatch(logDir string) error {
 	if err != nil {
 		return fmt.Errorf("failed to check running status: %w", err)
 	}
+
 	if pid > 0 {
 		return fmt.Errorf("workspace watcher is already running in background (PID %d)\nUse 'grepai watch --workspace %s --stop' to stop it", pid, watchWorkspace)
 	}
@@ -2740,6 +3064,7 @@ func showWorkspaceWatchStatus(logDir string, ws *config.Workspace) error {
 	if pid == 0 {
 		fmt.Printf("Workspace %s: not running\n", ws.Name)
 		fmt.Printf("Log directory: %s\n", logDir)
+
 		return nil
 	}
 
@@ -2748,6 +3073,7 @@ func showWorkspaceWatchStatus(logDir string, ws *config.Workspace) error {
 	fmt.Printf("Log directory: %s\n", logDir)
 	fmt.Printf("Log file: %s\n", daemon.GetWorkspaceLogFile(logDir, ws.Name))
 	fmt.Printf("Projects: %d\n", len(ws.Projects))
+
 	for _, p := range ws.Projects {
 		fmt.Printf("  - %s: %s\n", p.Name, p.Path)
 	}
@@ -2763,23 +3089,29 @@ func stopWorkspaceWatchDaemon(logDir, workspaceName string) error {
 
 	if pid == 0 {
 		fmt.Printf("No background watcher is running for workspace %s\n", workspaceName)
+
 		return nil
 	}
 
 	fmt.Printf("Stopping workspace watcher %s (PID %d)...\n", workspaceName, pid)
+
 	if err := daemon.StopProcess(pid); err != nil {
 		return fmt.Errorf("failed to stop process: %w", err)
 	}
 
 	// Wait for process to stop
-	const shutdownTimeout = 30 * time.Second
-	const pollInterval = 500 * time.Millisecond
+	const (
+		shutdownTimeout = 30 * time.Second
+		pollInterval    = 500 * time.Millisecond
+	)
+
 	deadline := time.Now().Add(shutdownTimeout)
 
 	for time.Now().Before(deadline) {
 		if !daemon.IsProcessRunning(pid) {
 			break
 		}
+
 		time.Sleep(pollInterval)
 	}
 
@@ -2792,6 +3124,7 @@ func stopWorkspaceWatchDaemon(logDir, workspaceName string) error {
 	}
 
 	fmt.Printf("Workspace watcher %s stopped\n", workspaceName)
+
 	return nil
 }
 
@@ -2801,9 +3134,11 @@ func startBackgroundWorkspaceWatch(logDir string, ws *config.Workspace) error {
 	if err != nil {
 		return fmt.Errorf("failed to check running status: %w", err)
 	}
+
 	if pid > 0 {
 		return fmt.Errorf("workspace watcher %s is already running (PID %d)", ws.Name, pid)
 	}
+
 	if err := daemon.RemoveWorkspaceReadyFile(logDir, ws.Name); err != nil {
 		return fmt.Errorf("failed to remove stale workspace ready marker: %w", err)
 	}
@@ -2821,9 +3156,13 @@ func startBackgroundWorkspaceWatch(logDir string, ws *config.Workspace) error {
 	}
 
 	// Wait for process to become ready
-	const startupTimeout = 60 * time.Second
-	const pollInterval = 250 * time.Millisecond
+	const (
+		startupTimeout = 60 * time.Second
+		pollInterval   = 250 * time.Millisecond
+	)
+
 	wsLogFile := daemon.GetWorkspaceLogFile(logDir, ws.Name)
+
 	if err := watchWaitForReady(exitCh, childPID, func(expectedPID int) bool {
 		return daemon.IsWorkspaceReadyForPID(logDir, ws.Name, expectedPID)
 	}, startupTimeout, pollInterval); err != nil {
@@ -2831,17 +3170,21 @@ func startBackgroundWorkspaceWatch(logDir string, ws *config.Workspace) error {
 			return daemon.IsWorkspaceStartedForPID(logDir, ws.Name, expectedPID)
 		}) {
 			primary := fmt.Errorf("workspace background process failed to become ready: %w (check logs at %s)", err, wsLogFile)
+
 			return abortBackgroundStart(primary, childPID, exitCh, func() error {
 				return removeWorkspaceDaemonMarkers(logDir, ws.Name, childPID)
 			})
 		}
+
 		fmt.Printf("Workspace watcher %s started (PID %d), initial indexing still in progress\n", ws.Name, childPID)
 	} else {
 		fmt.Printf("Workspace watcher %s started (PID %d)\n", ws.Name, childPID)
 	}
+
 	fmt.Printf("Logs: %s\n", wsLogFile)
 	fmt.Printf("\nUse 'grepai watch --workspace %s --status' to check status\n", ws.Name)
 	fmt.Printf("Use 'grepai watch --workspace %s --stop' to stop the watcher\n", ws.Name)
+
 	return nil
 }
 
@@ -2857,10 +3200,13 @@ func existingWorkspaceProjects(ws *config.Workspace, isBackgroundChild bool) []c
 			} else {
 				fmt.Println(msg)
 			}
+
 			continue
 		}
+
 		existing = append(existing, p)
 	}
+
 	return existing
 }
 
@@ -2878,6 +3224,7 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 		if err := daemon.WriteWorkspacePIDFile(logDir, ws.Name); err != nil {
 			return fmt.Errorf("failed to write PID file: %w", err)
 		}
+
 		if err := daemon.RemoveWorkspaceReadyFile(logDir, ws.Name); err != nil {
 			return fmt.Errorf("failed to clear workspace ready marker: %w", err)
 		}
@@ -2885,6 +3232,7 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 			if err := daemon.RemoveWorkspaceReadyFile(logDir, ws.Name); err != nil {
 				log.Printf("Warning: failed to remove ready file on exit: %v", err)
 			}
+
 			if err := daemon.RemoveWorkspacePIDFile(logDir, ws.Name); err != nil {
 				log.Printf("Warning: failed to remove PID file on exit: %v", err)
 			}
@@ -2923,12 +3271,14 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 			}
 		}
 	}()
+
 	for i, writerLock := range writerLocks {
 		ws.Projects[i].Path = writerLock.ProjectRoot()
 	}
 
 	// Initialize shared embedder
 	embCfg := &config.Config{Embedder: ws.Embedder}
+
 	emb, err := initializeEmbedder(ctx, embCfg)
 	if err != nil {
 		return fmt.Errorf("failed to initialize embedder: %w", err)
@@ -2947,25 +3297,32 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 			return err
 		}
 	}
+
 	mutationFence := newWatchMutationFence()
+
 	abortStores := false
 	defer func() { closeWithMutationFence(ctx, mutationFence, &abortStores, st.Close) }()
 
 	runtimes, watchers, err := initializeWorkspaceRuntimes(ctx, ws, emb, st, isBackgroundChild, initializeWorkspaceRuntime)
 	if err != nil {
 		abortStores = isFatalWatcherError(err)
+
 		return err
 	}
 
 	var closeWatchersOnce sync.Once
+
 	closeWatchers := func() { closeWatchersOnce.Do(func() { closeWatchSources(watchers) }) }
+
 	abortWatcherClose := false
 	defer func() {
 		if !abortWatcherClose {
 			closeWatchers()
 		}
+
 		closeWithMutationFence(ctx, mutationFence, &abortStores, func() error {
 			closeWorkspaceStores(runtimes)
+
 			return nil
 		})
 	}()
@@ -2973,27 +3330,42 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 	// Collect events from all watchers
 	eventChan := make(chan workspaceWatchEvent, 100)
 	fatalChan := make(chan error, 1)
+
 	forwardCtx, stopForwarders := context.WithCancel(ctx)
 	defer stopForwarders()
+
+	// Every watcher leaves the fence when this function returns, the ones
+	// admitted before an admission failure included.
+	defer func() {
+		for _, w := range watchers {
+			mutationFence.removeWatcher(w)
+		}
+	}()
+
 	for _, w := range watchers {
 		if !mutationFence.addWatcher(w) {
 			abortStores = true
 			abortWatcherClose = true
+
 			abortWatchSources(watchers)
+
 			return errWatchMutationAdmissionClosed
 		}
-		defer mutationFence.removeWatcher(w)
 	}
+
 	workerCtx, stopWorkers := context.WithCancel(ctx)
 	defer stopWorkers()
+
 	workers := make([]watchMutationWorker, 0, len(runtimes))
 	for _, runtime := range runtimes {
 		worker := startRPGRealtimeWorkers(workerCtx, mutationFence, fmt.Sprintf("workspace:%s/%s", ws.Name, runtime.project.Name), runtime.symbolStore, runtime.rpgEncoder, runtime.rpgStore, runtime.cfg.Watch, runtime.manager)
 		workers = append(workers, worker)
 	}
+
 	for _, worker := range workers {
 		<-worker.started
 	}
+
 	withdrawReadiness := func() {
 		if isBackgroundChild {
 			if removeErr := daemon.RemoveWorkspaceReadyFile(logDir, ws.Name); removeErr != nil {
@@ -3001,8 +3373,8 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 			}
 		}
 	}
+
 	for _, runtime := range runtimes {
-		runtime := runtime
 		if runtime.watcher == nil {
 			continue
 		}
@@ -3016,11 +3388,14 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 		case fatalErr := <-fatalChan:
 			abortStores = true
 			abortWatcherClose = true
+
 			stopForwarders()
 			abortWatchSources(watchers)
+
 			return fatalErr
 		default:
 		}
+
 		if err := publishWorkspaceReadiness(
 			mutationFence, watchers, ws.Name,
 			func() error { return daemon.WriteWorkspaceReadyFile(logDir, ws.Name) },
@@ -3030,14 +3405,17 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 			&abortStores, &abortWatcherClose,
 		); err != nil {
 			stopForwarders()
+
 			return err
 		}
 	}
 
 	// Handle signals
 	sigChan := make(chan os.Signal, 1)
+
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigChan)
+
 	wsStopCh := daemon.StopChannel()
 
 	if !isBackgroundChild {
@@ -3048,6 +3426,7 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 
 	persistTicker := time.NewTicker(30 * time.Second)
 	defer persistTicker.Stop()
+
 	err = runWorkspaceWatchLoop(&workspaceWatchLoop{
 		ctx:               ctx,
 		store:             st,
@@ -3070,6 +3449,7 @@ func runWorkspaceWatchForeground(logDir string, ws *config.Workspace) error {
 		abortStores = true
 		abortWatcherClose = true
 	}
+
 	return err
 }
 
@@ -3078,13 +3458,16 @@ func acquireWorkspaceProjectWriterLocks(projects []config.ProjectEntry) ([]*file
 	for _, project := range projects {
 		writerLock, err := fileutil.AcquireProjectWriterLock(project.Path)
 		if err != nil {
-			for i := len(locks) - 1; i >= 0; i-- {
-				_ = locks[i].Close()
+			for _, lock := range slices.Backward(locks) {
+				_ = lock.Close()
 			}
+
 			return nil, fmt.Errorf("failed to start workspace writer for project %s: %w", project.Name, err)
 		}
+
 		locks = append(locks, writerLock)
 	}
+
 	return locks, nil
 }
 
@@ -3095,6 +3478,7 @@ type workspaceWatchEvent struct {
 
 type workspaceProjectRuntime struct {
 	*projectIndexRuntime
+
 	project config.ProjectEntry
 	manager *rpgRealtimeManager
 	watcher watchSource
@@ -3106,11 +3490,13 @@ func newWorkspaceProjectIndexRuntime(ctx context.Context, ws *config.Workspace, 
 	// settings would build the wrong index (#312). The caller skips the
 	// project (watch) or reports it (index --workspace).
 	projectCfg := config.DefaultConfig()
+
 	if config.Exists(project.Path) {
 		loadedCfg, err := config.Load(project.Path)
 		if err != nil {
 			return nil, fmt.Errorf("invalid config for project %s, fix %s: %w", project.Name, config.GetConfigPath(project.Path), err)
 		}
+
 		projectCfg = loadedCfg
 	}
 
@@ -3120,17 +3506,21 @@ func newWorkspaceProjectIndexRuntime(ctx context.Context, ws *config.Workspace, 
 		projectName:   project.Name,
 		projectPath:   project.Path,
 	}
+
 	runtime, err := newProjectIndexRuntime(ctx, project.Path, projectCfg, emb, vectorStore, ws.Chunking.CustomExtensions)
 	if err != nil {
 		return nil, err
 	}
 	// The workspace embedder, not the project config, builds this index.
 	runtime.embedderMeta = config.EmbedderIndexMeta(ws.Embedder)
+
 	runtime.indexMetaPath, err = config.GetWorkspaceIndexMetaPath(ws.Name, project.Name)
 	if err != nil {
 		_ = runtime.close()
+
 		return nil, err
 	}
+
 	return runtime, nil
 }
 
@@ -3139,10 +3529,13 @@ func initializeWorkspaceRuntime(ctx context.Context, ws *config.Workspace, proje
 	if err != nil {
 		return nil, nil, err
 	}
+
 	if err := indexRuntime.runInitialIndex(ctx, isBackgroundChild, nil, nil, nil, nil); err != nil {
 		_ = indexRuntime.close()
+
 		return nil, nil, err
 	}
+
 	if err := indexRuntime.persistInitialIndex(ctx); err != nil {
 		log.Printf("Warning: %v", err)
 	}
@@ -3157,9 +3550,12 @@ func initializeWorkspaceRuntime(ctx context.Context, ws *config.Workspace, proje
 		if !isFatalWatcherError(err) {
 			_ = indexRuntime.close()
 		}
+
 		return nil, nil, fmt.Errorf("failed to create watcher: %w", err)
 	}
+
 	w.WithSupportedExtensions(indexRuntime.scanner.IsSupported)
+
 	if err := w.Start(ctx); err != nil {
 		if isFatalWatcherError(err) {
 			w.Abort()
@@ -3167,6 +3563,7 @@ func initializeWorkspaceRuntime(ctx context.Context, ws *config.Workspace, proje
 			_ = w.Close()
 			_ = indexRuntime.close()
 		}
+
 		return nil, nil, fmt.Errorf("failed to start watcher: %w", err)
 	}
 
@@ -3176,6 +3573,7 @@ func initializeWorkspaceRuntime(ctx context.Context, ws *config.Workspace, proje
 		manager:             manager,
 		watcher:             w,
 	}
+
 	return runtime, w, nil
 }
 
@@ -3191,13 +3589,14 @@ func initializeWorkspaceStore(ctx context.Context, ws *config.Workspace) (store.
 		if collectionName == "" {
 			collectionName = "workspace_" + ws.Name
 		}
+
 		return store.NewQdrantStore(ctx, ws.Store.Qdrant.Endpoint, ws.Store.Qdrant.Port, ws.Store.Qdrant.UseTLS, collectionName, ws.Store.Qdrant.APIKey, ws.Embedder.GetDimensions())
 	default:
 		return nil, fmt.Errorf("unsupported backend for workspace: %s", ws.Store.Backend)
 	}
 }
 
-// projectPrefixStore wraps a VectorStore to prefix file paths with workspace and project name
+// projectPrefixStore wraps a VectorStore to prefix file paths with workspace and project name.
 type projectPrefixStore struct {
 	store         store.VectorStore
 	workspaceName string
@@ -3205,7 +3604,7 @@ type projectPrefixStore struct {
 	projectPath   string
 }
 
-// getPrefix returns the full prefix for this project (workspace/project)
+// getPrefix returns the full prefix for this project (workspace/project).
 func (p *projectPrefixStore) getPrefix() string {
 	return p.workspaceName + "/" + p.projectName
 }
@@ -3216,10 +3615,12 @@ func (p *projectPrefixStore) toRelSlash(absPath string) string {
 	if !filepath.IsAbs(absPath) {
 		return filepath.ToSlash(absPath)
 	}
+
 	rel, err := filepath.Rel(p.projectPath, absPath)
 	if err != nil {
 		return filepath.ToSlash(absPath)
 	}
+
 	return filepath.ToSlash(rel)
 }
 
@@ -3239,6 +3640,7 @@ func (p *projectPrefixStore) SaveChunks(ctx context.Context, chunks []store.Chun
 			prefixedChunks[i].ID = prefixedPath + c.ID[idx:]
 		}
 	}
+
 	return p.store.SaveChunks(ctx, prefixedChunks)
 }
 
@@ -3250,11 +3652,13 @@ func (p *projectPrefixStore) LookupByContentHash(ctx context.Context, contentHas
 	if cache, ok := p.store.(store.EmbeddingCache); ok {
 		return cache.LookupByContentHash(ctx, contentHash, contentPrefix)
 	}
+
 	return nil, false, nil
 }
 
 func (p *projectPrefixStore) DeleteByFile(ctx context.Context, filePath string) error {
 	prefixedPath := p.getPrefix() + "/" + p.toRelSlash(filePath)
+
 	return p.store.DeleteByFile(ctx, prefixedPath)
 }
 
@@ -3264,16 +3668,19 @@ func (p *projectPrefixStore) Search(ctx context.Context, queryVector []float32, 
 
 func (p *projectPrefixStore) GetDocument(ctx context.Context, filePath string) (*store.Document, error) {
 	prefixedPath := p.getPrefix() + "/" + p.toRelSlash(filePath)
+
 	return p.store.GetDocument(ctx, prefixedPath)
 }
 
 func (p *projectPrefixStore) SaveDocument(ctx context.Context, doc store.Document) error {
 	doc.Path = p.getPrefix() + "/" + p.toRelSlash(doc.Path)
+
 	return p.store.SaveDocument(ctx, doc)
 }
 
 func (p *projectPrefixStore) DeleteDocument(ctx context.Context, filePath string) error {
 	prefixedPath := p.getPrefix() + "/" + p.toRelSlash(filePath)
+
 	return p.store.DeleteDocument(ctx, prefixedPath)
 }
 
@@ -3294,13 +3701,16 @@ func (p *projectPrefixStore) ListDocuments(ctx context.Context) ([]string, error
 	if err != nil {
 		return nil, err
 	}
+
 	prefix := p.getPrefix() + "/"
+
 	out := make([]string, 0, len(all))
 	for _, path := range all {
-		if strings.HasPrefix(path, prefix) {
-			out = append(out, strings.TrimPrefix(path, prefix))
+		if after, ok := strings.CutPrefix(path, prefix); ok {
+			out = append(out, after)
 		}
 	}
+
 	return out, nil
 }
 
@@ -3331,14 +3741,17 @@ func (p *projectPrefixStore) ListFilesWithStats(ctx context.Context) ([]store.Fi
 // path of their file node, as in a single project.
 func (p *projectPrefixStore) GetChunksForFile(ctx context.Context, filePath string) ([]store.Chunk, error) {
 	prefix := p.getPrefix() + "/"
+
 	chunks, err := p.store.GetChunksForFile(ctx, prefix+p.toRelSlash(filePath))
 	if err != nil {
 		return nil, err
 	}
+
 	for i := range chunks {
 		chunks[i].FilePath = strings.TrimPrefix(chunks[i].FilePath, prefix)
 		chunks[i].ID = strings.TrimPrefix(chunks[i].ID, prefix)
 	}
+
 	return chunks, nil
 }
 
