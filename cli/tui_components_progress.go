@@ -68,10 +68,7 @@ func (m *progressModel) setSize(w int) {
 	// Label "Scan ": 5 chars
 	// Status " 100/100": approx 15 chars
 	// Padding: 2
-	available := w - 25
-	if available < 10 {
-		available = 10
-	}
+	available := max(w-25, 10)
 	m.scanBar.Width = available
 	m.embedBar.Width = available
 	m.rpgNodeBar.Width = available
@@ -118,12 +115,14 @@ func (m progressModel) View() string {
 	if m.rpgNodeTotal > 0 {
 		rpgNodePct = float64(m.rpgNodeCurrent) / float64(m.rpgNodeTotal)
 	}
+
 	rpgNodeStatus := fmt.Sprintf("%s %d/%d", m.rpgNodeStep, m.rpgNodeCurrent, m.rpgNodeTotal)
 
 	rpgEdgePct := 0.0
 	if m.rpgEdgeTotal > 0 {
 		rpgEdgePct = float64(m.rpgEdgeCurrent) / float64(m.rpgEdgeTotal)
 	}
+
 	rpgEdgeStatus := fmt.Sprintf("%s %d/%d", m.rpgEdgeStep, m.rpgEdgeCurrent, m.rpgEdgeTotal)
 
 	scanView := lipgloss.JoinHorizontal(lipgloss.Center,
