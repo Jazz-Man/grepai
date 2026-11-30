@@ -45,12 +45,14 @@ func (e *RegexExtractor) SupportedLanguages() []string {
 	for ext := range e.patterns {
 		langs = append(langs, ext)
 	}
+
 	return langs
 }
 
 // ExtractSymbols extracts all symbol definitions from a file.
 func (e *RegexExtractor) ExtractSymbols(ctx context.Context, filePath string, content string) ([]Symbol, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
+
 	patterns := e.patterns[ext]
 	if patterns == nil {
 		return nil, nil
@@ -90,6 +92,7 @@ func (e *RegexExtractor) ExtractSymbols(ctx context.Context, filePath string, co
 // extractMatches extracts symbols from regex matches.
 func (e *RegexExtractor) extractMatches(re *regexp.Regexp, content string, filePath string, lang string, kind SymbolKind) []Symbol {
 	var symbols []Symbol
+
 	matches := re.FindAllStringSubmatchIndex(content, -1)
 
 	for _, match := range matches {
@@ -109,12 +112,14 @@ func (e *RegexExtractor) extractMatches(re *regexp.Regexp, content string, fileP
 			})
 		}
 	}
+
 	return symbols
 }
 
 // extractMethodMatches extracts method symbols including receiver info for Go.
 func (e *RegexExtractor) extractMethodMatches(re *regexp.Regexp, content string, filePath string, lang string) []Symbol {
 	var symbols []Symbol
+
 	matches := re.FindAllStringSubmatchIndex(content, -1)
 
 	for _, match := range matches {
@@ -150,18 +155,21 @@ func (e *RegexExtractor) extractMethodMatches(re *regexp.Regexp, content string,
 			})
 		}
 	}
+
 	return symbols
 }
 
 // ExtractReferences extracts all symbol references from a file.
 func (e *RegexExtractor) ExtractReferences(ctx context.Context, filePath string, content string) ([]Reference, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
+
 	patterns := e.patterns[ext]
 	if patterns == nil {
 		return nil, nil
 	}
 
 	var refs []Reference
+
 	lines := strings.Split(content, "\n")
 	ignored := buildIgnoredMask(content, patterns.Language)
 	scanContent := getReferenceScanContent(content, patterns, ignored)
@@ -180,9 +188,11 @@ func (e *RegexExtractor) ExtractReferences(ctx context.Context, filePath string,
 				if isDeclarationReferenceMatch(content, patterns, match[0]) {
 					continue
 				}
+
 				if ignored[match[2]] {
 					continue
 				}
+
 				name := content[match[2]:match[3]]
 
 				// Skip keywords
@@ -193,6 +203,7 @@ func (e *RegexExtractor) ExtractReferences(ctx context.Context, filePath string,
 				if isDeclarationCallArtifact(content, match[0], name, patterns.Language) {
 					continue
 				}
+
 				appendRef(name, match[0])
 			}
 		}
@@ -206,9 +217,11 @@ func (e *RegexExtractor) ExtractReferences(ctx context.Context, filePath string,
 				if isDeclarationReferenceMatch(content, patterns, match[0]) {
 					continue
 				}
+
 				if ignored[match[2]] {
 					continue
 				}
+
 				name := content[match[2]:match[3]]
 				appendRef(name, match[0])
 			}
@@ -225,9 +238,11 @@ func getReferenceScanContent(content string, patterns *LanguagePatterns, ignored
 	if patterns == nil {
 		return content
 	}
+
 	if patterns.Language == "lua" {
 		return maskedContent(content, ignored)
 	}
+
 	return content
 }
 
@@ -279,13 +294,16 @@ func (e *RegexExtractor) extractJSPropertyReferences(filePath string, content st
 		if len(m) < 4 {
 			continue
 		}
+
 		start := m[0]
 		writeStarts[start] = true
 		expr := content[m[0]:m[1]]
+
 		name := content[m[2]:m[3]]
 		if !keepJSPropertyReference(name, expr) {
 			continue
 		}
+
 		refs = append(refs, buildDataReference(filePath, content, lines, name, start, RefKindWrite, functionBoundaries))
 	}
 
@@ -294,15 +312,19 @@ func (e *RegexExtractor) extractJSPropertyReferences(filePath string, content st
 		if len(m) < 4 {
 			continue
 		}
+
 		start := m[0]
 		if writeStarts[start] {
 			continue
 		}
+
 		expr := content[m[0]:m[1]]
+
 		name := content[m[2]:m[3]]
 		if !keepJSPropertyReference(name, expr) {
 			continue
 		}
+
 		refs = append(refs, buildDataReference(filePath, content, lines, name, start, RefKindRead, functionBoundaries))
 	}
 
@@ -312,13 +334,16 @@ func (e *RegexExtractor) extractJSPropertyReferences(filePath string, content st
 		if len(m) < 4 {
 			continue
 		}
+
 		start := m[0]
 		writeStarts[start] = true
 		expr := content[m[0]:m[1]]
+
 		name := content[m[2]:m[3]]
 		if !keepJSPropertyReference(name, expr) {
 			continue
 		}
+
 		refs = append(refs, buildDataReference(filePath, content, lines, name, start, RefKindWrite, functionBoundaries))
 	}
 
@@ -327,19 +352,24 @@ func (e *RegexExtractor) extractJSPropertyReferences(filePath string, content st
 		if len(m) < 4 {
 			continue
 		}
+
 		start := m[0]
 		if writeStarts[start] {
 			continue
 		}
+
 		expr := content[m[0]:m[1]]
+
 		name := content[m[2]:m[3]]
 		if !keepJSPropertyReference(name, expr) {
 			continue
 		}
+
 		refs = append(refs, buildDataReference(filePath, content, lines, name, start, RefKindRead, functionBoundaries))
 	}
 
 	refs = append(refs, extractJSAliasPropertyReferences(filePath, content, lines, functionBoundaries)...)
+
 	return dedupeReferences(refs)
 }
 
@@ -347,10 +377,13 @@ func keepJSPropertyReference(name string, expr string) bool {
 	if name == "" || strings.HasPrefix(name, "_") {
 		return false
 	}
+
 	if jsVueRuntimeInternalProps[name] {
 		return false
 	}
+
 	root := extractJSRootIdentifier(expr)
+
 	return !jsBuiltinRoots[root]
 }
 
@@ -359,15 +392,18 @@ func extractJSRootIdentifier(expr string) string {
 	if expr == "" {
 		return ""
 	}
+
 	expr = strings.TrimPrefix(expr, "this.")
 	for i, r := range expr {
 		if r == '.' || r == '[' || r == '(' || r == ' ' || r == '\t' || r == '\n' {
 			if i == 0 {
 				return ""
 			}
+
 			return expr[:i]
 		}
 	}
+
 	return expr
 }
 
@@ -385,6 +421,7 @@ func extractJSAliasPropertyReferences(filePath, content string, lines []string, 
 	}
 
 	refs := make([]Reference, 0)
+
 	for _, a := range aliases {
 		if a.isRef {
 			readRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(a.alias) + `\s*\.\s*value\b`)
@@ -392,39 +429,49 @@ func extractJSAliasPropertyReferences(filePath, content string, lines []string, 
 				if m[0] == a.declPos {
 					continue
 				}
+
 				refs = append(refs, buildDataReference(filePath, content, lines, a.propName, m[0], RefKindRead, functionBoundaries))
 			}
+
 			writeEqRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(a.alias) + `\s*\.\s*value\s*=`)
 			for _, m := range writeEqRe.FindAllStringIndex(content, -1) {
 				if m[0] == a.declPos {
 					continue
 				}
+
 				refs = append(refs, buildDataReference(filePath, content, lines, a.propName, m[0], RefKindWrite, functionBoundaries))
 			}
+
 			writeUpdRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(a.alias) + `\s*\.\s*value\s*(?:\+\+|--)`)
 			for _, m := range writeUpdRe.FindAllStringIndex(content, -1) {
 				if m[0] == a.declPos {
 					continue
 				}
+
 				refs = append(refs, buildDataReference(filePath, content, lines, a.propName, m[0], RefKindWrite, functionBoundaries))
 			}
+
 			continue
 		}
 
 		writeRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(a.alias) + `\s*=`)
 		writeStarts := map[int]bool{}
+
 		for _, m := range writeRe.FindAllStringIndex(content, -1) {
 			if m[0] == a.declPos {
 				continue
 			}
+
 			writeStarts[m[0]] = true
 			refs = append(refs, buildDataReference(filePath, content, lines, a.propName, m[0], RefKindWrite, functionBoundaries))
 		}
+
 		readRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(a.alias) + `\b`)
 		for _, m := range readRe.FindAllStringIndex(content, -1) {
 			if m[0] == a.declPos || writeStarts[m[0]] {
 				continue
 			}
+
 			refs = append(refs, buildDataReference(filePath, content, lines, a.propName, m[0], RefKindRead, functionBoundaries))
 		}
 	}
@@ -440,23 +487,29 @@ func collectJSAliases(content string) []jsAliasProperty {
 		if len(m) < 4 {
 			continue
 		}
+
 		inner := content[m[2]:m[3]]
-		parts := strings.Split(inner, ",")
-		for _, p := range parts {
+
+		parts := strings.SplitSeq(inner, ",")
+		for p := range parts {
 			part := strings.TrimSpace(p)
 			if part == "" {
 				continue
 			}
+
 			prop := part
+
 			alias := part
 			if strings.Contains(part, ":") {
 				sides := strings.SplitN(part, ":", 2)
 				prop = strings.TrimSpace(sides[0])
 				alias = strings.TrimSpace(sides[1])
 			}
+
 			if prop == "" || alias == "" {
 				continue
 			}
+
 			declPos := m[2] + strings.Index(inner, alias)
 			aliases = append(aliases, jsAliasProperty{alias: alias, propName: prop, isRef: true, declPos: declPos})
 		}
@@ -467,15 +520,19 @@ func collectJSAliases(content string) []jsAliasProperty {
 		if len(m) < 8 {
 			continue
 		}
+
 		alias := strings.TrimSpace(content[m[2]:m[3]])
 		root := strings.TrimSpace(content[m[4]:m[5]])
+
 		prop := strings.TrimSpace(content[m[6]:m[7]])
 		if alias == "" || prop == "" {
 			continue
 		}
+
 		if jsBuiltinRoots[root] || jsVueRuntimeInternalProps[prop] || strings.HasPrefix(prop, "_") {
 			continue
 		}
+
 		aliases = append(aliases, jsAliasProperty{alias: alias, propName: prop, isRef: false, declPos: m[2]})
 	}
 
@@ -509,12 +566,14 @@ func isLuaDeclarationReferenceMatch(content string, pos int) bool {
 	}
 
 	line := content[lineStart:lineEnd]
+
 	signatureEnd := strings.IndexByte(line, ')')
 	if signatureEnd < 0 || pos >= lineStart+signatureEnd+1 {
 		return false
 	}
 
 	linePrefix := strings.TrimSpace(content[lineStart:pos])
+
 	return strings.HasPrefix(linePrefix, "function") || strings.HasPrefix(linePrefix, "local function")
 }
 
@@ -534,13 +593,16 @@ func (e *RegexExtractor) extractLuaBracketKeyReferences(filePath string, content
 		if len(match) < 4 || commentMask[match[2]] {
 			continue
 		}
+
 		if prevNonSpaceByte(bracketScanContent, match[0]) == ')' {
 			continue
 		}
+
 		name := content[match[2]:match[3]]
 		if IsKeyword(name, patterns.Language) {
 			continue
 		}
+
 		refs = append(refs, buildReference(filePath, content, lines, name, match[0], functionBoundaries))
 	}
 
@@ -552,6 +614,7 @@ func (e *RegexExtractor) extractLuaBracketKeyReferences(filePath string, content
 // lang is used to handle language-specific comment syntax (e.g., F#'s (* *) block comments).
 func buildIgnoredMask(content string, lang string) []bool {
 	mask := make([]bool, len(content))
+
 	const (
 		stateNormal = iota
 		stateLineComment
@@ -569,8 +632,10 @@ func buildIgnoredMask(content string, lang string) []bool {
 	state := stateNormal
 	parenDepth := 0
 	luaLongEqCount := 0
+
 	for i := 0; i < len(content); i++ {
 		ch := content[i]
+
 		next := byte(0)
 		if i+1 < len(content) {
 			next = content[i+1]
@@ -579,9 +644,11 @@ func buildIgnoredMask(content string, lang string) []bool {
 		switch state {
 		case stateLineComment:
 			mask[i] = true
+
 			if ch == '\n' {
 				state = stateNormal
 			}
+
 			continue
 		case stateBlockComment:
 			mask[i] = true
@@ -590,9 +657,11 @@ func buildIgnoredMask(content string, lang string) []bool {
 				i++
 				state = stateNormal
 			}
+
 			continue
 		case stateParenBlockComment:
 			mask[i] = true
+
 			if ch == '(' && next == '*' {
 				parenDepth++
 				mask[i+1] = true
@@ -600,78 +669,97 @@ func buildIgnoredMask(content string, lang string) []bool {
 			} else if ch == '*' && next == ')' {
 				mask[i+1] = true
 				i++
+
 				parenDepth--
 				if parenDepth == 0 {
 					state = stateNormal
 				}
 			}
+
 			continue
 		case stateSingleQuote:
 			mask[i] = true
 			if ch == '\\' && i+1 < len(content) {
 				mask[i+1] = true
 				i++
+
 				continue
 			}
+
 			if ch == '\'' {
 				state = stateNormal
 			}
+
 			continue
 		case stateDoubleQuote:
 			mask[i] = true
 			if ch == '\\' && i+1 < len(content) {
 				mask[i+1] = true
 				i++
+
 				continue
 			}
+
 			if ch == '"' {
 				state = stateNormal
 			}
+
 			continue
 		case stateBacktick:
 			mask[i] = true
+
 			if ch == '`' {
 				state = stateNormal
 			}
+
 			continue
 		case stateTripleSingleQuote, stateTripleDoubleQuote:
 			mask[i] = true
+
 			quote := byte('\'')
 			if state == stateTripleDoubleQuote {
 				quote = '"'
 			}
+
 			if ch == '\\' && i+1 < len(content) {
 				mask[i+1] = true
 				i++
+
 				continue
 			}
+
 			if ch == quote && i+2 < len(content) && content[i+1] == quote && content[i+2] == quote {
 				mask[i+1] = true
 				mask[i+2] = true
 				i += 2
 				state = stateNormal
 			}
+
 			continue
 		case stateLuaLongComment, stateLuaLongString:
 			mask[i] = true
 			if closeLen := luaLongBracketCloseAt(content, i, luaLongEqCount); closeLen > 0 {
-				for j := 0; j < closeLen; j++ {
+				for j := range closeLen {
 					mask[i+j] = true
 				}
+
 				i += closeLen - 1
 				state = stateNormal
 			}
+
 			continue
 		}
 
 		if lang == "lua" {
 			if ch == '-' && next == '-' {
 				mask[i] = true
+
 				mask[i+1] = true
 				if openLen, eqCount, ok := luaLongBracketOpenAt(content, i+2); ok {
-					for j := 0; j < openLen; j++ {
+					for j := range openLen {
 						mask[i+2+j] = true
 					}
+
 					i += 1 + openLen
 					luaLongEqCount = eqCount
 					state = stateLuaLongComment
@@ -679,15 +767,19 @@ func buildIgnoredMask(content string, lang string) []bool {
 					i++
 					state = stateLineComment
 				}
+
 				continue
 			}
+
 			if openLen, eqCount, ok := luaLongBracketOpenAt(content, i); ok {
-				for j := 0; j < openLen; j++ {
+				for j := range openLen {
 					mask[i+j] = true
 				}
+
 				i += openLen - 1
 				luaLongEqCount = eqCount
 				state = stateLuaLongString
+
 				continue
 			}
 		}
@@ -698,20 +790,24 @@ func buildIgnoredMask(content string, lang string) []bool {
 			if ch == '#' {
 				mask[i] = true
 				state = stateLineComment
+
 				continue
 			}
 		}
+
 		if lang == "python" || lang == "gdscript" {
 			if (ch == '\'' || ch == '"') && i+2 < len(content) && content[i+1] == ch && content[i+2] == ch {
 				mask[i] = true
 				mask[i+1] = true
 				mask[i+2] = true
 				i += 2
+
 				if ch == '"' {
 					state = stateTripleDoubleQuote
 				} else {
 					state = stateTripleSingleQuote
 				}
+
 				continue
 			}
 		}
@@ -721,36 +817,47 @@ func buildIgnoredMask(content string, lang string) []bool {
 			mask[i+1] = true
 			i++
 			state = stateLineComment
+
 			continue
 		}
+
 		if lang != "python" && lang != "gdscript" && lang != "ruby" && ch == '/' && next == '*' {
 			mask[i] = true
 			mask[i+1] = true
 			i++
 			state = stateBlockComment
+
 			continue
 		}
+
 		if lang == "fsharp" && ch == '(' && next == '*' {
 			mask[i] = true
 			mask[i+1] = true
 			i++
 			parenDepth = 1
 			state = stateParenBlockComment
+
 			continue
 		}
+
 		if ch == '\'' {
 			mask[i] = true
 			state = stateSingleQuote
+
 			continue
 		}
+
 		if ch == '"' {
 			mask[i] = true
 			state = stateDoubleQuote
+
 			continue
 		}
+
 		if ch == '`' {
 			mask[i] = true
 			state = stateBacktick
+
 			continue
 		}
 	}
@@ -767,10 +874,12 @@ func isDeclarationCallArtifact(content string, pos int, name string, lang string
 
 	lineStart := strings.LastIndex(content[:pos], "\n") + 1
 	lineEndRel := strings.Index(content[pos:], "\n")
+
 	lineEnd := len(content)
 	if lineEndRel >= 0 {
 		lineEnd = pos + lineEndRel
 	}
+
 	line := strings.TrimSpace(content[lineStart:lineEnd])
 	if line == "" {
 		return false
@@ -807,14 +916,17 @@ func isDeclarationCallArtifact(content string, pos int, name string, lang string
 func stripTSMethodModifiers(line string) string {
 	out := strings.TrimSpace(line)
 	mods := []string{"public ", "private ", "protected ", "static ", "readonly ", "abstract ", "override ", "async "}
+
 	for {
 		changed := false
+
 		for _, m := range mods {
-			if strings.HasPrefix(out, m) {
-				out = strings.TrimSpace(strings.TrimPrefix(out, m))
+			if after, ok := strings.CutPrefix(out, m); ok {
+				out = strings.TrimSpace(after)
 				changed = true
 			}
 		}
+
 		if !changed {
 			return out
 		}
@@ -827,10 +939,12 @@ func (e *RegexExtractor) ExtractAll(ctx context.Context, filePath string, conten
 	if err != nil {
 		return nil, nil, err
 	}
+
 	refs, err := e.ExtractReferences(ctx, filePath, content)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return symbols, refs, nil
 }
 
@@ -868,6 +982,7 @@ func (e *RegexExtractor) buildFunctionBoundaries(content string, patterns *Langu
 		matches := re.FindAllStringSubmatchIndex(content, -1)
 		for _, match := range matches {
 			var name string
+
 			switch patterns.Language {
 			case "go":
 				if len(match) >= 6 {
@@ -912,12 +1027,15 @@ func findFunctionEnd(content string, start int, lang string) int {
 			if !inString && (c == '"' || c == '\'' || c == '`') {
 				inString = true
 				stringChar = c
+
 				continue
 			}
+
 			if inString {
 				if c == stringChar && (i == 0 || content[i-1] != '\\') {
 					inString = false
 				}
+
 				continue
 			}
 
@@ -930,11 +1048,12 @@ func findFunctionEnd(content string, start int, lang string) int {
 				}
 			}
 		}
-	case "python", "gdscript", "ruby":
+	case "python", "gdscript", "ruby", "fsharp":
 		// Python and GDScript use indentation, and Ruby closes a def with an
 		// "end" at the def's indentation: find the next line with the same or
-		// less indentation.
+		// less indentation. F# scopes by indentation, same as Python.
 		startLine := countLines(content[:start])
+
 		lines := strings.Split(content, "\n")
 		if startLine >= len(lines) {
 			return len(content)
@@ -946,34 +1065,14 @@ func findFunctionEnd(content string, start int, lang string) int {
 			if strings.TrimSpace(line) == "" {
 				continue
 			}
+
 			if getIndentation(line) <= baseIndent && strings.TrimSpace(line) != "" {
 				// Calculate position
 				pos := 0
 				for j := 0; j < i; j++ {
 					pos += len(lines[j]) + 1
 				}
-				return pos
-			}
-		}
-	case "fsharp":
-		// F# uses indentation-based scoping, same as Python
-		startLine := countLines(content[:start])
-		lines := strings.Split(content, "\n")
-		if startLine >= len(lines) {
-			return len(content)
-		}
 
-		baseIndent := getIndentation(lines[startLine])
-		for i := startLine + 1; i < len(lines); i++ {
-			line := lines[i]
-			if strings.TrimSpace(line) == "" {
-				continue
-			}
-			if getIndentation(line) <= baseIndent && strings.TrimSpace(line) != "" {
-				pos := 0
-				for j := 0; j < i; j++ {
-					pos += len(lines[j]) + 1
-				}
 				return pos
 			}
 		}
@@ -988,6 +1087,7 @@ func findFunctionEnd(content string, start int, lang string) int {
 // getIndentation returns the number of leading whitespace characters.
 func getIndentation(line string) int {
 	count := 0
+
 	for _, c := range line {
 		if c == ' ' {
 			count++
@@ -997,13 +1097,16 @@ func getIndentation(line string) int {
 			break
 		}
 	}
+
 	return count
 }
 
 // findContainingFunction finds which function contains the given position.
 func findContainingFunction(pos int, boundaries []functionBoundary) functionBoundary {
 	var best functionBoundary
+
 	found := false
+
 	for _, b := range boundaries {
 		if b.StartPos <= pos && pos < b.EndPos {
 			if !found || b.StartPos > best.StartPos {
@@ -1012,9 +1115,11 @@ func findContainingFunction(pos int, boundaries []functionBoundary) functionBoun
 			}
 		}
 	}
+
 	if !found {
 		best.Name = "<top-level>"
 	}
+
 	return best
 }
 
@@ -1030,6 +1135,7 @@ func isExported(name string, lang string) bool {
 	if len(name) == 0 {
 		return false
 	}
+
 	switch lang {
 	case "go":
 		return unicode.IsUpper(rune(name[0]))
@@ -1060,6 +1166,7 @@ func buildReference(filePath, content string, lines []string, name string, pos i
 func buildDataReference(filePath, content string, lines []string, name string, pos int, kind string, functionBoundaries []functionBoundary) Reference {
 	line := countLines(content[:pos]) + 1
 	caller := findContainingFunction(pos, functionBoundaries)
+
 	return Reference{
 		SymbolName: name,
 		Kind:       kind,
@@ -1086,7 +1193,9 @@ func dedupeReferences(refs []Reference) []Reference {
 		if seen[key] {
 			continue
 		}
+
 		seen[key] = true
+
 		deduped = append(deduped, ref)
 	}
 
@@ -1119,19 +1228,14 @@ func getLineContext(lines []string, lineIdx int, contextLines int) string {
 		return ""
 	}
 
-	start := lineIdx - contextLines
-	if start < 0 {
-		start = 0
-	}
-	end := lineIdx + contextLines + 1
-	if end > len(lines) {
-		end = len(lines)
-	}
+	start := max(lineIdx-contextLines, 0)
+	end := min(lineIdx+contextLines+1, len(lines))
 
 	result := strings.Join(lines[start:end], "\n")
 	if len(result) > 200 {
 		result = result[:200] + "..."
 	}
+
 	return strings.TrimSpace(result)
 }
 
@@ -1144,16 +1248,19 @@ func findLuaFunctionEnd(content string, start int) int {
 	for i := start; i < len(content); {
 		if ignored[i] {
 			i++
+
 			continue
 		}
+
 		if isIdentStartASCII(content[i]) {
 			j := i + 1
 			for j < len(content) && isIdentPartASCII(content[j]) {
 				j++
 			}
+
 			token := content[i:j]
 			switch token {
-			case "function", "if":
+			case "function", "if", "repeat":
 				depth++
 			case "for", "while":
 				depth++
@@ -1164,17 +1271,18 @@ func findLuaFunctionEnd(content string, start int) int {
 				} else {
 					depth++
 				}
-			case "repeat":
-				depth++
 			case "end", "until":
 				depth--
 				if depth == 0 {
 					return j
 				}
 			}
+
 			i = j
+
 			continue
 		}
+
 		i++
 	}
 
@@ -1185,6 +1293,7 @@ func findLuaFunctionEnd(content string, start int) int {
 // It preserves string bytes so bracket-key calls like obj["foo"]() remain matchable.
 func buildLuaCommentMask(content string) []bool {
 	mask := make([]bool, len(content))
+
 	const (
 		stateNormal = iota
 		stateLineComment
@@ -1196,8 +1305,10 @@ func buildLuaCommentMask(content string) []bool {
 
 	state := stateNormal
 	longEqCount := 0
+
 	for i := 0; i < len(content); i++ {
 		ch := content[i]
+
 		next := byte(0)
 		if i+1 < len(content) {
 			next = content[i+1]
@@ -1206,53 +1317,66 @@ func buildLuaCommentMask(content string) []bool {
 		switch state {
 		case stateLineComment:
 			mask[i] = true
+
 			if ch == '\n' {
 				state = stateNormal
 			}
+
 			continue
 		case stateLongComment:
 			mask[i] = true
 			if closeLen := luaLongBracketCloseAt(content, i, longEqCount); closeLen > 0 {
-				for j := 0; j < closeLen; j++ {
+				for j := range closeLen {
 					mask[i+j] = true
 				}
+
 				i += closeLen - 1
 				state = stateNormal
 			}
+
 			continue
 		case stateSingleQuote:
 			if ch == '\\' && i+1 < len(content) {
 				i++
+
 				continue
 			}
+
 			if ch == '\'' {
 				state = stateNormal
 			}
+
 			continue
 		case stateDoubleQuote:
 			if ch == '\\' && i+1 < len(content) {
 				i++
+
 				continue
 			}
+
 			if ch == '"' {
 				state = stateNormal
 			}
+
 			continue
 		case stateLongString:
 			if closeLen := luaLongBracketCloseAt(content, i, longEqCount); closeLen > 0 {
 				i += closeLen - 1
 				state = stateNormal
 			}
+
 			continue
 		}
 
 		if ch == '-' && next == '-' {
 			mask[i] = true
+
 			mask[i+1] = true
 			if openLen, eqCount, ok := luaLongBracketOpenAt(content, i+2); ok {
-				for j := 0; j < openLen; j++ {
+				for j := range openLen {
 					mask[i+2+j] = true
 				}
+
 				i += 1 + openLen
 				longEqCount = eqCount
 				state = stateLongComment
@@ -1260,20 +1384,27 @@ func buildLuaCommentMask(content string) []bool {
 				i++
 				state = stateLineComment
 			}
+
 			continue
 		}
+
 		if openLen, eqCount, ok := luaLongBracketOpenAt(content, i); ok {
 			i += openLen - 1
 			longEqCount = eqCount
 			state = stateLongString
+
 			continue
 		}
+
 		if ch == '\'' {
 			state = stateSingleQuote
+
 			continue
 		}
+
 		if ch == '"' {
 			state = stateDoubleQuote
+
 			continue
 		}
 	}
@@ -1287,15 +1418,19 @@ func maskedContent(content string, ignored []bool) string {
 	}
 
 	b := []byte(content)
+
 	for i, skip := range ignored {
 		if !skip {
 			continue
 		}
+
 		if b[i] == '\n' || b[i] == '\r' {
 			continue
 		}
+
 		b[i] = ' '
 	}
+
 	return string(b)
 }
 
@@ -1303,13 +1438,16 @@ func luaLongBracketOpenAt(content string, i int) (length int, eqCount int, ok bo
 	if i >= len(content) || content[i] != '[' {
 		return 0, 0, false
 	}
+
 	j := i + 1
 	for j < len(content) && content[j] == '=' {
 		j++
 	}
+
 	if j >= len(content) || content[j] != '[' {
 		return 0, 0, false
 	}
+
 	return j - i + 1, j - (i + 1), true
 }
 
@@ -1317,16 +1455,20 @@ func luaLongBracketCloseAt(content string, i int, eqCount int) int {
 	if i >= len(content) || content[i] != ']' {
 		return 0
 	}
+
 	j := i + 1
-	for n := 0; n < eqCount; n++ {
+	for range eqCount {
 		if j >= len(content) || content[j] != '=' {
 			return 0
 		}
+
 		j++
 	}
+
 	if j >= len(content) || content[j] != ']' {
 		return 0
 	}
+
 	return j - i + 1
 }
 
@@ -1335,8 +1477,10 @@ func prevNonSpaceByte(content string, i int) byte {
 		if content[j] == ' ' || content[j] == '\t' || content[j] == '\n' || content[j] == '\r' {
 			continue
 		}
+
 		return content[j]
 	}
+
 	return 0
 }
 
