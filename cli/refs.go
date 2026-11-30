@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -83,10 +84,12 @@ var refsReadersCmd = &cobra.Command{
 		if err := validateRefsOutputFlags(); err != nil {
 			return err
 		}
+
 		result, err := runRefs(args[0], true)
 		if err != nil {
 			return err
 		}
+
 		return outputRefsResult(result, true)
 	},
 }
@@ -99,10 +102,12 @@ var refsWritersCmd = &cobra.Command{
 		if err := validateRefsOutputFlags(); err != nil {
 			return err
 		}
+
 		result, err := runRefs(args[0], false)
 		if err != nil {
 			return err
 		}
+
 		return outputRefsResult(result, false)
 	},
 }
@@ -115,10 +120,12 @@ var refsGraphCmd = &cobra.Command{
 		if err := validateRefsOutputFlags(); err != nil {
 			return err
 		}
+
 		readersResult, err := runRefs(args[0], true)
 		if err != nil {
 			return err
 		}
+
 		writersResult, err := runRefs(args[0], false)
 		if err != nil {
 			return err
@@ -131,6 +138,7 @@ var refsGraphCmd = &cobra.Command{
 			Readers: readersResult.Readers,
 			Writers: writersResult.Writers,
 		}
+
 		return outputRefsGraphResult(graph)
 	},
 }
@@ -153,8 +161,9 @@ func init() {
 
 func validateRefsOutputFlags() error {
 	if refsCompact && !refsJSON && !refsTOON {
-		return fmt.Errorf("--compact flag requires --json or --toon flag")
+		return errors.New("--compact flag requires --json or --toon flag")
 	}
+
 	return nil
 }
 
@@ -162,12 +171,14 @@ func runRefs(symbolName string, readers bool) (refsResult, error) {
 	ctx := context.Background()
 
 	if refsProject != "" && refsWorkspace == "" {
-		return refsResult{}, fmt.Errorf("--project requires --workspace")
+		return refsResult{}, errors.New("--project requires --workspace")
 	}
 
 	var stores []trace.SymbolStore
+
 	if refsWorkspace != "" {
 		var err error
+
 		stores, err = trace.LoadWorkspaceSymbolStores(ctx, refsWorkspace, refsProject)
 		if err != nil {
 			return refsResult{}, err
@@ -193,28 +204,34 @@ func runRefs(symbolName string, readers bool) (refsResult, error) {
 
 		stats, err := symbolStore.GetStats(ctx)
 		if err != nil || stats.TotalSymbols == 0 {
-			return refsResult{}, fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index")
+			return refsResult{}, errors.New("symbol index is empty. Run 'grepai watch' first to build the index")
 		}
 
 		stores = []trace.SymbolStore{symbolStore}
 	}
 
 	result := refsResult{Query: symbolName, Kind: "property", Mode: "fast"}
+
 	for _, ss := range stores {
-		var refs []trace.Reference
-		var err error
+		var (
+			refs []trace.Reference
+			err  error
+		)
 		if readers {
 			refs, err = ss.LookupReaders(ctx, symbolName)
 		} else {
 			refs, err = ss.LookupWriters(ctx, symbolName)
 		}
+
 		if err != nil {
 			log.Printf("Warning: failed to lookup refs for %q: %v", symbolName, err)
+
 			continue
 		}
 
 		for _, ref := range refs {
 			sym := trace.ResolveCallerSymbol(ctx, ss, ref)
+
 			usage := refsUsage{
 				Symbol: sym,
 				Access: ref.Kind,
@@ -247,6 +264,7 @@ func compactRefsUsages(usages []refsUsage) []refsUsageCompact {
 			},
 		})
 	}
+
 	return compact
 }
 
@@ -274,26 +292,33 @@ func outputRefsResult(result refsResult, readers bool) error {
 	if refsJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
+
 		if refsCompact {
 			return enc.Encode(compactRefsResult(result))
 		}
+
 		return enc.Encode(result)
 	}
+
 	if refsTOON {
 		data := any(result)
 		if refsCompact {
 			data = compactRefsResult(result)
 		}
+
 		output, err := toon.Encode(data)
 		if err != nil {
 			return fmt.Errorf("failed to encode TOON: %w", err)
 		}
+
 		fmt.Println(output)
+
 		return nil
 	}
 
 	label := "Readers"
 	usages := result.Readers
+
 	if !readers {
 		label = "Writers"
 		usages = result.Writers
@@ -305,15 +330,19 @@ func outputRefsResult(result refsResult, readers bool) error {
 
 	if len(usages) == 0 {
 		fmt.Println("No references found.")
+
 		return nil
 	}
 
 	for i, usage := range usages {
 		fmt.Printf("\n%d. %s\n", i+1, usage.Symbol.Name)
+
 		if usage.Symbol.File != "" {
 			fmt.Printf("   Defined: %s:%d\n", usage.Symbol.File, usage.Symbol.Line)
 		}
+
 		fmt.Printf("   Access: %s at %s:%d\n", usage.Access, usage.AccessAt.File, usage.AccessAt.Line)
+
 		if usage.AccessAt.Context != "" {
 			fmt.Printf("   Context: %s\n", truncate(usage.AccessAt.Context, 100))
 		}
@@ -326,21 +355,27 @@ func outputRefsGraphResult(result refsGraphResult) error {
 	if refsJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
+
 		if refsCompact {
 			return enc.Encode(compactRefsGraphResult(result))
 		}
+
 		return enc.Encode(result)
 	}
+
 	if refsTOON {
 		data := any(result)
 		if refsCompact {
 			data = compactRefsGraphResult(result)
 		}
+
 		output, err := toon.Encode(data)
 		if err != nil {
 			return fmt.Errorf("failed to encode TOON: %w", err)
 		}
+
 		fmt.Println(output)
+
 		return nil
 	}
 
@@ -351,19 +386,24 @@ func outputRefsGraphResult(result refsGraphResult) error {
 
 	if len(result.Readers) > 0 {
 		fmt.Println("Reader Sites:")
+
 		for i, usage := range result.Readers {
 			fmt.Printf("%d. %s @ %s:%d\n", i+1, usage.Symbol.Name, usage.AccessAt.File, usage.AccessAt.Line)
 		}
 	}
+
 	if len(result.Writers) > 0 {
 		if len(result.Readers) > 0 {
 			fmt.Println()
 		}
+
 		fmt.Println("Writer Sites:")
+
 		for i, usage := range result.Writers {
 			fmt.Printf("%d. %s @ %s:%d\n", i+1, usage.Symbol.Name, usage.AccessAt.File, usage.AccessAt.Line)
 		}
 	}
+
 	if len(result.Readers) == 0 && len(result.Writers) == 0 {
 		fmt.Println("No references found.")
 	}
