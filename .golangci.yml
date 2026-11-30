@@ -72,6 +72,7 @@ linters:
     # Measured: every finding is one kind of false positive.
     - contextcheck # 27: helpers that take no context parameter
     - containedctx # 1: a loop-state struct that holds its context
+    - dupword # all 6 findings are repeated words inside test fixtures; its fixer edits the string literals
     - err113 # 200 of 203 findings need a new sentinel error; 3 carry a fix
     - musttag # 2: YAML-first config structs that are also read from JSON
     - nilnil # 16: (nil, nil) means "not found" in this module
