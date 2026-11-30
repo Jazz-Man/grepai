@@ -26,12 +26,14 @@ func NewFileChunker(strategy string, size, overlap int) FileChunker {
 	case "", strategyFixed:
 		return base
 	case strategyAST:
-		if ast := newASTChunker(base); ast != nil {
+		if ast := makeASTChunker(base); ast != nil {
 			return ast
 		}
+
 		log.Printf("chunking strategy %q requires a build with the treesitter tag, falling back to fixed", strategy)
 	default:
 		log.Printf("unknown chunking strategy %q, falling back to fixed", strategy)
 	}
+
 	return base
 }

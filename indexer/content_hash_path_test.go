@@ -19,6 +19,7 @@ func TestIndexAll_DoesNotReuseVectorsEmbeddedUnderAnotherPath(t *testing.T) {
 	emb := &countingBatchEmbedder{}
 
 	writeManyFuncs(t, root, "func last() {}\n")
+
 	if _, err := newBatchTestIndexer(t, root, vectorStore, emb).IndexAll(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -26,15 +27,18 @@ func TestIndexAll_DoesNotReuseVectorsEmbeddedUnderAnotherPath(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "moved"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.Rename(filepath.Join(root, "main.go"), filepath.Join(root, "moved", "renamed.go")); err != nil {
 		t.Fatal(err)
 	}
 
 	emb.embedded = 0
+
 	stats, err := newBatchTestIndexer(t, root, vectorStore, emb).IndexAll(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if stats.ChunksCreated == 0 || emb.embedded != stats.ChunksCreated {
 		t.Fatalf("embedded %d of %d chunks after a rename, want all of them (vectors of the old path must not be reused)", emb.embedded, stats.ChunksCreated)
 	}
@@ -42,12 +46,14 @@ func TestIndexAll_DoesNotReuseVectorsEmbeddedUnderAnotherPath(t *testing.T) {
 
 func TestLookupCachedEmbeddings_RequiresFileHeader(t *testing.T) {
 	ctx := context.Background()
+
 	vectorStore := store.NewGOBStore(filepath.Join(t.TempDir(), "index.gob"))
 	if err := vectorStore.SaveChunks(ctx, []store.Chunk{
 		{ID: "a.go_0", FilePath: "a.go", Content: "File: a.go\n\nbody", Vector: []float32{1, 0, 0}, ContentHash: "body-hash"},
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	idx := &Indexer{store: vectorStore}
 
 	for _, tc := range []struct {

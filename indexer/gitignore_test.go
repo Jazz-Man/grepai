@@ -24,6 +24,7 @@ vendor/
 # Specific file
 secret.txt
 `
+
 	err := os.WriteFile(filepath.Join(tmpDir, ".gitignore"), []byte(gitignore), 0644)
 	if err != nil {
 		t.Fatalf("failed to create .gitignore: %v", err)
@@ -115,6 +116,7 @@ func TestIgnoreMatcher_CombinedPatterns(t *testing.T) {
 	gitignore := `build/
 *.log
 `
+
 	err := os.WriteFile(filepath.Join(tmpDir, ".gitignore"), []byte(gitignore), 0644)
 	if err != nil {
 		t.Fatalf("failed to create .gitignore: %v", err)
@@ -180,6 +182,7 @@ func TestIgnoreMatcher_DirectoryPatternWithTrailingSlash(t *testing.T) {
 	// Test that patterns like "build/" properly ignore the directory itself
 	gitignore := `build/
 `
+
 	err := os.WriteFile(filepath.Join(tmpDir, ".gitignore"), []byte(gitignore), 0644)
 	if err != nil {
 		t.Fatalf("failed to create .gitignore: %v", err)
@@ -209,6 +212,7 @@ func TestScanner_RespectsGitignore(t *testing.T) {
 	gitignore := `build/
 *.log
 `
+
 	err := os.WriteFile(filepath.Join(tmpDir, ".gitignore"), []byte(gitignore), 0644)
 	if err != nil {
 		t.Fatalf("failed to create .gitignore: %v", err)
@@ -219,6 +223,7 @@ func TestScanner_RespectsGitignore(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(srcDir, "main.go"), []byte("package main"), 0644); err != nil {
 		t.Fatalf("failed to create main.go: %v", err)
 	}
@@ -228,9 +233,11 @@ func TestScanner_RespectsGitignore(t *testing.T) {
 	if err := os.MkdirAll(buildDir, 0755); err != nil {
 		t.Fatalf("failed to create build dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(buildDir, "app.go"), []byte("package build"), 0644); err != nil {
 		t.Fatalf("failed to create app.go: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(tmpDir, "debug.log"), []byte("log content"), 0644); err != nil {
 		t.Fatalf("failed to create debug.log: %v", err)
 	}
@@ -242,6 +249,7 @@ func TestScanner_RespectsGitignore(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, matcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -249,8 +257,10 @@ func TestScanner_RespectsGitignore(t *testing.T) {
 
 	// Should only find src/main.go
 	expectedPath := "src/main.go" // scanner paths are slash-separated on every OS
+
 	if len(files) != 1 {
 		t.Errorf("expected 1 file, got %d", len(files))
+
 		for _, f := range files {
 			t.Logf("  found: %s", f.Path)
 		}
@@ -277,6 +287,7 @@ build/
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	srcGitignore := `*.tmp
 generated/
 `
@@ -289,6 +300,7 @@ generated/
 	if err := os.MkdirAll(docsDir, 0755); err != nil {
 		t.Fatalf("failed to create docs dir: %v", err)
 	}
+
 	docsGitignore := `_draft/
 `
 	if err := os.WriteFile(filepath.Join(docsDir, ".gitignore"), []byte(docsGitignore), 0644); err != nil {
@@ -354,6 +366,7 @@ func TestScanner_RespectsNestedGitignore(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(srcDir, ".gitignore"), []byte("generated/\n"), 0644); err != nil {
 		t.Fatalf("failed to create src/.gitignore: %v", err)
 	}
@@ -373,6 +386,7 @@ func TestScanner_RespectsNestedGitignore(t *testing.T) {
 	if err := os.MkdirAll(generatedDir, 0755); err != nil {
 		t.Fatalf("failed to create generated dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(generatedDir, "code.go"), []byte("package generated"), 0644); err != nil {
 		t.Fatalf("failed to create generated/code.go: %v", err)
 	}
@@ -384,6 +398,7 @@ func TestScanner_RespectsNestedGitignore(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, matcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -392,6 +407,7 @@ func TestScanner_RespectsNestedGitignore(t *testing.T) {
 	// Should only find src/main.go (not debug.log or src/generated/code.go)
 	if len(files) != 1 {
 		t.Errorf("expected 1 file, got %d", len(files))
+
 		for _, f := range files {
 			t.Logf("  found: %s", f.Path)
 		}
@@ -414,7 +430,7 @@ func TestExpandTilde(t *testing.T) {
 		expected string
 		desc     string
 	}{
-		{"~/foo/bar", filepath.Join(homeDir, "foo/bar"), "tilde with path"},
+		{"~/foo/bar", filepath.Join(homeDir, "foo", "bar"), "tilde with path"},
 		{"~", homeDir, "tilde only"},
 		{"/absolute/path", "/absolute/path", "absolute path unchanged"},
 		{"relative/path", "relative/path", "relative path unchanged"},
@@ -437,6 +453,7 @@ func TestIgnoreMatcher_ExternalGitignore(t *testing.T) {
 
 	// Create external gitignore file
 	externalGitignore := filepath.Join(tmpDir, "external-gitignore")
+
 	externalContent := `*.external
 external-dir/
 `
@@ -664,6 +681,7 @@ func TestGrepaiIgnore_SelectiveNegation(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmpDir, "vendor", "important"), 0755); err != nil {
 		t.Fatalf("failed to create vendor/important dir: %v", err)
 	}
+
 	if err := os.MkdirAll(filepath.Join(tmpDir, "vendor", "other"), 0755); err != nil {
 		t.Fatalf("failed to create vendor/other dir: %v", err)
 	}
@@ -716,6 +734,7 @@ func TestGrepaiIgnore_OverridesExtraPatterns(t *testing.T) {
 	if matcher.ShouldIgnore("vendor") {
 		t.Error("ShouldIgnore(\"vendor\") = true, expected false (.grepaiignore should override extra patterns)")
 	}
+
 	if matcher.ShouldIgnore("vendor/pkg/main.go") {
 		t.Error("ShouldIgnore(\"vendor/pkg/main.go\") = true, expected false")
 	}
@@ -869,6 +888,7 @@ func TestScanner_RespectsGrepaiIgnoreNegation(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(srcDir, "main.go"), []byte("package main"), 0644); err != nil {
 		t.Fatalf("failed to create main.go: %v", err)
 	}
@@ -878,6 +898,7 @@ func TestScanner_RespectsGrepaiIgnoreNegation(t *testing.T) {
 	if err := os.MkdirAll(vendorDir, 0755); err != nil {
 		t.Fatalf("failed to create vendor/pkg dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(vendorDir, "lib.go"), []byte("package pkg"), 0644); err != nil {
 		t.Fatalf("failed to create vendor/pkg/lib.go: %v", err)
 	}
@@ -888,6 +909,7 @@ func TestScanner_RespectsGrepaiIgnoreNegation(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, matcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -912,6 +934,7 @@ func TestScanner_RespectsGrepaiIgnoreNegation(t *testing.T) {
 
 	if len(files) != len(expectedFiles) {
 		t.Errorf("expected %d files, got %d", len(expectedFiles), len(files))
+
 		for _, f := range files {
 			t.Logf("  found: %s", f.Path)
 		}
@@ -933,6 +956,7 @@ func TestGrepaiIgnore_DoesNotOverrideNestedGitignore(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	srcGitignore := `generated/
 `
 	if err := os.WriteFile(filepath.Join(srcDir, ".gitignore"), []byte(srcGitignore), 0644); err != nil {
@@ -1021,6 +1045,7 @@ func TestGrepaiIgnore_NestedOverridesNestedGitignore(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0755); err != nil {
 		t.Fatalf("failed to create src dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(srcDir, ".gitignore"), []byte("generated/\n"), 0644); err != nil {
 		t.Fatalf("failed to create src/.gitignore: %v", err)
 	}
@@ -1110,6 +1135,7 @@ func TestScanner_DotStarSlashGitignoreDoesNotBlockAll(t *testing.T) {
 	if err := os.MkdirAll(hiddenDir, 0755); err != nil {
 		t.Fatalf("failed to create .hidden dir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(hiddenDir, "secret.go"), []byte("package secret\n"), 0644); err != nil {
 		t.Fatalf("failed to create .hidden/secret.go: %v", err)
 	}
@@ -1120,6 +1146,7 @@ func TestScanner_DotStarSlashGitignoreDoesNotBlockAll(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, matcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -1128,6 +1155,7 @@ func TestScanner_DotStarSlashGitignoreDoesNotBlockAll(t *testing.T) {
 	// Should find main.go but not .hidden/secret.go
 	if len(files) != 1 {
 		t.Errorf("expected 1 file, got %d", len(files))
+
 		for _, f := range files {
 			t.Logf("  found: %s", f.Path)
 		}

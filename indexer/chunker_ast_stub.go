@@ -2,8 +2,8 @@
 
 package indexer
 
-// newASTChunker reports that AST chunking is unavailable: it needs a build
+// makeASTChunker reports that AST chunking is unavailable: it needs a build
 // with the treesitter tag (and CGO).
-func newASTChunker(*Chunker) FileChunker {
+func makeASTChunker(*Chunker) FileChunker {
 	return nil
 }

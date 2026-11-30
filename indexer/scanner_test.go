@@ -25,12 +25,69 @@ func TestSupportedExtensions(t *testing.T) {
 	}
 }
 
+// TestScanner_SymlinkLeavingRootIsNotIndexed pins a security rule of the
+// scanner: a symbolic link inside the project must not lead grepai to read
+// and index a file from outside it. A relative link that stays inside is
+// still followed.
+func TestScanner_SymlinkLeavingRootIsNotIndexed(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+
+	for path, content := range map[string]string{
+		filepath.Join(root, "main.go"):      "package main\n",
+		filepath.Join(outside, "secret.go"): "package secret // the text must not reach the index\n",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	if err := os.Symlink("main.go", filepath.Join(root, "alias.go")); err != nil {
+		t.Skipf("cannot create a symbolic link here: %v", err)
+	}
+
+	if err := os.Symlink(filepath.Join(outside, "secret.go"), filepath.Join(root, "leak.go")); err != nil {
+		t.Skipf("cannot create a symbolic link here: %v", err)
+	}
+
+	ignoreMatcher, err := NewIgnoreMatcher(root, []string{}, "")
+	if err != nil {
+		t.Fatalf("ignore matcher: %v", err)
+	}
+
+	files, skipped, err := NewScanner(root, ignoreMatcher).Scan()
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, f.Path)
+	}
+
+	slices.Sort(paths)
+
+	if want := []string{"alias.go", "main.go"}; !slices.Equal(paths, want) {
+		t.Fatalf("Scan() paths = %v, want %v: a link out of the project must not be indexed", paths, want)
+	}
+
+	if want := []string{"leak.go (symbolic link not followed)"}; !slices.Equal(skipped, want) {
+		t.Fatalf("Scan() skipped = %v, want %v", skipped, want)
+	}
+
+	if got, err := NewScanner(root, ignoreMatcher).ScanFile("leak.go"); err == nil {
+		t.Fatalf("ScanFile(leak.go) content = %q, want an error", got.Content)
+	}
+}
+
 func TestScanner_RelativePathsUseForwardSlash(t *testing.T) {
 	tmpDir := t.TempDir()
+
 	nested := filepath.Join(tmpDir, "pkg", "util")
 	if err := os.MkdirAll(nested, 0755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(nested, "util.go"), []byte("package util\n"), 0644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -44,9 +101,11 @@ func TestScanner_RelativePathsUseForwardSlash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScanMetadata: %v", err)
 	}
+
 	if len(meta) != 1 {
 		t.Fatalf("expected 1 file, got %d", len(meta))
 	}
+
 	if meta[0].Path != "pkg/util/util.go" {
 		t.Fatalf("ScanMetadata path = %q, want forward-slash pkg/util/util.go", meta[0].Path)
 	}
@@ -55,6 +114,7 @@ func TestScanner_RelativePathsUseForwardSlash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
+
 	if len(files) != 1 || files[0].Path != "pkg/util/util.go" {
 		t.Fatalf("Scan path = %#v, want pkg/util/util.go", files)
 	}
@@ -77,6 +137,7 @@ func TestScanner_ScanCXXFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
 	}
+
 	if len(files) != 2 {
 		t.Fatalf("expected .cxx and .hxx files to be scanned, got %d files", len(files))
 	}
@@ -85,6 +146,7 @@ func TestScanner_ScanCXXFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("metadata scan failed: %v", err)
 	}
+
 	if len(metadata) != 2 {
 		t.Fatalf("expected .cxx and .hxx files in metadata scan, got %d files", len(metadata))
 	}
@@ -95,12 +157,14 @@ func TestScanner_Scan(t *testing.T) {
 
 	// Create test files
 	goFile := filepath.Join(tmpDir, "main.go")
+
 	err := os.WriteFile(goFile, []byte("package main\n\nfunc main() {}"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
 	}
 
 	jsFile := filepath.Join(tmpDir, "app.js")
+
 	err = os.WriteFile(jsFile, []byte("console.log('hello');"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -113,6 +177,7 @@ func TestScanner_Scan(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, skipped, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -131,9 +196,11 @@ func TestScanner_Scan(t *testing.T) {
 		if file.Path == "" {
 			t.Error("file path should not be empty")
 		}
+
 		if file.Hash == "" {
 			t.Error("file hash should not be empty")
 		}
+
 		if file.Content == "" {
 			t.Error("file content should not be empty")
 		}
@@ -148,6 +215,7 @@ func TestScanner_ScanMetadata(t *testing.T) {
 	if err := os.WriteFile(goFile, []byte("package main\n\nfunc main() {}"), 0644); err != nil {
 		t.Fatalf("failed to create go file: %v", err)
 	}
+
 	minifiedJS := filepath.Join(tmpDir, "app.min.js")
 	if err := os.WriteFile(minifiedJS, []byte("console.log('minified');"), 0644); err != nil {
 		t.Fatalf("failed to create minified file: %v", err)
@@ -159,6 +227,7 @@ func TestScanner_ScanMetadata(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, skipped, err := scanner.ScanMetadata()
 	if err != nil {
 		t.Fatalf("scan metadata failed: %v", err)
@@ -167,12 +236,15 @@ func TestScanner_ScanMetadata(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("expected 1 metadata file, got %d", len(files))
 	}
+
 	if files[0].Path != "main.go" {
 		t.Fatalf("expected path main.go, got %s", files[0].Path)
 	}
+
 	if files[0].Size == 0 {
 		t.Fatal("expected metadata to include file size")
 	}
+
 	if files[0].ModTime == 0 {
 		t.Fatal("expected metadata to include modtime")
 	}
@@ -187,6 +259,7 @@ func TestScanner_IgnoreBinaryFiles(t *testing.T) {
 
 	// Create a binary file (contains null bytes)
 	binaryFile := filepath.Join(tmpDir, "binary.go")
+
 	err := os.WriteFile(binaryFile, []byte("package main\x00\x00\x00"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -198,6 +271,7 @@ func TestScanner_IgnoreBinaryFiles(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -213,6 +287,7 @@ func TestScanner_IgnoreUnsupportedExtensions(t *testing.T) {
 
 	// Create unsupported file
 	pngFile := filepath.Join(tmpDir, "image.png")
+
 	err := os.WriteFile(pngFile, []byte("fake png data"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -224,6 +299,7 @@ func TestScanner_IgnoreUnsupportedExtensions(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -240,6 +316,7 @@ func TestScanner_ScanFile(t *testing.T) {
 	// Create test file
 	testFile := filepath.Join(tmpDir, "test.go")
 	content := "package main\n\nfunc main() {}"
+
 	err := os.WriteFile(testFile, []byte(content), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -251,6 +328,7 @@ func TestScanner_ScanFile(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	fileInfo, err := scanner.ScanFile("test.go")
 	if err != nil {
 		t.Fatalf("scan file failed: %v", err)
@@ -265,7 +343,7 @@ func TestScanner_ScanFile(t *testing.T) {
 	}
 
 	if fileInfo.Content != content {
-		t.Errorf("content mismatch")
+		t.Error("content mismatch")
 	}
 }
 
@@ -348,6 +426,7 @@ func TestScanner_SkipsMinifiedFiles(t *testing.T) {
 
 	// Create regular JS file
 	regularJS := filepath.Join(tmpDir, "app.js")
+
 	err := os.WriteFile(regularJS, []byte("console.log('regular');"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -355,6 +434,7 @@ func TestScanner_SkipsMinifiedFiles(t *testing.T) {
 
 	// Create minified JS file
 	minifiedJS := filepath.Join(tmpDir, "app.min.js")
+
 	err = os.WriteFile(minifiedJS, []byte("console.log('minified');"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -362,6 +442,7 @@ func TestScanner_SkipsMinifiedFiles(t *testing.T) {
 
 	// Create bundle JS file
 	bundleJS := filepath.Join(tmpDir, "app.bundle.js")
+
 	err = os.WriteFile(bundleJS, []byte("console.log('bundle');"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -373,6 +454,7 @@ func TestScanner_SkipsMinifiedFiles(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, skipped, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
@@ -398,6 +480,7 @@ func TestScanner_ScanFile_SkipsMinified(t *testing.T) {
 
 	// Create minified file
 	minifiedJS := filepath.Join(tmpDir, "jquery.min.js")
+
 	err := os.WriteFile(minifiedJS, []byte("minified content"), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -409,6 +492,7 @@ func TestScanner_ScanFile_SkipsMinified(t *testing.T) {
 	}
 
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	fileInfo, err := scanner.ScanFile("jquery.min.js")
 	if err != nil {
 		t.Fatalf("scan file failed: %v", err)
@@ -448,10 +532,12 @@ func TestScanner_CustomExtensions(t *testing.T) {
 
 	// Without custom extensions: only main.go indexed.
 	scanner := NewScanner(tmpDir, ignoreMatcher)
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
 	}
+
 	if len(files) != 1 || filepath.Base(files[0].Path) != "main.go" {
 		t.Errorf("baseline scan expected only main.go, got %+v", files)
 	}
@@ -459,19 +545,23 @@ func TestScanner_CustomExtensions(t *testing.T) {
 	// With ".tengo" added: main.go + workflow.tengo (xyz still skipped).
 	scanner = NewScanner(tmpDir, ignoreMatcher).
 		WithCustomExtensions([]string{".tengo"})
+
 	files, _, err = scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan with custom ext failed: %v", err)
 	}
+
 	got := make(map[string]bool)
 	for _, f := range files {
 		got[filepath.Base(f.Path)] = true
 	}
+
 	if !got["main.go"] || !got["workflow.tengo"] {
 		t.Errorf("expected main.go + workflow.tengo, got %v", got)
 	}
+
 	if got["data.xyz"] {
-		t.Errorf("data.xyz should not have been indexed")
+		t.Error("data.xyz should not have been indexed")
 	}
 }
 
@@ -491,10 +581,12 @@ func TestScanner_WithCustomExtensions_Normalizes(t *testing.T) {
 
 	scanner := NewScanner(tmpDir, ignoreMatcher).
 		WithCustomExtensions([]string{"  .TENGO  "})
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatalf("scan failed: %v", err)
 	}
+
 	if len(files) != 1 {
 		t.Fatalf("expected 1 file, got %d: %+v", len(files), files)
 	}
@@ -507,6 +599,7 @@ func TestScanner_WithCustomExtensions_RejectsInvalidEntries(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmpDir, "bad1"), []byte("x"), 0644); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(tmpDir, "bad2.foo"), []byte("x"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -519,6 +612,7 @@ func TestScanner_WithCustomExtensions_RejectsInvalidEntries(t *testing.T) {
 	// All these inputs should be silently dropped: empty, missing dot, just whitespace.
 	scanner := NewScanner(tmpDir, ignoreMatcher).
 		WithCustomExtensions([]string{"", "foo", "   ", ".."})
+
 	files, _, err := scanner.Scan()
 	if err != nil {
 		t.Fatal(err)
@@ -553,6 +647,7 @@ func TestScanner_CustomExtensions_BinaryStillSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(files) != 0 {
 		t.Errorf("expected binary .tengo to be skipped, got %+v", files)
 	}
@@ -565,6 +660,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmpDir, "medium.go"), bytes.Repeat([]byte("a "), 768*1024), 0644); err != nil {
 		t.Fatalf("write medium.go: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(tmpDir, "large.go"), bytes.Repeat([]byte("b "), 1280*1024), 0644); err != nil {
 		t.Fatalf("write large.go: %v", err)
 	}
@@ -574,14 +670,12 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		t.Fatalf("ignore matcher: %v", err)
 	}
 
-	contains := func(list []string, s string) bool {
-		return slices.Contains(list, s)
-	}
 	filePaths := func(files []FileInfo) []string {
 		paths := make([]string, len(files))
 		for i, f := range files {
 			paths[i] = f.Path
 		}
+
 		return paths
 	}
 
@@ -590,6 +684,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
+
 		if len(files) != 0 {
 			t.Fatalf("expected no files with the default 1 MB limit, got %v", filePaths(files))
 		}
@@ -600,13 +695,16 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
-		if !contains(filePaths(files), "medium.go") {
+
+		if !slices.Contains(filePaths(files), "medium.go") {
 			t.Error("expected medium.go (1.5 MB) indexed under a 2 MB limit")
 		}
-		if contains(filePaths(files), "large.go") {
+
+		if slices.Contains(filePaths(files), "large.go") {
 			t.Error("expected large.go (2.5 MB) skipped under a 2 MB limit")
 		}
-		if !contains(skipped, "large.go (too large)") {
+
+		if !slices.Contains(skipped, "large.go (too large)") {
 			t.Error("expected large.go reported as too large")
 		}
 	})
@@ -617,6 +715,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ScanFile: %v", err)
 		}
+
 		if fi != nil {
 			t.Error("expected medium.go skipped by ScanFile with the default limit")
 		}
@@ -625,6 +724,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ScanFile: %v", err)
 		}
+
 		if fi == nil {
 			t.Fatal("expected medium.go returned by ScanFile under a 2 MB limit")
 		}
@@ -633,6 +733,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ScanFile: %v", err)
 		}
+
 		if fi != nil {
 			t.Error("expected large.go skipped by ScanFile under a 2 MB limit")
 		}
@@ -643,6 +744,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ScanMetadata: %v", err)
 		}
+
 		if len(metas) != 1 || metas[0].Path != "medium.go" {
 			t.Fatalf("expected only medium.go in metadata, got %+v", metas)
 		}
@@ -655,6 +757,7 @@ func TestScanner_MaxFileSizeConfigurable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
+
 		if len(files) != 0 {
 			t.Fatalf("expected non-positive limits ignored (default 1 MB), got %v", filePaths(files))
 		}

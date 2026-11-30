@@ -45,18 +45,23 @@ const Point = struct {
 		if !strings.HasPrefix(c.Content, "File: main.zig") {
 			t.Errorf("chunk %d missing file context prefix", i)
 		}
+
 		if c.FilePath != "main.zig" {
 			t.Errorf("chunk %d: expected file path main.zig, got %s", i, c.FilePath)
 		}
+
 		if c.StartLine < 1 {
 			t.Errorf("chunk %d: invalid start line %d", i, c.StartLine)
 		}
 	}
 
-	combined := ""
+	var combinedBuilder strings.Builder
 	for _, c := range chunks {
-		combined += strings.TrimPrefix(c.Content, "File: main.zig\n\n")
+		combinedBuilder.WriteString(strings.TrimPrefix(c.Content, "File: main.zig\n\n"))
 	}
+
+	combined := combinedBuilder.String()
+
 	for _, want := range []string{
 		"fn add(a: i32, b: i32) i32 {",
 		"pub fn main() void {",
@@ -114,18 +119,23 @@ mod tests {
 		if !strings.HasPrefix(c.Content, "File: main.rs") {
 			t.Errorf("chunk %d missing file context prefix", i)
 		}
+
 		if c.FilePath != "main.rs" {
 			t.Errorf("chunk %d: expected file path main.rs, got %s", i, c.FilePath)
 		}
+
 		if c.StartLine < 1 {
 			t.Errorf("chunk %d: invalid start line %d", i, c.StartLine)
 		}
 	}
 
-	combined := ""
+	var combinedBuilder strings.Builder
 	for _, c := range chunks {
-		combined += strings.TrimPrefix(c.Content, "File: main.rs\n\n")
+		combinedBuilder.WriteString(strings.TrimPrefix(c.Content, "File: main.rs\n\n"))
 	}
+
+	combined := combinedBuilder.String()
+
 	for _, want := range []string{
 		"fn add(a: i32, b: i32) -> i32 {",
 		"pub fn main() {",
@@ -436,19 +446,26 @@ namespace Demo {
 			}
 
 			prefix := "File: " + tc.file
-			combined := ""
+
+			var combinedBuilder strings.Builder
+
 			for i, c := range chunks {
 				if !strings.HasPrefix(c.Content, prefix) {
 					t.Errorf("chunk %d missing file context prefix", i)
 				}
+
 				if c.FilePath != tc.file {
 					t.Errorf("chunk %d: expected file path %s, got %s", i, tc.file, c.FilePath)
 				}
+
 				if c.StartLine < 1 {
 					t.Errorf("chunk %d: invalid start line %d", i, c.StartLine)
 				}
-				combined += strings.TrimPrefix(c.Content, prefix+"\n\n")
+
+				combinedBuilder.WriteString(strings.TrimPrefix(c.Content, prefix+"\n\n"))
 			}
+
+			combined := combinedBuilder.String()
 
 			for _, want := range tc.wants {
 				if !strings.Contains(combined, want) {
@@ -491,24 +508,31 @@ func (f Foo) String() string {
 		if !strings.HasPrefix(c.Content, "File: main.go") {
 			t.Errorf("chunk %d missing file context prefix", i)
 		}
+
 		if c.FilePath != "main.go" {
 			t.Errorf("chunk %d: expected file path main.go, got %s", i, c.FilePath)
 		}
+
 		if c.StartLine < 1 {
 			t.Errorf("chunk %d: invalid start line %d", i, c.StartLine)
 		}
 	}
 
-	combined := ""
+	var combinedBuilder strings.Builder
 	for _, c := range chunks {
-		combined += strings.TrimPrefix(c.Content, "File: main.go\n\n")
+		combinedBuilder.WriteString(strings.TrimPrefix(c.Content, "File: main.go\n\n"))
 	}
+
+	combined := combinedBuilder.String()
+
 	if !strings.Contains(combined, "func hello()") {
 		t.Error("missing hello function")
 	}
+
 	if !strings.Contains(combined, "func world()") {
 		t.Error("missing world function")
 	}
+
 	if !strings.Contains(combined, "type Foo struct") {
 		t.Error("missing Foo struct")
 	}
@@ -535,13 +559,17 @@ def main():
 		t.Fatal("expected at least one chunk")
 	}
 
-	combined := ""
+	var combinedBuilder strings.Builder
 	for _, c := range chunks {
-		combined += strings.TrimPrefix(c.Content, "File: app.py\n\n")
+		combinedBuilder.WriteString(strings.TrimPrefix(c.Content, "File: app.py\n\n"))
 	}
+
+	combined := combinedBuilder.String()
+
 	if !strings.Contains(combined, "class Greeter") {
 		t.Error("missing Greeter class")
 	}
+
 	if !strings.Contains(combined, "def main()") {
 		t.Error("missing main function")
 	}
@@ -562,9 +590,11 @@ func TestASTChunker_OversizedFunction(t *testing.T) {
 	b.WriteString("package main\n\n")
 	b.WriteString("func tiny() {}\n\n")
 	b.WriteString("func huge() {\n")
-	for i := 0; i < 200; i++ {
+
+	for range 200 {
 		b.WriteString("\tfmt.Println(\"line\")\n")
 	}
+
 	b.WriteString("}\n")
 
 	ac := NewASTChunker(NewChunker(64, 10))
@@ -577,6 +607,7 @@ func TestASTChunker_OversizedFunction(t *testing.T) {
 
 func TestASTChunker_EmptyContent(t *testing.T) {
 	ac := NewASTChunker(NewChunker(512, 50))
+
 	chunks := ac.ChunkWithContext("empty.go", "")
 	if len(chunks) != 0 {
 		t.Fatalf("expected 0 chunks, got %d", len(chunks))
@@ -591,17 +622,20 @@ func TestNewFileChunker_AST(t *testing.T) {
 	if _, ok := fc.(*ASTChunker); !ok {
 		t.Errorf("NewFileChunker(\"ast\") = %T, want *ASTChunker", fc)
 	}
+
 	if got := logs(); strings.Contains(got, "chunking strategy") {
 		t.Errorf("unexpected warning: %q", got)
 	}
 }
 
 func TestASTChunker_VerbatimReconstruction(t *testing.T) {
-	src := "package main\n\nimport \"fmt\"\n\nfunc tiny() {}\n\nfunc medium() {\n\tfor i := 0; i < 10; i++ {\n\t\tfmt.Println(i)\n\t}\n}\n\nfunc huge() {\n"
-	for i := 0; i < 100; i++ {
-		src += "\tfmt.Println(\"line\")\n"
+	var body strings.Builder
+	for range 100 {
+		body.WriteString("\tfmt.Println(\"line\")\n")
 	}
-	src += "}\n"
+
+	src := "package main\n\nimport \"fmt\"\n\nfunc tiny() {}\n\nfunc medium() {\n\tfor i := 0; i < 10; i++ {\n\t\tfmt.Println(i)\n\t}\n}\n\nfunc huge() {\n" +
+		body.String() + "}\n"
 
 	ac := NewASTChunker(NewChunker(64, 10))
 	chunks := ac.ChunkWithContext("main.go", src)
@@ -611,16 +645,21 @@ func TestASTChunker_VerbatimReconstruction(t *testing.T) {
 	}
 
 	prefix := "File: main.go\n\n"
-	var combined string
+
+	var combinedBuilder strings.Builder
 	for _, c := range chunks {
-		combined += strings.TrimPrefix(c.Content, prefix)
+		combinedBuilder.WriteString(strings.TrimPrefix(c.Content, prefix))
 	}
+
+	combined := combinedBuilder.String()
 
 	if combined != src {
 		t.Errorf("verbatim reconstruction failed\ngot length: %d\nwant length: %d", len(combined), len(src))
+
 		for i := 0; i < len(src) && i < len(combined); i++ {
 			if combined[i] != src[i] {
 				t.Errorf("first diff at byte %d: got %q want %q", i, combined[i], src[i])
+
 				break
 			}
 		}
@@ -630,6 +669,7 @@ func TestASTChunker_VerbatimReconstruction(t *testing.T) {
 func TestASTChunker_NonWhitespaceSizeMetric(t *testing.T) {
 	cumsum := buildNWSCumSum("  func hello()  {\n  }\n")
 	nws := nwsInRange(cumsum, 0, len("  func hello()  {\n  }\n"))
+
 	expected := len("funchello(){}")
 	if nws != expected {
 		t.Errorf("non-whitespace count: got %d, want %d", nws, expected)
@@ -640,9 +680,11 @@ func TestASTChunker_RecursiveDescentNotFixedFallback(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("package main\n\n")
 	b.WriteString("func huge() {\n")
-	for i := 0; i < 50; i++ {
+
+	for range 50 {
 		b.WriteString("\tx := 1\n")
 	}
+
 	b.WriteString("}\n")
 
 	ac := NewASTChunker(NewChunker(32, 5))
@@ -653,12 +695,15 @@ func TestASTChunker_RecursiveDescentNotFixedFallback(t *testing.T) {
 		if strings.Contains(raw, "func huge()") && strings.Contains(raw, "x := 1") {
 			continue
 		}
+
 		nws := 0
+
 		for _, r := range raw {
 			if r != ' ' && r != '\t' && r != '\n' && r != '\r' {
 				nws++
 			}
 		}
+
 		if nws > ac.maxSize*2 {
 			t.Errorf("chunk has %d non-whitespace chars, max is %d: likely fell back to fixed-size", nws, ac.maxSize)
 		}
@@ -681,9 +726,11 @@ func TestASTChunker_MergeAdjacentRanges(t *testing.T) {
 	if len(merged) != 2 {
 		t.Fatalf("expected 2 merged ranges, got %d", len(merged))
 	}
+
 	if merged[0].start != 0 || merged[0].end != 12 {
 		t.Errorf("first merged range: got {%d,%d}, want {0,12}", merged[0].start, merged[0].end)
 	}
+
 	if merged[1].start != 16 || merged[1].end != 28 {
 		t.Errorf("second merged range: got {%d,%d}, want {16,28}", merged[1].start, merged[1].end)
 	}
@@ -693,9 +740,11 @@ func TestASTChunker_MergeAdjacentRanges(t *testing.T) {
 func goFuncs(n int) string {
 	var b strings.Builder
 	b.WriteString("package main\n\n")
-	for i := 0; i < n; i++ {
+
+	for i := range n {
 		fmt.Fprintf(&b, "func f%d() int {\n\treturn %d\n}\n\n", i, i)
 	}
+
 	return b.String()
 }
 
@@ -706,16 +755,21 @@ func goFuncs(n int) string {
 func nestedGoBlocks(depth int) string {
 	var b strings.Builder
 	b.WriteString("package main\n\nfunc f() {\n")
-	for i := 0; i < depth; i++ {
+
+	for range depth {
 		b.WriteString("{\n")
 	}
-	for i := 0; i < 40; i++ {
+
+	for range 40 {
 		b.WriteString("\tx := 1\n")
 	}
-	for i := 0; i < depth; i++ {
+
+	for range depth {
 		b.WriteString("}\n")
 	}
+
 	b.WriteString("}\n")
+
 	return b.String()
 }
 
@@ -737,11 +791,13 @@ func TestASTChunker_ChunksCarryEmbedContent(t *testing.T) {
 			if len(chunks) < tt.wantChunks {
 				t.Fatalf("got %d chunks, want at least %d", len(chunks), tt.wantChunks)
 			}
+
 			for i, c := range chunks {
 				// The indexer sends EmbedContent to the embedder.
 				if c.EmbedContent == "" {
 					t.Errorf("chunk %d: EmbedContent is empty", i)
 				}
+
 				if c.EmbedContent != c.Content {
 					t.Errorf("chunk %d: EmbedContent %q differs from Content %q", i, c.EmbedContent, c.Content)
 				}
@@ -766,6 +822,7 @@ func TestASTChunker_DeepNestingFallsBackToFixed(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("fixed chunker produced no chunks")
 	}
+
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("expected the fixed-size result once nesting exceeds %d levels\ngot  %d chunks\nwant %d chunks", maxASTDepth, len(got), len(want))
 	}
@@ -785,6 +842,7 @@ func TestASTChunker_ModerateNestingStaysAST(t *testing.T) {
 	for _, c := range got {
 		combined.WriteString(strings.TrimPrefix(c.Content, "File: shallow.go\n\n"))
 	}
+
 	if combined.String() != src {
 		t.Error("chunks do not reassemble into the original source")
 	}
@@ -809,15 +867,19 @@ func TestASTChunker_TSXKeepsComponentsIntact(t *testing.T) {
 	if len(chunks) != 2 {
 		t.Fatalf("got %d chunks, want 2", len(chunks))
 	}
+
 	prefix := "File: app.tsx\n\n"
 	first := strings.TrimPrefix(chunks[0].Content, prefix)
+
 	second := strings.TrimPrefix(chunks[1].Content, prefix)
 	if !strings.HasPrefix(second, "export function Second") {
 		t.Errorf("second chunk should start at the second component, got %q", second)
 	}
+
 	if !strings.Contains(first, "export function First") || !strings.HasSuffix(strings.TrimSpace(first), "}") {
 		t.Errorf("first chunk should end with the first component, got %q", first)
 	}
+
 	if first+second != src {
 		t.Error("chunks do not reassemble into the original source")
 	}

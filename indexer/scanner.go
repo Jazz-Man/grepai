@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -16,7 +17,7 @@ const (
 	defaultMaxFileSize = 1 * 1024 * 1024 // 1 MB
 )
 
-// MinifiedPatterns lists patterns for minified files to skip by default
+// MinifiedPatterns lists patterns for minified files to skip by default.
 var MinifiedPatterns = []string{
 	".min.js",
 	".min.css",
@@ -24,7 +25,7 @@ var MinifiedPatterns = []string{
 	".bundle.css",
 }
 
-// isMinifiedFile checks if a file is a minified file based on naming patterns
+// isMinifiedFile checks if a file is a minified file based on naming patterns.
 func isMinifiedFile(path string) bool {
 	lowerPath := strings.ToLower(path)
 	for _, pattern := range MinifiedPatterns {
@@ -32,10 +33,11 @@ func isMinifiedFile(path string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
-// SupportedExtensions lists file extensions to index
+// SupportedExtensions lists file extensions to index.
 var SupportedExtensions = map[string]bool{
 	".go":     true,
 	".gd":     true,
@@ -141,11 +143,14 @@ func (s *Scanner) WithCustomExtensions(exts []string) *Scanner {
 		if ext == "" || !strings.HasPrefix(ext, ".") {
 			continue
 		}
+
 		if s.extraExts == nil {
 			s.extraExts = make(map[string]bool)
 		}
+
 		s.extraExts[ext] = true
 	}
+
 	return s
 }
 
@@ -156,6 +161,7 @@ func (s *Scanner) WithMaxFileSize(size int64) *Scanner {
 	if size > 0 {
 		s.maxFileSize = size
 	}
+
 	return s
 }
 
@@ -165,14 +171,17 @@ func (s *Scanner) IsSupported(ext string) bool {
 	if SupportedExtensions[ext] {
 		return true
 	}
+
 	return s.extraExts[ext]
 }
 
 // ScanMetadata scans indexable files and returns only file metadata.
 // It avoids reading file contents and hash computation for a faster first pass.
 func (s *Scanner) ScanMetadata() ([]FileMeta, []string, error) {
-	var files []FileMeta
-	var skipped []string
+	var (
+		files   []FileMeta
+		skipped []string
+	)
 
 	err := filepath.WalkDir(s.root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -192,6 +201,7 @@ func (s *Scanner) ScanMetadata() ([]FileMeta, []string, error) {
 			if s.ignore.ShouldSkipDir(relPath) {
 				return filepath.SkipDir
 			}
+
 			return nil // Descend into the directory
 		}
 
@@ -209,6 +219,7 @@ func (s *Scanner) ScanMetadata() ([]FileMeta, []string, error) {
 		// Skip minified files
 		if isMinifiedFile(relPath) {
 			skipped = append(skipped, relPath+" (minified)")
+
 			return nil
 		}
 
@@ -220,6 +231,7 @@ func (s *Scanner) ScanMetadata() ([]FileMeta, []string, error) {
 		// Skip large files
 		if info.Size() > s.maxFileSize {
 			skipped = append(skipped, relPath+" (too large)")
+
 			return nil
 		}
 
@@ -236,10 +248,22 @@ func (s *Scanner) ScanMetadata() ([]FileMeta, []string, error) {
 }
 
 func (s *Scanner) Scan() ([]FileInfo, []string, error) {
-	var files []FileInfo
-	var skipped []string
+	var (
+		files   []FileInfo
+		skipped []string
+	)
 
-	err := filepath.WalkDir(s.root, func(path string, d fs.DirEntry, err error) error {
+	// Files are read through the root, not by their path: a symbolic link
+	// planted in the project cannot lead to a file outside it. Only links with
+	// a relative target inside the project are followed.
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		// The walk skips a root it cannot read and finds no file either.
+		return nil, nil, nil
+	}
+	defer root.Close()
+
+	err = filepath.WalkDir(s.root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // Skip files we can't access
 		}
@@ -248,6 +272,7 @@ func (s *Scanner) Scan() ([]FileInfo, []string, error) {
 		if err != nil {
 			return nil
 		}
+
 		relPath = filepath.ToSlash(relPath)
 
 		// Handle directories: use ShouldSkipDir to respect .grepaiignore negations
@@ -255,6 +280,7 @@ func (s *Scanner) Scan() ([]FileInfo, []string, error) {
 			if s.ignore.ShouldSkipDir(relPath) {
 				return filepath.SkipDir
 			}
+
 			return nil // Descend into the directory
 		}
 
@@ -272,6 +298,7 @@ func (s *Scanner) Scan() ([]FileInfo, []string, error) {
 		// Skip minified files
 		if isMinifiedFile(relPath) {
 			skipped = append(skipped, relPath+" (minified)")
+
 			return nil
 		}
 
@@ -283,12 +310,17 @@ func (s *Scanner) Scan() ([]FileInfo, []string, error) {
 		// Skip large files
 		if info.Size() > s.maxFileSize {
 			skipped = append(skipped, relPath+" (too large)")
+
 			return nil
 		}
 
 		// Read file content
-		content, err := os.ReadFile(path)
+		content, err := root.ReadFile(filepath.FromSlash(relPath))
 		if err != nil {
+			if d.Type()&fs.ModeSymlink != 0 {
+				skipped = append(skipped, relPath+" (symbolic link not followed)")
+			}
+
 			return nil
 		}
 
@@ -322,15 +354,22 @@ func (s *Scanner) ScanFileCallCount() int64 {
 
 func (s *Scanner) ScanFile(relPath string) (*FileInfo, error) {
 	s.scanFileCall.Add(1)
+
 	relPath = filepath.ToSlash(relPath)
-	absPath := filepath.Join(s.root, filepath.FromSlash(relPath))
 
 	// Skip minified files
 	if isMinifiedFile(relPath) {
 		return nil, nil
 	}
 
-	info, err := os.Stat(absPath)
+	// Read through the root for the same reason as Scan does.
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	info, err := root.Stat(filepath.FromSlash(relPath))
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +378,7 @@ func (s *Scanner) ScanFile(relPath string) (*FileInfo, error) {
 		return nil, nil // Skip large files
 	}
 
-	content, err := os.ReadFile(absPath)
+	content, err := root.ReadFile(filepath.FromSlash(relPath))
 	if err != nil {
 		return nil, err
 	}
@@ -360,12 +399,7 @@ func (s *Scanner) ScanFile(relPath string) (*FileInfo, error) {
 }
 
 func containsNull(data []byte) bool {
-	for _, b := range data {
-		if b == 0 {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(data, 0)
 }
 
 func HashFile(path string) (string, error) {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -41,17 +41,17 @@ type IndexStats struct {
 	HashedFiles map[string]FileInfo
 }
 
-// ProgressInfo contains progress information for indexing
+// ProgressInfo contains progress information for indexing.
 type ProgressInfo struct {
 	Current     int    // Current file number (1-indexed)
 	Total       int    // Total number of files
 	CurrentFile string // Path of current file being processed
 }
 
-// ProgressCallback is called for each file during indexing
+// ProgressCallback is called for each file during indexing.
 type ProgressCallback func(info ProgressInfo)
 
-// BatchProgressInfo contains progress information for batch embedding
+// BatchProgressInfo contains progress information for batch embedding.
 type BatchProgressInfo struct {
 	BatchIndex      int  // Current batch index (0-indexed)
 	TotalBatches    int  // Total number of batches
@@ -62,7 +62,7 @@ type BatchProgressInfo struct {
 	StatusCode      int  // HTTP status code when retrying (429 = rate limited, 5xx = server error)
 }
 
-// BatchProgressCallback is called for batch embedding progress and retry visibility
+// BatchProgressCallback is called for batch embedding progress and retry visibility.
 type BatchProgressCallback func(info BatchProgressInfo)
 
 func NewIndexer(
@@ -90,12 +90,12 @@ func NewIndexer(
 	}
 }
 
-// IndexAll performs a full index of the project (no progress reporting)
+// IndexAll performs a full index of the project (no progress reporting).
 func (idx *Indexer) IndexAll(ctx context.Context) (*IndexStats, error) {
 	return idx.IndexAllWithProgress(ctx, nil)
 }
 
-// IndexAllWithProgress performs a full index with progress reporting
+// IndexAllWithProgress performs a full index with progress reporting.
 func (idx *Indexer) IndexAllWithProgress(ctx context.Context, onProgress ProgressCallback) (*IndexStats, error) {
 	return idx.IndexAllWithBatchProgress(ctx, onProgress, nil)
 }
@@ -111,6 +111,7 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan files: %w", err)
 	}
+
 	stats.FilesSkipped = len(skipped)
 	stats.ScannedFiles = fileMetas
 
@@ -142,6 +143,7 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 	// especially right after a watcher restart or branch switch where every
 	// file's mtime looks "new" and must be hashed to check for real changes.
 	decisions := make([]fileScanDecision, len(fileMetas))
+
 	var completed atomic.Int64
 
 	g, gctx := errgroup.WithContext(ctx)
@@ -149,11 +151,13 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 
 	for i := range fileMetas {
 		fileMeta := fileMetas[i]
+
 		g.Go(func() error {
 			decision, err := idx.decideFileScan(gctx, fileMeta)
 			if err != nil {
 				return fmt.Errorf("failed to get document %s: %w", fileMeta.Path, err)
 			}
+
 			decisions[i] = decision
 
 			if onProgress != nil {
@@ -164,6 +168,7 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 					CurrentFile: fileMeta.Path,
 				})
 			}
+
 			return nil
 		})
 	}
@@ -174,6 +179,7 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 
 	// Collect results in original scan order for deterministic output.
 	filesToIndex := make([]FileInfo, 0, len(fileMetas))
+
 	for _, decision := range decisions {
 		if decision.countAsSkipped {
 			stats.FilesSkipped++
@@ -184,8 +190,10 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 			if stats.HashedFiles == nil {
 				stats.HashedFiles = make(map[string]FileInfo, len(fileMetas))
 			}
+
 			stats.HashedFiles[decision.hashed.Path] = *decision.hashed
 		}
+
 		if decision.file != nil {
 			filesToIndex = append(filesToIndex, *decision.file)
 		}
@@ -197,6 +205,7 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 		if err != nil {
 			return nil, err
 		}
+
 		stats.FilesIndexed = indexed
 		stats.ChunksCreated = chunks
 	} else if len(filesToIndex) > 0 {
@@ -211,14 +220,18 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 					TotalChunks:     total,
 				})
 			}
+
 			chunks, err := idx.IndexFile(ctx, file)
 			if err != nil {
 				log.Printf("Failed to index %s: %v", file.Path, err)
+
 				continue
 			}
+
 			stats.FilesIndexed++
 			stats.ChunksCreated += chunks
 		}
+
 		if onBatchProgress != nil {
 			onBatchProgress(BatchProgressInfo{
 				BatchIndex:      total,
@@ -233,12 +246,15 @@ func (idx *Indexer) IndexAllWithBatchProgress(ctx context.Context, onProgress Pr
 	for path := range existingMap {
 		if err := idx.RemoveFile(ctx, path); err != nil {
 			log.Printf("Failed to remove %s: %v", path, err)
+
 			continue
 		}
+
 		stats.FilesRemoved++
 	}
 
 	stats.Duration = time.Since(start)
+
 	return stats, nil
 }
 
@@ -284,8 +300,10 @@ func (idx *Indexer) decideFileScan(ctx context.Context, fileMeta FileMeta) (file
 	file, err := idx.scanner.ScanFile(fileMeta.Path)
 	if err != nil {
 		log.Printf("Failed to scan %s: %v", fileMeta.Path, err)
+
 		return fileScanDecision{countAsSkipped: true}, nil
 	}
+
 	if file == nil {
 		return fileScanDecision{countAsSkipped: true}, nil
 	}
@@ -309,9 +327,11 @@ func scanWorkerLimit() int {
 	if n < 8 {
 		return 8
 	}
+
 	if n > 64 {
 		return 64
 	}
+
 	return n
 }
 
@@ -352,13 +372,16 @@ func (idx *Indexer) prepareFileChunks(
 
 	for i := range files {
 		file := files[i]
+
 		g.Go(func() error {
 			embedContent, lineMap := idx.embeddingContent(gctx, file)
+
 			chunkInfos := idx.chunker.ChunkWithContext(file.Path, embedContent)
 			if len(chunkInfos) == 0 {
 				if err := idx.store.DeleteByFile(gctx, file.Path); err != nil {
 					return fmt.Errorf("failed to delete existing chunks for %s: %w", file.Path, err)
 				}
+
 				return nil
 			}
 
@@ -381,6 +404,7 @@ func (idx *Indexer) prepareFileChunks(
 				},
 				ok: true,
 			}
+
 			return nil
 		})
 	}
@@ -392,10 +416,12 @@ func (idx *Indexer) prepareFileChunks(
 	// Collect results in original file order for deterministic output.
 	fileData := make([]fileChunkData, 0, len(files))
 	fileChunks := make([]embedder.FileChunks, 0, len(files))
+
 	for _, r := range results {
 		if !r.ok {
 			continue
 		}
+
 		fileData = append(fileData, r.fd)
 		fileChunks = append(fileChunks, r.fc)
 	}
@@ -455,10 +481,13 @@ func (idx *Indexer) replaceFileData(ctx context.Context, fd fileChunkData, chunk
 	if err := idx.store.DeleteByFile(ctx, fd.file.Path); err != nil {
 		return fmt.Errorf("failed to delete existing chunks for %s: %w", fd.file.Path, err)
 	}
+
 	if err := idx.saveFileData(ctx, fd, chunks, chunkIDs); err != nil {
 		idx.dropFile(ctx, fd.file.Path)
+
 		return err
 	}
+
 	return nil
 }
 
@@ -475,6 +504,7 @@ func wrapBatchProgress(onProgress BatchProgressCallback) embedder.BatchProgress 
 	if onProgress == nil {
 		return nil
 	}
+
 	return func(batchIndex, totalBatches, completedChunks, totalChunks int, retrying bool, attempt int, statusCode int) {
 		onProgress(BatchProgressInfo{
 			BatchIndex:      batchIndex,
@@ -511,23 +541,31 @@ func (idx *Indexer) indexFilesBatched(
 	// not change reuse their vectors and only the others are embedded.
 	vectors := make([][][]float32, len(fileData))
 	uncached := make([][]int, len(fileData))
-	var remainingFileChunks []embedder.FileChunks
-	var totalCacheHits, filesWithCacheHits int
+
+	var (
+		remainingFileChunks                []embedder.FileChunks
+		totalCacheHits, filesWithCacheHits int
+	)
 
 	for i, fd := range fileData {
 		cachedVectors, cacheHits := idx.lookupCachedEmbeddings(ctx, fd.chunkInfos)
+
 		totalCacheHits += cacheHits
 		if cacheHits > 0 {
 			filesWithCacheHits++
 		}
 
 		vectors[i] = make([][]float32, len(fd.chunkInfos))
+
 		var contents []string
+
 		for j, chunk := range fd.chunkInfos {
 			if vec, ok := cachedVectors[j]; ok {
 				vectors[i][j] = vec
+
 				continue
 			}
+
 			uncached[i] = append(uncached[i], j)
 			contents = append(contents, chunk.EmbedContent)
 		}
@@ -535,6 +573,7 @@ func (idx *Indexer) indexFilesBatched(
 		if len(contents) == 0 {
 			continue
 		}
+
 		remainingFileChunks = append(remainingFileChunks, embedder.FileChunks{
 			FileIndex: fd.fileIndex,
 			Chunks:    contents,
@@ -549,12 +588,15 @@ func (idx *Indexer) indexFilesBatched(
 	saveFile := func(i int) error {
 		fd := fileData[i]
 		idx.remapChunksToSource(fd.chunkInfos, fd.file.Path, fd.source, fd.lineMap)
+
 		chunks, chunkIDs := createStoreChunks(fd.chunkInfos, vectors[i], fd.file.Hash, now)
 		if err := idx.replaceFileData(ctx, fd, chunks, chunkIDs); err != nil {
 			return err
 		}
+
 		filesIndexed++
 		chunksCreated += len(chunks)
+
 		return nil
 	}
 
@@ -573,7 +615,9 @@ func (idx *Indexer) indexFilesBatched(
 		if limiter, ok := batchEmb.(embedder.BatchLimiter); ok {
 			limits = limiter.BatchLimits()
 		}
+
 		batches := embedder.FormBatchesWithLimits(remainingFileChunks, limits)
+
 		results, err := batchEmb.EmbedBatches(ctx, batches, wrapBatchProgress(onProgress))
 		if err != nil {
 			return filesIndexed, chunksCreated, fmt.Errorf("failed to embed batches: %w", err)
@@ -585,15 +629,19 @@ func (idx *Indexer) indexFilesBatched(
 			if len(uncached[i]) == 0 {
 				continue
 			}
+
 			embeddings := fileEmbeddings[fd.fileIndex]
 			if len(embeddings) != len(uncached[i]) {
 				log.Printf("Warning: embedding count mismatch for %s: got %d, expected %d",
 					fd.file.Path, len(embeddings), len(uncached[i]))
+
 				continue
 			}
+
 			for k, j := range uncached[i] {
 				vectors[i][j] = embeddings[k]
 			}
+
 			if err := saveFile(i); err != nil {
 				return filesIndexed, chunksCreated, err
 			}
@@ -607,7 +655,7 @@ func (idx *Indexer) indexFilesBatched(
 // before giving up on a file.
 const maxReChunkAttempts = 3
 
-// IndexFile indexes a single file
+// IndexFile indexes a single file.
 func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err error) {
 	// If indexing fails, drop the file's chunks and document so the next scan
 	// sees the file as not indexed and retries it instead of trusting stale
@@ -629,6 +677,7 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 		if err := idx.store.DeleteByFile(ctx, file.Path); err != nil {
 			return 0, fmt.Errorf("failed to delete existing chunks: %w", err)
 		}
+
 		return 0, nil
 	}
 
@@ -642,6 +691,7 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 
 	// Separate cached and uncached chunks
 	var uncachedChunks []ChunkInfo
+
 	for i, chunk := range chunkInfos {
 		if _, ok := cachedVectors[i]; !ok {
 			uncachedChunks = append(uncachedChunks, chunk)
@@ -649,10 +699,14 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 	}
 
 	// Embed only uncached chunks
-	var uncachedVectors [][]float32
-	var finalUncachedChunks []ChunkInfo
+	var (
+		uncachedVectors     [][]float32
+		finalUncachedChunks []ChunkInfo
+	)
+
 	if len(uncachedChunks) > 0 {
 		var err error
+
 		uncachedVectors, finalUncachedChunks, err = idx.embedWithReChunking(ctx, uncachedChunks)
 		if err != nil {
 			return 0, fmt.Errorf("failed to embed chunks: %w", err)
@@ -662,8 +716,10 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 	// Merge cached and freshly embedded results
 	// If re-chunking happened, the final chunks may differ from original
 	// In that case, we use the re-chunked results plus the cached ones
-	var vectors [][]float32
-	var finalChunks []ChunkInfo
+	var (
+		vectors     [][]float32
+		finalChunks []ChunkInfo
+	)
 
 	if cacheHits == 0 {
 		// No cache hits - use embedding results directly
@@ -675,33 +731,36 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 		for i := range chunkInfos {
 			vectors[i] = cachedVectors[i]
 		}
+
 		finalChunks = chunkInfos
 	} else {
 		// Mix of cached and uncached - merge results
 		// Note: if re-chunking changed uncached chunks, we can't easily merge
 		// with the original indices. Fall back to simple merge.
-		vectors = make([][]float32, 0, len(chunkInfos))
+		mergedVectors := make([][]float32, 0, len(chunkInfos))
 		finalChunks = make([]ChunkInfo, 0, len(chunkInfos))
 
 		uncachedIdx := 0
+
 		for i, chunk := range chunkInfos {
 			if vec, ok := cachedVectors[i]; ok {
-				vectors = append(vectors, vec)
+				mergedVectors = append(mergedVectors, vec)
 				finalChunks = append(finalChunks, chunk)
-			} else {
+			} else if uncachedIdx < len(uncachedVectors) && uncachedIdx < len(finalUncachedChunks) {
 				// Check if re-chunking happened (uncachedVectors may have different length)
-				if uncachedIdx < len(uncachedVectors) && uncachedIdx < len(finalUncachedChunks) {
-					vectors = append(vectors, uncachedVectors[uncachedIdx])
-					finalChunks = append(finalChunks, finalUncachedChunks[uncachedIdx])
-					uncachedIdx++
-				}
+				mergedVectors = append(mergedVectors, uncachedVectors[uncachedIdx])
+				finalChunks = append(finalChunks, finalUncachedChunks[uncachedIdx])
+				uncachedIdx++
 			}
 		}
+
 		// If re-chunking produced extra sub-chunks, append them
 		for ; uncachedIdx < len(uncachedVectors); uncachedIdx++ {
-			vectors = append(vectors, uncachedVectors[uncachedIdx])
+			mergedVectors = append(mergedVectors, uncachedVectors[uncachedIdx])
 			finalChunks = append(finalChunks, finalUncachedChunks[uncachedIdx])
 		}
+
+		vectors = mergedVectors
 	}
 
 	idx.remapChunksToSource(finalChunks, file.Path, file.Content, lineMap)
@@ -714,6 +773,7 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 	if err := idx.store.DeleteByFile(ctx, file.Path); err != nil {
 		return 0, fmt.Errorf("failed to delete existing chunks: %w", err)
 	}
+
 	if err := idx.store.SaveChunks(ctx, chunks); err != nil {
 		return 0, fmt.Errorf("failed to save chunks: %w", err)
 	}
@@ -737,10 +797,13 @@ func (idx *Indexer) IndexFile(ctx context.Context, file FileInfo) (n int, err er
 // any chunks that exceed the embedder's context limit.
 func (idx *Indexer) embedWithReChunking(ctx context.Context, chunks []ChunkInfo) ([][]float32, []ChunkInfo, error) {
 	currentChunks := chunks
-	var allVectors [][]float32
-	var finalChunks []ChunkInfo
 
-	for attempt := 0; attempt < maxReChunkAttempts; attempt++ {
+	var (
+		allVectors  [][]float32
+		finalChunks []ChunkInfo
+	)
+
+	for attempt := range maxReChunkAttempts {
 		contents := make([]string, len(currentChunks))
 		for i, c := range currentChunks {
 			if c.EmbedContent != "" {
@@ -755,6 +818,7 @@ func (idx *Indexer) embedWithReChunking(ctx context.Context, chunks []ChunkInfo)
 			// Success! Append all results
 			allVectors = append(allVectors, vectors...)
 			finalChunks = append(finalChunks, currentChunks...)
+
 			return allVectors, finalChunks, nil
 		}
 
@@ -778,17 +842,19 @@ func (idx *Indexer) embedWithReChunking(ctx context.Context, chunks []ChunkInfo)
 		// Embed all chunks before the failed one (they should work)
 		if failedIndex > 0 {
 			beforeContents := make([]string, failedIndex)
-			for i := 0; i < failedIndex; i++ {
+			for i := range failedIndex {
 				if currentChunks[i].EmbedContent != "" {
 					beforeContents[i] = currentChunks[i].EmbedContent
 				} else {
 					beforeContents[i] = currentChunks[i].Content
 				}
 			}
+
 			beforeVectors, err := idx.embedder.EmbedBatch(ctx, beforeContents)
 			if err != nil {
 				return nil, nil, fmt.Errorf("failed to embed chunks before failed index: %w", err)
 			}
+
 			allVectors = append(allVectors, beforeVectors...)
 			finalChunks = append(finalChunks, currentChunks[:failedIndex]...)
 		}
@@ -816,22 +882,28 @@ func (idx *Indexer) embeddingContent(ctx context.Context, file FileInfo) (string
 	res, err := idx.processor.TransformForEmbedding(ctx, file.Path, file.Content)
 	if err != nil {
 		log.Printf("Warning: framework embedding transform failed for %s: %v", file.Path, err)
+
 		return file.Content, nil
 	}
+
 	framework.LogWarningsOnce(res.Warnings)
+
 	if res.Text == "" {
 		return file.Content, nil
 	}
+
 	return res.Text, res.GeneratedToSourceLine
 }
 
 func (idx *Indexer) remapChunksToSource(chunks []ChunkInfo, filePath, source string, lineMap []int) {
 	for i := range chunks {
 		startLine, endLine := framework.RemapLineRange(lineMap, chunks[i].StartLine, chunks[i].EndLine)
+
 		snippet := framework.SourceSnippet(source, startLine, endLine)
 		if snippet == "" {
 			continue
 		}
+
 		chunks[i].StartLine = startLine
 		chunks[i].EndLine = endLine
 		chunks[i].Content = fmt.Sprintf("File: %s\n\n%s", filePath, snippet)
@@ -848,6 +920,7 @@ func (idx *Indexer) lookupCachedEmbeddings(ctx context.Context, chunks []ChunkIn
 	}
 
 	cached := make(map[int][]float32)
+
 	for i, chunk := range chunks {
 		if chunk.ContentHash == "" {
 			continue
@@ -859,11 +932,14 @@ func (idx *Indexer) lookupCachedEmbeddings(ctx context.Context, chunks []ChunkIn
 		if !strings.HasPrefix(chunk.EmbedContent, contentPrefix) {
 			continue
 		}
+
 		vec, found, err := cache.LookupByContentHash(ctx, chunk.ContentHash, contentPrefix)
 		if err != nil {
 			log.Printf("Warning: cache lookup failed for content hash %.8s: %v", chunk.ContentHash, err)
+
 			continue
 		}
+
 		if found {
 			cached[i] = vec
 		}
@@ -872,7 +948,7 @@ func (idx *Indexer) lookupCachedEmbeddings(ctx context.Context, chunks []ChunkIn
 	return cached, len(cached)
 }
 
-// RemoveFile removes a file from the index
+// RemoveFile removes a file from the index.
 func (idx *Indexer) RemoveFile(ctx context.Context, path string) error {
 	if err := idx.store.DeleteByFile(ctx, path); err != nil {
 		return fmt.Errorf("failed to delete chunks: %w", err)
@@ -892,18 +968,23 @@ func (idx *Indexer) DocumentsUnder(ctx context.Context, dir string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+
 	prefix := strings.TrimSuffix(dir, "/") + "/"
+
 	var under []string
+
 	for _, doc := range docs {
 		if strings.HasPrefix(doc, prefix) {
 			under = append(under, doc)
 		}
 	}
-	sort.Strings(under)
+
+	slices.Sort(under)
+
 	return under, nil
 }
 
-// NeedsReindex checks if a file needs reindexing
+// NeedsReindex checks if a file needs reindexing.
 func (idx *Indexer) NeedsReindex(ctx context.Context, path string, hash string) (bool, error) {
 	doc, err := idx.store.GetDocument(ctx, path)
 	if err != nil {

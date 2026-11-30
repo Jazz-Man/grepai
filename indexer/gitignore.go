@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	ignore "github.com/sabhiram/go-gitignore"
@@ -16,20 +17,24 @@ func expandTilde(path string) string {
 	if !strings.HasPrefix(path, "~") {
 		return path
 	}
+
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return path
 	}
+
 	if path == "~" {
 		return homeDir
 	}
+
 	if strings.HasPrefix(path, "~/") {
 		return filepath.Join(homeDir, path[2:])
 	}
+
 	return path
 }
 
-// nestedMatcher holds a gitignore matcher and its base directory
+// nestedMatcher holds a gitignore matcher and its base directory.
 type nestedMatcher struct {
 	matcher *ignore.GitIgnore
 	baseDir string // relative path from project root (empty for root .gitignore)
@@ -61,6 +66,7 @@ func NewIgnoreMatcher(projectRoot string, extraIgnore []string, externalGitignor
 	// Load external gitignore file if specified
 	if externalGitignore != "" {
 		expandedPath := expandTilde(externalGitignore)
+
 		gi, err := ignore.CompileIgnoreFile(expandedPath)
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -87,11 +93,10 @@ func NewIgnoreMatcher(projectRoot string, extraIgnore []string, externalGitignor
 		// Skip directories that should be ignored by default
 		if d.IsDir() {
 			base := filepath.Base(path)
-			for _, dir := range extraIgnore {
-				if base == dir {
-					return filepath.SkipDir
-				}
+			if slices.Contains(extraIgnore, base) {
+				return filepath.SkipDir
 			}
+
 			return nil
 		}
 
@@ -108,6 +113,7 @@ func NewIgnoreMatcher(projectRoot string, extraIgnore []string, externalGitignor
 			if err != nil {
 				return nil
 			}
+
 			if relPath == "." {
 				relPath = ""
 			}
@@ -129,11 +135,13 @@ func NewIgnoreMatcher(projectRoot string, extraIgnore []string, externalGitignor
 			if err != nil {
 				return nil
 			}
+
 			if relPath == "." {
 				relPath = ""
 			}
 
 			gm.baseDir = relPath
+
 			m.grepaiMatchers = append(m.grepaiMatchers, gm)
 			if hasNegations {
 				m.hasGrepaiNegations = true
@@ -142,7 +150,6 @@ func NewIgnoreMatcher(projectRoot string, extraIgnore []string, externalGitignor
 
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +188,7 @@ func (m *IgnoreMatcher) ShouldIgnore(path string) bool {
 		if ignored, gitBaseDir := m.evalGitIgnoreWithLevel(normalizedPath); ignored && len(gitBaseDir) > len(grepaiBaseDir) {
 			return true // Deeper .gitignore wins over shallower .grepaiignore
 		}
+
 		return false
 	}
 
@@ -217,10 +225,12 @@ func (m *IgnoreMatcher) ShouldSkipDir(path string) bool {
 // The most specific matcher (longest baseDir) wins.
 func (m *IgnoreMatcher) evalGrepaiIgnore(normalizedPath string) (bool, bool, string) {
 	var bestMatch *grepaiMatcher
+
 	bestBaseLen := -1
 
 	for i := range m.grepaiMatchers {
 		gm := &m.grepaiMatchers[i]
+
 		relPath := matcherRelPath(normalizedPath, gm.baseDir)
 		if relPath == "" && gm.baseDir != "" {
 			continue // This matcher doesn't apply to this path
@@ -245,17 +255,20 @@ func (m *IgnoreMatcher) evalGrepaiIgnore(normalizedPath string) (bool, bool, str
 	// is more specific (matches directory patterns), so if it says "not ignored"
 	// (negation matched), that takes precedence.
 	matchPlain := bestMatch.full.MatchesPath(relPath)
+
 	matchSlash := bestMatch.full.MatchesPath(relPath + "/")
 	if matchPlain && !matchSlash {
 		// The trailing-slash check negated the match → not ignored
 		return false, true, bestMatch.baseDir
 	}
+
 	return matchPlain || matchSlash, true, bestMatch.baseDir
 }
 
 // evalGitIgnore checks extra dirs and .gitignore matchers (original ShouldIgnore logic).
 func (m *IgnoreMatcher) evalGitIgnore(normalizedPath string) bool {
 	ignored, _ := m.evalGitIgnoreWithLevel(normalizedPath)
+
 	return ignored
 }
 
@@ -266,11 +279,8 @@ func (m *IgnoreMatcher) evalGitIgnoreWithLevel(normalizedPath string) (bool, str
 
 	// Check extra directories (root-level, baseDir="")
 	base := filepath.Base(normalizedPath)
-	for _, dir := range m.extraDirs {
-		if base == dir {
-			found = true
-			break
-		}
+	if slices.Contains(m.extraDirs, base) {
+		found = true
 	}
 
 	// Check nested gitignore patterns, find the deepest match
@@ -297,13 +307,16 @@ func matcherRelPath(normalizedPath, baseDir string) string {
 	if baseDir == "" {
 		return normalizedPath
 	}
+
 	normalizedBase := filepath.ToSlash(baseDir)
 	if normalizedPath == normalizedBase {
 		return "."
 	}
-	if strings.HasPrefix(normalizedPath, normalizedBase+"/") {
-		return strings.TrimPrefix(normalizedPath, normalizedBase+"/")
+
+	if after, ok := strings.CutPrefix(normalizedPath, normalizedBase+"/"); ok {
+		return after
 	}
+
 	return "" // Path is outside this matcher's scope
 }
 
@@ -327,6 +340,7 @@ func compileGrepaiIgnoreFile(path string) (grepaiMatcher, bool, error) {
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
+
 		fullLines = append(fullLines, trimmed)
 
 		if strings.HasPrefix(trimmed, "!") {
@@ -347,7 +361,7 @@ func compileGrepaiIgnoreFile(path string) (grepaiMatcher, bool, error) {
 	}, hasNegations, nil
 }
 
-// AddToGitignore appends a pattern to .gitignore if not already present
+// AddToGitignore appends a pattern to .gitignore if not already present.
 func AddToGitignore(projectRoot string, pattern string) error {
 	gitignorePath := filepath.Join(projectRoot, ".gitignore")
 
@@ -377,6 +391,7 @@ func AddToGitignore(projectRoot string, pattern string) error {
 		if err != nil {
 			return err
 		}
+
 		if len(content) > 0 && content[len(content)-1] != '\n' {
 			if _, err := f.WriteString("\n"); err != nil {
 				return err
@@ -397,6 +412,7 @@ func patternExists(gitignorePath string, pattern string) (bool, error) {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
+
 		return false, err
 	}
 	defer f.Close()

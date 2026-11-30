@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,36 +46,44 @@ func newMockStore() *mockStore {
 func (m *mockStore) SaveChunks(ctx context.Context, chunks []store.Chunk) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.saveChunksCalled = true
 	for _, chunk := range chunks {
 		m.chunks[chunk.ID] = chunk
 	}
+
 	return nil
 }
 
 func (m *mockStore) DeleteByFile(ctx context.Context, filePath string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.delByFileCalled = true
+
 	doc, ok := m.documents[filePath]
 	if !ok {
 		return nil
 	}
+
 	for _, chunkID := range doc.ChunkIDs {
 		delete(m.chunks, chunkID)
 	}
+
 	return nil
 }
 
 func (m *mockStore) Search(ctx context.Context, queryVector []float32, limit int, opts store.SearchOptions) ([]store.SearchResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	results := make([]store.SearchResult, 0, len(m.chunks))
 	for _, chunk := range m.chunks {
 		// Filter by path prefix if provided
 		if opts.PathPrefix != "" && len(chunk.FilePath) < len(opts.PathPrefix) {
 			continue
 		}
+
 		if opts.PathPrefix != "" && chunk.FilePath[:len(opts.PathPrefix)] != opts.PathPrefix {
 			continue
 		}
@@ -84,47 +93,59 @@ func (m *mockStore) Search(ctx context.Context, queryVector []float32, limit int
 			Score: 1.0,
 		})
 	}
+
 	if limit > 0 && len(results) > limit {
 		results = results[:limit]
 	}
+
 	return results, nil
 }
 
 func (m *mockStore) GetDocument(ctx context.Context, filePath string) (*store.Document, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.getDocCalled = true
+
 	doc, ok := m.documents[filePath]
 	if !ok {
 		return nil, nil
 	}
+
 	return &doc, nil
 }
 
 func (m *mockStore) SaveDocument(ctx context.Context, doc store.Document) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.saveDocCalled = true
 	m.documents[doc.Path] = doc
+
 	return nil
 }
 
 func (m *mockStore) DeleteDocument(ctx context.Context, filePath string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.delDocCalled = true
 	delete(m.documents, filePath)
+
 	return nil
 }
 
 func (m *mockStore) ListDocuments(ctx context.Context) ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	m.listDocsCalled = true
+
 	paths := make([]string, 0, len(m.documents))
 	for path := range m.documents {
 		paths = append(paths, path)
 	}
+
 	return paths, nil
 }
 
@@ -143,6 +164,7 @@ func (m *mockStore) Close() error {
 func (m *mockStore) GetStats(ctx context.Context) (*store.IndexStats, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	return &store.IndexStats{
 		TotalFiles:  len(m.documents),
 		TotalChunks: len(m.chunks),
@@ -152,6 +174,7 @@ func (m *mockStore) GetStats(ctx context.Context) (*store.IndexStats, error) {
 func (m *mockStore) ListFilesWithStats(ctx context.Context) ([]store.FileStats, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	stats := make([]store.FileStats, 0, len(m.documents))
 	for _, doc := range m.documents {
 		stats = append(stats, store.FileStats{
@@ -164,36 +187,42 @@ func (m *mockStore) ListFilesWithStats(ctx context.Context) ([]store.FileStats, 
 	if len(m.listFilesStats) > 0 {
 		return m.listFilesStats, nil
 	}
+
 	return stats, nil
 }
 
 func (m *mockStore) GetChunksForFile(ctx context.Context, filePath string) ([]store.Chunk, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	doc, ok := m.documents[filePath]
 	if !ok {
 		return nil, nil
 	}
+
 	chunks := make([]store.Chunk, 0, len(doc.ChunkIDs))
 	for _, id := range doc.ChunkIDs {
 		if chunk, ok := m.chunks[id]; ok {
 			chunks = append(chunks, chunk)
 		}
 	}
+
 	return chunks, nil
 }
 
 func (m *mockStore) GetAllChunks(ctx context.Context) ([]store.Chunk, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	chunks := make([]store.Chunk, 0, len(m.chunks))
 	for _, chunk := range m.chunks {
 		chunks = append(chunks, chunk)
 	}
+
 	return chunks, nil
 }
 
-// mockEmbedder implements embedder.Embedder for testing
+// mockEmbedder implements embedder.Embedder for testing.
 type mockEmbedder struct {
 	embedCalled bool
 	lastBatch   []string
@@ -205,16 +234,20 @@ func newMockEmbedder() *mockEmbedder {
 
 func (m *mockEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
 	m.embedCalled = true
+
 	return []float32{0.1, 0.2, 0.3}, nil
 }
 
 func (m *mockEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	m.embedCalled = true
+
 	m.lastBatch = append([]string(nil), texts...)
+
 	vectors := make([][]float32, len(texts))
 	for i := range texts {
 		vectors[i] = []float32{0.1, 0.2, 0.3}
 	}
+
 	return vectors, nil
 }
 
@@ -235,41 +268,52 @@ func TestFileHash_UnchangedFiles(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, "test.go"), []byte("package main\nfunc main() {}\n"), 0644); err != nil {
 				t.Fatal(err)
 			}
+
 			ignore, err := NewIgnoreMatcher(root, nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			scanner := NewScanner(root, ignore)
+
 			file, err := scanner.ScanFile("test.go")
 			if err != nil || file == nil {
 				t.Fatalf("ScanFile: file=%v err=%v", file, err)
 			}
+
 			backing := newMockStore()
+
 			var vectorStore store.VectorStore = backing
 			if mode == "cached-batched" {
 				vectorStore = &fileHashCacheStore{mockStore: backing}
 			}
+
 			idx := NewIndexer(root, vectorStore, newMockEmbedder(), NewChunker(512, 50), scanner, time.Time{})
 			if mode == "sequential" {
 				_, err = idx.IndexFile(context.Background(), *file)
 			} else {
 				batch := newMockBatchEmbedder()
+
 				_, _, err = idx.indexFilesBatched(context.Background(), []FileInfo{*file}, batch, nil)
 				if mode == "cached-batched" && batch.embedCalled {
 					t.Error("fully cached file called embedder")
 				}
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if len(backing.chunks) == 0 {
 				t.Fatal("no chunks saved")
 			}
+
 			for _, chunk := range backing.chunks {
 				if chunk.FileHash != file.Hash {
 					t.Errorf("FileHash = %q, want %q", chunk.FileHash, file.Hash)
 				}
 			}
+
 			for _, tc := range []struct {
 				name        string
 				hash        string
@@ -285,10 +329,12 @@ func TestFileHash_UnchangedFiles(t *testing.T) {
 					if err := backing.SaveDocument(context.Background(), store.Document{Path: file.Path, Hash: tc.hash, ChunkIDs: tc.ids}); err != nil {
 						t.Fatal(err)
 					}
+
 					decision, err := idx.decideFileScan(context.Background(), FileMeta{Path: file.Path, ModTime: file.ModTime})
 					if err != nil {
 						t.Fatal(err)
 					}
+
 					if (decision.file != nil) != tc.wantReindex {
 						t.Errorf("reindex = %v, want %v", decision.file != nil, tc.wantReindex)
 					}
@@ -304,13 +350,14 @@ func (s *fileHashCacheStore) LookupByContentHash(context.Context, string, string
 	return []float32{0.1, 0.2, 0.3}, true, nil
 }
 
-// TestIndexAllWithProgress_UnchangedFilesSkipped tests that files with matching ModTimes are skipped
+// TestIndexAllWithProgress_UnchangedFilesSkipped tests that files with matching ModTimes are skipped.
 func TestIndexAllWithProgress_UnchangedFilesSkipped(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create test file
 	testFile := filepath.Join(tmpDir, "test.go")
 	content := "package main\n\nfunc main() {}"
+
 	err := os.WriteFile(testFile, []byte(content), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -321,6 +368,7 @@ func TestIndexAllWithProgress_UnchangedFilesSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get file info: %v", err)
 	}
+
 	fileModTime := time.Unix(fileInfo.ModTime().Unix(), 0)
 
 	// Create mock store with existing file that has matching ModTime
@@ -334,10 +382,12 @@ func TestIndexAllWithProgress_UnchangedFilesSkipped(t *testing.T) {
 
 	// Create indexer with lastIndexTime set to now to enable ModTime-based skipping
 	mockEmbedder := newMockEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmbedder, chunker, scanner, time.Now())
@@ -364,13 +414,14 @@ func TestIndexAllWithProgress_UnchangedFilesSkipped(t *testing.T) {
 	}
 }
 
-// TestIndexAllWithProgress_ChangedFilesIndexed tests that files with different ModTimes are re-indexed
+// TestIndexAllWithProgress_ChangedFilesIndexed tests that files with different ModTimes are re-indexed.
 func TestIndexAllWithProgress_ChangedFilesIndexed(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create test file
 	testFile := filepath.Join(tmpDir, "test.go")
 	content := "package main\n\nfunc main() {}"
+
 	err := os.WriteFile(testFile, []byte(content), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -381,6 +432,7 @@ func TestIndexAllWithProgress_ChangedFilesIndexed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get file info: %v", err)
 	}
+
 	currentModTime := time.Unix(fileInfo.ModTime().Unix(), 0)
 
 	// Create mock store with OLD ModTime (1 hour ago)
@@ -395,10 +447,12 @@ func TestIndexAllWithProgress_ChangedFilesIndexed(t *testing.T) {
 
 	// Create indexer
 	mockEmbedder := newMockEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmbedder, chunker, scanner, time.Time{})
@@ -440,13 +494,14 @@ func TestIndexAllWithProgress_ChangedFilesIndexed(t *testing.T) {
 	}
 }
 
-// TestIndexAllWithProgress_NewFilesIndexed tests that new files are indexed
+// TestIndexAllWithProgress_NewFilesIndexed tests that new files are indexed.
 func TestIndexAllWithProgress_NewFilesIndexed(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create test file
 	testFile := filepath.Join(tmpDir, "newfile.go")
 	content := "package main\n\nfunc main() {}"
+
 	err := os.WriteFile(testFile, []byte(content), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -457,10 +512,12 @@ func TestIndexAllWithProgress_NewFilesIndexed(t *testing.T) {
 
 	// Create indexer
 	mockEmbedder := newMockEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmbedder, chunker, scanner, time.Time{})
@@ -493,13 +550,14 @@ func TestIndexAllWithProgress_NewFilesIndexed(t *testing.T) {
 	}
 }
 
-// TestIndexAllWithProgress_DeletedFilesRemoved tests that deleted files are removed from index
+// TestIndexAllWithProgress_DeletedFilesRemoved tests that deleted files are removed from index.
 func TestIndexAllWithProgress_DeletedFilesRemoved(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create only file A (file B is deleted)
 	fileA := filepath.Join(tmpDir, "fileA.go")
 	contentA := "package main\n\nfunc A() {}"
+
 	err := os.WriteFile(fileA, []byte(contentA), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -525,10 +583,12 @@ func TestIndexAllWithProgress_DeletedFilesRemoved(t *testing.T) {
 
 	// Create indexer
 	mockEmbedder := newMockEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmbedder, chunker, scanner, time.Time{})
@@ -560,7 +620,7 @@ func TestIndexAllWithProgress_DeletedFilesRemoved(t *testing.T) {
 	}
 }
 
-// mockBatchEmbedder implements embedder.BatchEmbedder for testing progress tracking
+// mockBatchEmbedder implements embedder.BatchEmbedder for testing progress tracking.
 type mockBatchEmbedder struct {
 	embedCalled bool
 	delay       time.Duration // Optional delay per batch for testing concurrency
@@ -572,15 +632,18 @@ func newMockBatchEmbedder() *mockBatchEmbedder {
 
 func (m *mockBatchEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
 	m.embedCalled = true
+
 	return []float32{0.1, 0.2, 0.3}, nil
 }
 
 func (m *mockBatchEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	m.embedCalled = true
+
 	vectors := make([][]float32, len(texts))
 	for i := range texts {
 		vectors[i] = []float32{0.1, 0.2, 0.3}
 	}
+
 	return vectors, nil
 }
 
@@ -602,6 +665,7 @@ func (m *mockBatchEmbedder) EmbedBatches(ctx context.Context, batches []embedder
 	}
 
 	var completedChunks int
+
 	results := make([]embedder.BatchResult, len(batches))
 
 	for _, batch := range batches {
@@ -631,12 +695,12 @@ func (m *mockBatchEmbedder) EmbedBatches(ctx context.Context, batches []embedder
 	return results, nil
 }
 
-// TestProgressTracking_AccurateChunkProgress tests that progress accurately reflects chunk completion
+// TestProgressTracking_AccurateChunkProgress tests that progress accurately reflects chunk completion.
 func TestProgressTracking_AccurateChunkProgress(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create multiple test files to generate multiple chunks
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		testFile := filepath.Join(tmpDir, "file"+string(rune('a'+i))+".go")
 		// Create content that will generate multiple chunks
 		content := "package main\n\n// This is a test file with multiple lines\nfunc main() {\n\t// Line 1\n\t// Line 2\n\t// Line 3\n}"
@@ -647,21 +711,26 @@ func TestProgressTracking_AccurateChunkProgress(t *testing.T) {
 
 	mockStore := newMockStore()
 	mockEmb := newMockBatchEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmb, chunker, scanner, time.Time{})
 
 	// Track progress updates
-	var progressUpdates []BatchProgressInfo
-	var mu sync.Mutex
+	var (
+		progressUpdates []BatchProgressInfo
+		mu              sync.Mutex
+	)
 
 	_, err = indexer.IndexAllWithBatchProgress(context.Background(), nil,
 		func(info BatchProgressInfo) {
 			mu.Lock()
+
 			progressUpdates = append(progressUpdates, info)
 			mu.Unlock()
 		})
@@ -690,13 +759,14 @@ func TestProgressTracking_AccurateChunkProgress(t *testing.T) {
 	}
 }
 
-// TestProgressTracking_MonotonicallyIncreasing tests that progress is monotonically increasing
+// TestProgressTracking_MonotonicallyIncreasing tests that progress is monotonically increasing.
 func TestProgressTracking_MonotonicallyIncreasing(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create multiple test files
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		testFile := filepath.Join(tmpDir, "file"+string(rune('a'+i))+".go")
+
 		content := "package main\n\nfunc main() { /* chunk content */ }"
 		if err := os.WriteFile(testFile, []byte(content), 0644); err != nil {
 			t.Fatalf("failed to create test file: %v", err)
@@ -705,21 +775,26 @@ func TestProgressTracking_MonotonicallyIncreasing(t *testing.T) {
 
 	mockStore := newMockStore()
 	mockEmb := newMockBatchEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmb, chunker, scanner, time.Time{})
 
 	// Track progress updates
-	var completedChunksCounts []int
-	var mu sync.Mutex
+	var (
+		completedChunksCounts []int
+		mu                    sync.Mutex
+	)
 
 	_, err = indexer.IndexAllWithBatchProgress(context.Background(), nil,
 		func(info BatchProgressInfo) {
 			mu.Lock()
+
 			completedChunksCounts = append(completedChunksCounts, info.CompletedChunks)
 			mu.Unlock()
 		})
@@ -739,13 +814,14 @@ func TestProgressTracking_MonotonicallyIncreasing(t *testing.T) {
 	}
 }
 
-// TestProgressTracking_ConcurrentBatches tests that concurrent batch completion doesn't cause race conditions
+// TestProgressTracking_ConcurrentBatches tests that concurrent batch completion doesn't cause race conditions.
 func TestProgressTracking_ConcurrentBatches(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create many test files to generate multiple batches
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		testFile := filepath.Join(tmpDir, "file"+string(rune('a'+i))+".go")
+
 		content := "package main\n\nfunc main() { /* test content */ }"
 		if err := os.WriteFile(testFile, []byte(content), 0644); err != nil {
 			t.Fatalf("failed to create test file: %v", err)
@@ -760,24 +836,28 @@ func TestProgressTracking_ConcurrentBatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmb, chunker, scanner, time.Time{})
 
 	// Track progress updates with atomic counter
-	var progressCallCount atomic.Int32
-	var maxCompleted atomic.Int32
-	var totalChunksReported atomic.Int32
+	var (
+		progressCallCount   atomic.Int32
+		maxCompleted        atomic.Int64
+		totalChunksReported atomic.Int64
+	)
 
 	_, err = indexer.IndexAllWithBatchProgress(context.Background(), nil,
 		func(info BatchProgressInfo) {
 			progressCallCount.Add(1)
 
 			// Track max completed and total
-			if int32(info.CompletedChunks) > maxCompleted.Load() {
-				maxCompleted.Store(int32(info.CompletedChunks))
+			if int64(info.CompletedChunks) > maxCompleted.Load() {
+				maxCompleted.Store(int64(info.CompletedChunks))
 			}
-			totalChunksReported.Store(int32(info.TotalChunks))
+
+			totalChunksReported.Store(int64(info.TotalChunks))
 		})
 	if err != nil {
 		t.Fatalf("IndexAllWithBatchProgress failed: %v", err)
@@ -795,17 +875,19 @@ func TestProgressTracking_ConcurrentBatches(t *testing.T) {
 	}
 }
 
-// TestProgressTracking_NoFilesToIndex tests that progress works correctly when there are no files to index
+// TestProgressTracking_NoFilesToIndex tests that progress works correctly when there are no files to index.
 func TestProgressTracking_NoFilesToIndex(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Create empty directory (no files)
 	mockStore := newMockStore()
 	mockEmb := newMockBatchEmbedder()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmb, chunker, scanner, time.Time{})
@@ -827,7 +909,7 @@ func TestProgressTracking_NoFilesToIndex(t *testing.T) {
 	}
 }
 
-// TestTimeEqualBehavior verifies time.Equal handles precision correctly
+// TestTimeEqualBehavior verifies time.Equal handles precision correctly.
 func TestTimeEqualBehavior(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -894,6 +976,7 @@ func TestPrepareFileChunks(t *testing.T) {
 		if len(fileData) != 2 {
 			t.Errorf("expected 2 fileData entries, got %d", len(fileData))
 		}
+
 		if len(fileChunks) != 2 {
 			t.Errorf("expected 2 fileChunks entries, got %d", len(fileChunks))
 		}
@@ -926,6 +1009,7 @@ func TestPrepareFileChunks(t *testing.T) {
 		if len(fileData) != 1 {
 			t.Errorf("expected 1 fileData entry (empty file skipped), got %d", len(fileData))
 		}
+
 		if len(fileChunks) != 1 {
 			t.Errorf("expected 1 fileChunks entry, got %d", len(fileChunks))
 		}
@@ -945,6 +1029,7 @@ func TestPrepareFileChunks(t *testing.T) {
 		if len(fileData) != 0 {
 			t.Errorf("expected 0 fileData entries, got %d", len(fileData))
 		}
+
 		if len(fileChunks) != 0 {
 			t.Errorf("expected 0 fileChunks entries, got %d", len(fileChunks))
 		}
@@ -969,6 +1054,7 @@ func TestCreateStoreChunks_FileHash(t *testing.T) {
 		if len(chunks) != 2 {
 			t.Fatalf("expected 2 chunks, got %d", len(chunks))
 		}
+
 		if len(chunkIDs) != 2 {
 			t.Fatalf("expected 2 chunkIDs, got %d", len(chunkIDs))
 		}
@@ -983,21 +1069,27 @@ func TestCreateStoreChunks_FileHash(t *testing.T) {
 		if chunks[0].ID != "chunk1" {
 			t.Errorf("chunks[0].ID = %s, expected chunk1", chunks[0].ID)
 		}
+
 		if chunks[0].FilePath != "test.go" {
 			t.Errorf("chunks[0].FilePath = %s, expected test.go", chunks[0].FilePath)
 		}
+
 		if chunks[0].StartLine != 1 {
 			t.Errorf("chunks[0].StartLine = %d, expected 1", chunks[0].StartLine)
 		}
+
 		if chunks[0].EndLine != 10 {
 			t.Errorf("chunks[0].EndLine = %d, expected 10", chunks[0].EndLine)
 		}
+
 		if chunks[0].Content != "content1" {
 			t.Errorf("chunks[0].Content = %s, expected content1", chunks[0].Content)
 		}
+
 		if len(chunks[0].Vector) != 3 || chunks[0].Vector[0] != 0.1 {
-			t.Errorf("chunks[0].Vector incorrect")
+			t.Error("chunks[0].Vector incorrect")
 		}
+
 		if !chunks[0].UpdatedAt.Equal(now) {
 			t.Errorf("chunks[0].UpdatedAt = %v, expected %v", chunks[0].UpdatedAt, now)
 		}
@@ -1014,6 +1106,7 @@ func TestCreateStoreChunks_FileHash(t *testing.T) {
 		if len(chunks) != 0 {
 			t.Errorf("expected 0 chunks, got %d", len(chunks))
 		}
+
 		if len(chunkIDs) != 0 {
 			t.Errorf("expected 0 chunkIDs, got %d", len(chunkIDs))
 		}
@@ -1047,6 +1140,7 @@ func TestSaveFileData(t *testing.T) {
 		if !mockStore.saveChunksCalled {
 			t.Error("expected SaveChunks to be called")
 		}
+
 		if !mockStore.saveDocCalled {
 			t.Error("expected SaveDocument to be called")
 		}
@@ -1056,9 +1150,11 @@ func TestSaveFileData(t *testing.T) {
 		if !exists {
 			t.Fatal("document not saved")
 		}
+
 		if doc.Hash != "filehash" {
 			t.Errorf("doc.Hash = %s, expected filehash", doc.Hash)
 		}
+
 		if len(doc.ChunkIDs) != 1 || doc.ChunkIDs[0] != "chunk1" {
 			t.Errorf("doc.ChunkIDs = %v, expected [chunk1]", doc.ChunkIDs)
 		}
@@ -1075,6 +1171,7 @@ func TestWrapBatchProgress(t *testing.T) {
 
 	t.Run("wraps callback correctly", func(t *testing.T) {
 		var receivedInfo BatchProgressInfo
+
 		callback := func(info BatchProgressInfo) {
 			receivedInfo = info
 		}
@@ -1091,28 +1188,34 @@ func TestWrapBatchProgress(t *testing.T) {
 		if receivedInfo.BatchIndex != 1 {
 			t.Errorf("BatchIndex = %d, expected 1", receivedInfo.BatchIndex)
 		}
+
 		if receivedInfo.TotalBatches != 5 {
 			t.Errorf("TotalBatches = %d, expected 5", receivedInfo.TotalBatches)
 		}
+
 		if receivedInfo.CompletedChunks != 100 {
 			t.Errorf("CompletedChunks = %d, expected 100", receivedInfo.CompletedChunks)
 		}
+
 		if receivedInfo.TotalChunks != 500 {
 			t.Errorf("TotalChunks = %d, expected 500", receivedInfo.TotalChunks)
 		}
+
 		if !receivedInfo.Retrying {
 			t.Error("Retrying = false, expected true")
 		}
+
 		if receivedInfo.Attempt != 2 {
 			t.Errorf("Attempt = %d, expected 2", receivedInfo.Attempt)
 		}
-		if receivedInfo.StatusCode != 429 {
+
+		if receivedInfo.StatusCode != http.StatusTooManyRequests {
 			t.Errorf("StatusCode = %d, expected 429", receivedInfo.StatusCode)
 		}
 	})
 }
 
-// mockContextLimitEmbedder simulates an embedder that fails on large chunks
+// mockContextLimitEmbedder simulates an embedder that fails on large chunks.
 type mockContextLimitEmbedder struct {
 	maxChars        int  // Max characters allowed per chunk
 	failOnce        bool // If true, fails only on first attempt
@@ -1134,9 +1237,12 @@ func (m *mockContextLimitEmbedder) Embed(ctx context.Context, text string) ([]fl
 			// Second attempt should succeed after re-chunking
 			return []float32{0.1, 0.2, 0.3}, nil
 		}
+
 		m.failedOnce = true
+
 		return nil, embedder.NewContextLengthError(0, len(text)/4, m.maxChars/4, "input exceeds context length")
 	}
+
 	return []float32{0.1, 0.2, 0.3}, nil
 }
 
@@ -1149,12 +1255,16 @@ func (m *mockContextLimitEmbedder) EmbedBatch(ctx context.Context, texts []strin
 			if m.failOnce && m.failedOnce {
 				// After re-chunking, smaller chunks should succeed
 				vectors[i] = []float32{0.1, 0.2, 0.3}
+
 				continue
 			}
+
 			m.failedOnce = true
 			m.rechunkExpected = true
+
 			return nil, embedder.NewContextLengthError(i, len(text)/4, m.maxChars/4, "input exceeds context length")
 		}
+
 		vectors[i] = []float32{0.1, 0.2, 0.3}
 	}
 
@@ -1169,7 +1279,7 @@ func (m *mockContextLimitEmbedder) Close() error {
 	return nil
 }
 
-// TestIndexFile_ReChunkOnContextLengthError tests that files with large chunks are re-chunked
+// TestIndexFile_ReChunkOnContextLengthError tests that files with large chunks are re-chunked.
 func TestIndexFile_ReChunkOnContextLengthError(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -1178,6 +1288,7 @@ func TestIndexFile_ReChunkOnContextLengthError(t *testing.T) {
 	// We'll create a file larger than this
 	testFile := filepath.Join(tmpDir, "large.go")
 	largeContent := "package main\n\n" + strings.Repeat("// This is a very long comment line that repeats many times\n", 200)
+
 	err := os.WriteFile(testFile, []byte(largeContent), 0644)
 	if err != nil {
 		t.Fatalf("failed to create test file: %v", err)
@@ -1188,10 +1299,12 @@ func TestIndexFile_ReChunkOnContextLengthError(t *testing.T) {
 	mockEmb.failOnce = true // Allow success after re-chunking
 
 	mockStore := newMockStore()
+
 	ignoreMatcher, err := NewIgnoreMatcher(tmpDir, []string{}, "")
 	if err != nil {
 		t.Fatalf("failed to create ignore matcher: %v", err)
 	}
+
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
 	indexer := NewIndexer(tmpDir, mockStore, mockEmb, chunker, scanner, time.Time{})
@@ -1218,7 +1331,7 @@ func TestIndexFile_ReChunkOnContextLengthError(t *testing.T) {
 	}
 }
 
-// TestEmbedWithReChunking_Success tests successful embedding without re-chunking
+// TestEmbedWithReChunking_Success tests successful embedding without re-chunking.
 func TestEmbedWithReChunking_Success(t *testing.T) {
 	mockEmb := newMockEmbedder()
 	mockStore := newMockStore()
@@ -1244,12 +1357,13 @@ func TestEmbedWithReChunking_Success(t *testing.T) {
 	if len(vectors) != 2 {
 		t.Errorf("expected 2 vectors, got %d", len(vectors))
 	}
+
 	if len(finalChunks) != 2 {
 		t.Errorf("expected 2 final chunks, got %d", len(finalChunks))
 	}
 }
 
-// TestEmbedWithReChunking_ReChunksOnError tests re-chunking when context limit is exceeded
+// TestEmbedWithReChunking_ReChunksOnError tests re-chunking when context limit is exceeded.
 func TestEmbedWithReChunking_ReChunksOnError(t *testing.T) {
 	// Create embedder that fails on content > 500 chars
 	mockEmb := newMockContextLimitEmbedder(500)
@@ -1331,19 +1445,24 @@ func TestIndexFile_UsesTransformedContentAndStoresSourceSnippet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IndexFile failed: %v", err)
 	}
+
 	chunks, err := mockStore.GetChunksForFile(context.Background(), "Component.vue")
 	if err != nil {
 		t.Fatalf("GetChunksForFile failed: %v", err)
 	}
+
 	if len(chunks) == 0 {
 		t.Fatal("expected at least one chunk")
 	}
+
 	if len(mockEmb.lastBatch) == 0 || !strings.Contains(mockEmb.lastBatch[0], "transformed") {
 		t.Fatalf("expected transformed embedding content, got batch: %#v", mockEmb.lastBatch)
 	}
+
 	if !strings.Contains(chunks[0].Content, "fromSource") {
 		t.Fatalf("expected stored source snippet, got: %q", chunks[0].Content)
 	}
+
 	if chunks[0].StartLine != 2 {
 		t.Fatalf("expected remapped start line 2, got %d", chunks[0].StartLine)
 	}

@@ -17,6 +17,7 @@ func createGoFixtureFiles(tb testing.TB, root string, fileCount int) {
 	tb.Helper()
 
 	content := "package main\n\n" + strings.Repeat("func f() int { return 1 }\n", 80)
+
 	for i := range fileCount {
 		filePath := filepath.Join(root, fmt.Sprintf("file_%04d.go", i))
 		if err := os.WriteFile(filePath, []byte(content), 0644); err != nil {
@@ -45,6 +46,7 @@ func TestIndexAllWithProgress_BranchSwitchSkipsBulkWithoutLookupOrEmbedding(t *t
 			ChunkIDs: []string{"c1"},
 		}
 	}
+
 	mockEmbedder := newMockEmbedder()
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	chunker := NewChunker(512, 50)
@@ -61,12 +63,15 @@ func TestIndexAllWithProgress_BranchSwitchSkipsBulkWithoutLookupOrEmbedding(t *t
 	if stats.FilesIndexed != 0 {
 		t.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 	}
+
 	if stats.ChunksCreated != 0 {
 		t.Fatalf("expected 0 created chunks, got %d", stats.ChunksCreated)
 	}
+
 	if stats.FilesSkipped < 200 {
 		t.Fatalf("expected at least 200 skipped files, got %d", stats.FilesSkipped)
 	}
+
 	if mockEmbedder.embedCalled {
 		t.Fatal("embedder should not be called when all files are skipped")
 	}
@@ -114,6 +119,7 @@ func BenchmarkIndexAllWithProgress_BranchSwitchScenario(b *testing.B) {
 		if err != nil {
 			b.Fatalf("IndexAllWithProgress failed: %v", err)
 		}
+
 		if stats.FilesIndexed != 0 {
 			b.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 		}
@@ -143,12 +149,15 @@ func BenchmarkIndexAllWithProgress_FullHashRescan(b *testing.B) {
 	// hash comparison in decideFileScan finds them unchanged, matching what
 	// happens on a watcher restart against an already fully-indexed project.
 	mockStore := newMockStore()
+
 	for i := range 800 {
 		path := fmt.Sprintf("file_%04d.go", i)
+
 		info, err := scanner.ScanFile(path)
 		if err != nil || info == nil {
 			b.Fatalf("failed to pre-hash fixture %s: %v", path, err)
 		}
+
 		mockStore.documents[path] = store.Document{
 			Path:     path,
 			Hash:     info.Hash,
@@ -169,6 +178,7 @@ func BenchmarkIndexAllWithProgress_FullHashRescan(b *testing.B) {
 		if err != nil {
 			b.Fatalf("IndexAllWithProgress failed: %v", err)
 		}
+
 		if stats.FilesIndexed != 0 {
 			b.Fatalf("expected 0 indexed files (all unchanged), got %d", stats.FilesIndexed)
 		}
@@ -203,9 +213,11 @@ func TestIndexAllWithProgress_BinaryFileSkippedAfterMetadataPass(t *testing.T) {
 	if stats.FilesIndexed != 0 {
 		t.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 	}
+
 	if !mockStore.listDocsCalled {
 		t.Fatal("expected ListDocuments to be called")
 	}
+
 	if mockEmbedder.embedCalled {
 		t.Fatal("expected embedder to not be called for binary file")
 	}
@@ -217,10 +229,12 @@ func TestIndexAllWithProgress_UnreadableFileSkippedAfterMetadataPass(t *testing.
 	}
 
 	tmpDir := t.TempDir()
+
 	srcPath := filepath.Join(tmpDir, "restricted.go")
 	if err := os.WriteFile(srcPath, []byte("package main\n\nfunc x() {}\n"), 0644); err != nil {
 		t.Fatalf("failed to create fixture file: %v", err)
 	}
+
 	if err := os.Chmod(srcPath, 0o000); err != nil {
 		t.Fatalf("failed to chmod fixture file: %v", err)
 	}
@@ -247,6 +261,7 @@ func TestIndexAllWithProgress_UnreadableFileSkippedAfterMetadataPass(t *testing.
 	if stats.FilesIndexed != 0 {
 		t.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 	}
+
 	if mockEmbedder.embedCalled {
 		t.Fatal("expected embedder to not be called for unreadable file")
 	}

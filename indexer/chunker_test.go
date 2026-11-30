@@ -21,15 +21,19 @@ func TestChunker_Chunk(t *testing.T) {
 		if chunk.ID == "" {
 			t.Errorf("chunk %d has empty ID", i)
 		}
+
 		if chunk.FilePath != "test.go" {
 			t.Errorf("chunk %d has wrong file path: %s", i, chunk.FilePath)
 		}
+
 		if chunk.StartLine < 1 {
 			t.Errorf("chunk %d has invalid start line: %d", i, chunk.StartLine)
 		}
+
 		if chunk.EndLine < chunk.StartLine {
 			t.Errorf("chunk %d has end line before start line", i)
 		}
+
 		if chunk.Content == "" {
 			t.Errorf("chunk %d has empty content", i)
 		}
@@ -196,6 +200,7 @@ func TestChunker_NoRedundantTrailingChunk(t *testing.T) {
 			if len(chunks) != tt.wantChunks {
 				t.Fatalf("expected %d chunks, got %d", tt.wantChunks, len(chunks))
 			}
+
 			assertNoRedundantChunks(t, chunks, tt.lastLine)
 		})
 	}
@@ -209,6 +214,7 @@ func assertNoRedundantChunks(t *testing.T, chunks []ChunkInfo, lastLine int) {
 	if got := chunks[len(chunks)-1].EndLine; got != lastLine {
 		t.Errorf("last chunk ends at line %d, expected %d", got, lastLine)
 	}
+
 	for i := 1; i < len(chunks); i++ {
 		if chunks[i].EndLine <= chunks[i-1].EndLine {
 			t.Errorf("chunk %d (lines %d-%d) does not extend past chunk %d (lines %d-%d)",
@@ -364,6 +370,7 @@ func TestChunker_ReChunk(t *testing.T) {
 			if idSet[subChunk.ID] {
 				t.Errorf("duplicate sub-chunk ID: %s", subChunk.ID)
 			}
+
 			idSet[subChunk.ID] = true
 		}
 	})
@@ -387,6 +394,7 @@ func TestChunker_ReChunkNoRedundantTrailingChunk(t *testing.T) {
 	if len(subChunks) != 3 {
 		t.Fatalf("expected 3 sub-chunks, got %d", len(subChunks))
 	}
+
 	assertNoRedundantChunks(t, subChunks, 100)
 }
 

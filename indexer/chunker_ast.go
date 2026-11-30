@@ -114,9 +114,9 @@ func NewASTChunker(fallback *Chunker) *ASTChunker {
 	}
 }
 
-// newASTChunker returns the AST chunker; builds without the treesitter tag
+// makeASTChunker returns the AST chunker; builds without the treesitter tag
 // return nil instead.
-func newASTChunker(base *Chunker) FileChunker {
+func makeASTChunker(base *Chunker) FileChunker {
 	return NewASTChunker(base)
 }
 
@@ -124,11 +124,13 @@ func buildNWSCumSum(content string) []int {
 	cumsum := make([]int, len(content)+1)
 	for i := 0; i < len(content); i++ {
 		cumsum[i+1] = cumsum[i]
+
 		b := content[i]
 		if b != ' ' && b != '\t' && b != '\n' && b != '\r' && b != '\f' && b != '\v' {
 			cumsum[i+1]++
 		}
 	}
+
 	return cumsum
 }
 
@@ -138,10 +140,12 @@ func nwsInRange(cumsum []int, start, end int) int {
 
 func allChildren(node *sitter.Node) []*sitter.Node {
 	count := int(node.ChildCount())
+
 	children := make([]*sitter.Node, 0, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		children = append(children, node.Child(i))
 	}
+
 	return children
 }
 
@@ -151,6 +155,7 @@ func (a *ASTChunker) ChunkWithContext(filePath, content string) []ChunkInfo {
 	}
 
 	ext := strings.ToLower(filepath.Ext(filePath))
+
 	lang, ok := a.languages[ext]
 	if !ok {
 		return a.fallback.ChunkWithContext(filePath, content)
@@ -158,7 +163,9 @@ func (a *ASTChunker) ChunkWithContext(filePath, content string) []ChunkInfo {
 
 	parser := sitter.NewParser()
 	defer parser.Close()
+
 	parser.SetLanguage(lang)
+
 	tree, err := parser.ParseCtx(context.Background(), nil, []byte(content))
 	if err != nil {
 		return a.fallback.ChunkWithContext(filePath, content)
@@ -179,6 +186,7 @@ func (a *ASTChunker) ChunkWithContext(filePath, content string) []ChunkInfo {
 	}
 
 	ranges = fillGaps(ranges, len(content))
+
 	return a.rangesToChunks(filePath, content, ranges)
 }
 
@@ -190,11 +198,13 @@ func (a *ASTChunker) chunkNodes(nodes []*sitter.Node, cumsum []int, depth int) (
 	if depth >= maxASTDepth {
 		return nil, false
 	}
+
 	if len(nodes) == 0 {
 		return nil, true
 	}
 
 	var groups []byteRange
+
 	groupStart, groupEnd := -1, -1
 	groupSize := 0
 
@@ -213,6 +223,7 @@ func (a *ASTChunker) chunkNodes(nodes []*sitter.Node, cumsum []int, depth int) (
 
 		if groupSize+s > a.maxSize {
 			flush()
+
 			if s > a.maxSize {
 				children := allChildren(node)
 				if len(children) > 0 {
@@ -220,10 +231,12 @@ func (a *ASTChunker) chunkNodes(nodes []*sitter.Node, cumsum []int, depth int) (
 					if !ok {
 						return nil, false
 					}
+
 					groups = append(groups, sub...)
 				} else {
 					groups = append(groups, byteRange{nStart, nEnd})
 				}
+
 				continue
 			}
 		}
@@ -231,11 +244,13 @@ func (a *ASTChunker) chunkNodes(nodes []*sitter.Node, cumsum []int, depth int) (
 		if groupStart < 0 {
 			groupStart = nStart
 		}
+
 		groupEnd = nEnd
 		groupSize += s
 	}
 
 	flush()
+
 	return a.mergeAdjacentRanges(groups, cumsum), true
 }
 
@@ -268,25 +283,26 @@ func fillGaps(ranges []byteRange, contentLen int) []byteRange {
 	if len(ranges) == 0 {
 		return nil
 	}
+
 	ranges[0].start = 0
 	for i := 0; i < len(ranges)-1; i++ {
 		ranges[i].end = ranges[i+1].start
 	}
+
 	ranges[len(ranges)-1].end = contentLen
+
 	return ranges
 }
 
 func (a *ASTChunker) makeSingleChunk(filePath, content string) []ChunkInfo {
 	lineStarts := buildLineStarts(content)
-	endPos := len(content) - 1
-	if endPos < 0 {
-		endPos = 0
-	}
+	endPos := max(len(content)-1, 0)
 	hash := sha256.Sum256([]byte(fmt.Sprintf("%s:0:%d:%s", filePath, len(content), content)))
 	contentHash := sha256.Sum256([]byte(content))
 	withContext := fmt.Sprintf("File: %s\n\n%s", filePath, content)
+
 	return []ChunkInfo{{
-		ID:           fmt.Sprintf("%s_0", filePath),
+		ID:           filePath + "_0",
 		FilePath:     filePath,
 		StartLine:    1,
 		EndLine:      getLineNumber(lineStarts, endPos),
@@ -306,10 +322,8 @@ func (a *ASTChunker) rangesToChunks(filePath, content string, ranges []byteRange
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		endPos := r.end - 1
-		if endPos < r.start {
-			endPos = r.start
-		}
+
+		endPos := max(r.end-1, r.start)
 		hash := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d:%s", filePath, r.start, r.end, text)))
 		contentHash := sha256.Sum256([]byte(text))
 		withContext := fmt.Sprintf("File: %s\n\n%s", filePath, text)

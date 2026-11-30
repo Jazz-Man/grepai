@@ -34,9 +34,11 @@ func NewChunker(chunkSize, overlap int) *Chunker {
 	if chunkSize <= 0 {
 		chunkSize = DefaultChunkSize
 	}
+
 	if overlap < 0 {
 		overlap = DefaultChunkOverlap
 	}
+
 	if overlap >= chunkSize {
 		overlap = chunkSize / 10
 	}
@@ -53,6 +55,7 @@ func alignRuneBoundary(content string, pos int) int {
 	for pos < len(content) && !utf8.RuneStart(content[pos]) {
 		pos++
 	}
+
 	return pos
 }
 
@@ -67,6 +70,7 @@ func (c *Chunker) Chunk(filePath string, content string) []ChunkInfo {
 	overlapChars := c.overlap * CharsPerToken
 
 	var chunks []ChunkInfo
+
 	chunkIndex := 0
 
 	// Build line index for position -> line number mapping
@@ -74,10 +78,7 @@ func (c *Chunker) Chunk(filePath string, content string) []ChunkInfo {
 
 	pos := 0
 	for pos < len(content) {
-		end := pos + maxChars
-		if end > len(content) {
-			end = len(content)
-		}
+		end := min(pos+maxChars, len(content))
 		end = alignRuneBoundary(content, end)
 
 		// Try to break at a newline if possible (cleaner chunks)
@@ -93,6 +94,7 @@ func (c *Chunker) Chunk(filePath string, content string) []ChunkInfo {
 		// Skip empty chunks
 		if strings.TrimSpace(chunkContent) == "" {
 			pos = end
+
 			continue
 		}
 
@@ -129,6 +131,7 @@ func (c *Chunker) Chunk(filePath string, content string) []ChunkInfo {
 		if nextPos <= pos {
 			nextPos = end // Prevent infinite loop
 		}
+
 		nextPos = alignRuneBoundary(content, nextPos)
 		pos = nextPos
 	}
@@ -136,18 +139,20 @@ func (c *Chunker) Chunk(filePath string, content string) []ChunkInfo {
 	return chunks
 }
 
-// buildLineStarts returns a slice where lineStarts[i] is the byte offset of line i+1
+// buildLineStarts returns a slice where lineStarts[i] is the byte offset of line i+1.
 func buildLineStarts(content string) []int {
 	starts := []int{0} // Line 1 starts at position 0
+
 	for i, r := range content {
 		if r == '\n' && i+1 < len(content) {
 			starts = append(starts, i+1)
 		}
 	}
+
 	return starts
 }
 
-// getLineNumber returns the 1-indexed line number for a given byte position
+// getLineNumber returns the 1-indexed line number for a given byte position.
 func getLineNumber(lineStarts []int, pos int) int {
 	// Binary search for the line
 	low, high := 0, len(lineStarts)-1
@@ -159,10 +164,11 @@ func getLineNumber(lineStarts []int, pos int) int {
 			high = mid - 1
 		}
 	}
+
 	return low + 1 // 1-indexed
 }
 
-// ChunkWithContext adds surrounding context to improve embedding quality
+// ChunkWithContext adds surrounding context to improve embedding quality.
 func (c *Chunker) ChunkWithContext(filePath string, content string) []ChunkInfo {
 	chunks := c.Chunk(filePath, content)
 
@@ -184,7 +190,9 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 	if content == "" {
 		content = parent.Content
 	}
+
 	filePrefix := fmt.Sprintf("File: %s\n\n", parent.FilePath)
+
 	hasContext := strings.HasPrefix(content, filePrefix)
 	if hasContext {
 		content = strings.TrimPrefix(content, filePrefix)
@@ -195,10 +203,9 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 	}
 
 	// Use half the original chunk size for re-chunking
-	halfSize := c.chunkSize / 2
-	if halfSize < 64 {
-		halfSize = 64 // Minimum reasonable chunk size
-	}
+	halfSize := max(c.chunkSize/2,
+		// Minimum reasonable chunk size
+		64)
 	halfOverlap := c.overlap / 2
 
 	// Create a temporary chunker with smaller settings
@@ -210,14 +217,12 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 	overlapChars := halfOverlap * CharsPerToken
 
 	var subChunks []ChunkInfo
+
 	subIndex := 0
 	pos := 0
 
 	for pos < len(content) {
-		end := pos + maxChars
-		if end > len(content) {
-			end = len(content)
-		}
+		end := min(pos+maxChars, len(content))
 		end = alignRuneBoundary(content, end)
 
 		// Try to break at a newline if possible
@@ -233,6 +238,7 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 		// Skip empty sub-chunks
 		if strings.TrimSpace(chunkContent) == "" {
 			pos = end
+
 			continue
 		}
 
@@ -278,6 +284,7 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 		if nextPos <= pos {
 			nextPos = end // Prevent infinite loop
 		}
+
 		nextPos = alignRuneBoundary(content, nextPos)
 		pos = nextPos
 	}
@@ -287,12 +294,12 @@ func (c *Chunker) ReChunk(parent ChunkInfo, parentIndex int) []ChunkInfo {
 	return subChunks
 }
 
-// ChunkSize returns the configured chunk size (for testing and re-chunking decisions)
+// ChunkSize returns the configured chunk size (for testing and re-chunking decisions).
 func (c *Chunker) ChunkSize() int {
 	return c.chunkSize
 }
 
-// Overlap returns the configured overlap (for testing)
+// Overlap returns the configured overlap (for testing).
 func (c *Chunker) Overlap() int {
 	return c.overlap
 }

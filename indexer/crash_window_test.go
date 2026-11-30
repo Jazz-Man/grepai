@@ -26,6 +26,7 @@ func TestIndexAll_ReindexesFileAfterCrashBetweenDeleteAndSave(t *testing.T) {
 	if err := gobStore.DeleteByFile(ctx, "main.go"); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := gobStore.Persist(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -34,13 +35,16 @@ func TestIndexAll_ReindexesFileAfterCrashBetweenDeleteAndSave(t *testing.T) {
 	if err := restarted.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, err := newBatchTestIndexer(t, root, restarted, &countingBatchEmbedder{}).IndexAll(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	chunks, err := restarted.GetChunksForFile(ctx, "main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(chunks) == 0 {
 		t.Fatal("file has no chunks after restart: the scan skipped it")
 	}

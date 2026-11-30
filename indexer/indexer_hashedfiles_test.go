@@ -15,11 +15,14 @@ import (
 
 func fileSHA256(tb testing.TB, path string) string {
 	tb.Helper()
+
 	content, err := os.ReadFile(path)
 	if err != nil {
 		tb.Fatalf("failed to read %s: %v", path, err)
 	}
+
 	sum := sha256.Sum256(content)
+
 	return hex.EncodeToString(sum[:])
 }
 
@@ -28,6 +31,7 @@ func fileSHA256(tb testing.TB, path string) string {
 // skipped. Startup symbol extraction reuses this map to avoid a second read.
 func TestIndexAll_PopulatesHashedFilesForUnchangedFiles(t *testing.T) {
 	tmpDir := t.TempDir()
+
 	const fileCount = 3
 	createGoFixtureFiles(t, tmpDir, fileCount)
 
@@ -39,7 +43,7 @@ func TestIndexAll_PopulatesHashedFilesForUnchangedFiles(t *testing.T) {
 	mockStore := newMockStore()
 	scanner := NewScanner(tmpDir, ignoreMatcher)
 	// Seed documents with the real content hashes so the hash gate skips embed.
-	for i := 0; i < fileCount; i++ {
+	for i := range fileCount {
 		rel := fmt.Sprintf("file_%04d.go", i)
 		hash := fileSHA256(t, filepath.Join(tmpDir, rel))
 		mockStore.documents[rel] = store.Document{
@@ -62,21 +66,27 @@ func TestIndexAll_PopulatesHashedFilesForUnchangedFiles(t *testing.T) {
 	if stats.FilesIndexed != 0 {
 		t.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 	}
+
 	if mockEmbedder.embedCalled {
 		t.Fatal("embedder should not be called when content hashes match")
 	}
+
 	if len(stats.HashedFiles) != fileCount {
 		t.Fatalf("expected HashedFiles to contain %d entries, got %d", fileCount, len(stats.HashedFiles))
 	}
-	for i := 0; i < fileCount; i++ {
+
+	for i := range fileCount {
 		rel := fmt.Sprintf("file_%04d.go", i)
+
 		fi, ok := stats.HashedFiles[rel]
 		if !ok {
 			t.Fatalf("expected HashedFiles to contain %s", rel)
 		}
+
 		if fi.Hash == "" || fi.Content == "" {
 			t.Fatalf("expected HashedFiles[%s] to include content and hash", rel)
 		}
+
 		if fi.Hash != fileSHA256(t, filepath.Join(tmpDir, rel)) {
 			t.Fatalf("HashedFiles[%s] hash mismatch", rel)
 		}
@@ -87,6 +97,7 @@ func TestIndexAll_PopulatesHashedFilesForUnchangedFiles(t *testing.T) {
 // restart path (mtime gate hits) does not read files, so HashedFiles stays empty.
 func TestIndexAll_HashedFilesEmptyWhenMtimeGateSkips(t *testing.T) {
 	tmpDir := t.TempDir()
+
 	const fileCount = 5
 	createGoFixtureFiles(t, tmpDir, fileCount)
 
@@ -96,7 +107,8 @@ func TestIndexAll_HashedFilesEmptyWhenMtimeGateSkips(t *testing.T) {
 	}
 
 	mockStore := newMockStore()
-	for i := 0; i < fileCount; i++ {
+
+	for i := range fileCount {
 		rel := fmt.Sprintf("file_%04d.go", i)
 		mockStore.documents[rel] = store.Document{
 			Path:     rel,
@@ -119,9 +131,11 @@ func TestIndexAll_HashedFilesEmptyWhenMtimeGateSkips(t *testing.T) {
 	if stats.FilesIndexed != 0 {
 		t.Fatalf("expected 0 indexed files, got %d", stats.FilesIndexed)
 	}
+
 	if len(stats.HashedFiles) != 0 {
 		t.Fatalf("expected empty HashedFiles when mtime gate skips, got %d", len(stats.HashedFiles))
 	}
+
 	if scanner.ScanFileCallCount() != 0 {
 		t.Fatalf("expected no ScanFile calls on mtime-gate path, got %d", scanner.ScanFileCallCount())
 	}
