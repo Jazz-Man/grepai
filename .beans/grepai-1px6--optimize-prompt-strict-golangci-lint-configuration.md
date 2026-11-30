@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: normal
 created_at: 2026-11-29T09:28:36Z
-updated_at: 2026-11-29T10:04:12Z
+updated_at: 2026-11-30T09:50:32Z
 ---
 
 Turn the owner's draft instructions (strictest adequate golangci-lint rules for grepai: performance and security first, API misuse second, warn to error and info to warning, false-positive policy) into a production-ready prompt, grounded in verified facts about the installed linter (v2.15.0), the current .golangci.yml and the wiring in Makefile and CI.
@@ -161,8 +161,9 @@ Wrong: gosec reports 393 times, so `gosec.excludes` gets G104 and G304. Right: r
 </output_format>
 
 <constraints>
-- git (owner, 2026-11-29): merge, rebase, reset, revert, checkout, switch, stash, cherry-pick, restore and clean are yours to use. Staging, commits and pushes stay with the owner.
-- Before you rely on a git undo, test it: `git reset -q --soft HEAD` must exit 0. In a sandbox that denies writes under `.git` it fails with `Operation not permitted`, and `git clean` is the only one of the ten that works. Then no step may need undoing: one linter per step, and every diff read.
+- git (the owner's global rule, 2026-11-30): the working tree is yours; history, refs, HEAD, the index and the remote belong to the owner. Undo your own change by file path, with `git restore <path>` or `git checkout -- <path>`: never on `.` or a directory, never on a file you did not change. `git clean -f` only on a path you created. No commit, stash, switch, merge, rebase, revert, cherry-pick, `add`, or `reset` without a path. When git answers `Operation not permitted`, stop and report.
+- Verified on 2026-11-30 in the owner's sandbox: `git restore -- <file>`, `git checkout -- <file>` and `git clean -f -- <own file>` work.
+- One step, one undo. `git restore <path>` brings back the HEAD version, so it also drops earlier uncommitted steps in that file. Where steps overlap, keep each step's `git diff` in a file outside the repo and reverse it with `git apply -R`.
 - Dependencies are read-only. Do not install, upgrade or pin golangci-lint, and do not add it to `go.mod`.
 - Never run `grepai index` or `grepai watch`.
 - CI/CD is out of scope (owner, 2026-11-29). Do not edit `.github/workflows/`; the pipeline will be reworked later. The config still has to be valid for the CI version, v2.15.0.
