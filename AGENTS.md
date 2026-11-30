@@ -11,6 +11,9 @@ make build
 # Run tests with race detection
 make test
 
+# The same commands with the raw output: make runs go through rtk when it is installed
+NO_RTK=1 make test
+
 # Run tests with coverage report
 make test-cover
 
