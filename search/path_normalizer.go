@@ -14,22 +14,27 @@ func NormalizeProjectPathPrefix(pathPrefix, projectRoot string) (string, error) 
 	if pathPrefix == "" {
 		return "", nil
 	}
+
 	if !filepath.IsAbs(pathPrefix) {
 		return filepath.ToSlash(pathPrefix), nil
 	}
+
 	if projectRoot == "" {
 		return "", fmt.Errorf("cannot resolve absolute path %q without project root", pathPrefix)
 	}
 
 	projectRootNorm := normalizeForPathMatch(projectRoot)
 	targetNorm := normalizeForPathMatch(pathPrefix)
+
 	rel, ok, err := relativeIfContained(projectRootNorm, targetNorm)
 	if err != nil {
 		return "", err
 	}
+
 	if !ok {
 		return "", fmt.Errorf("path %q is outside project root %q", pathPrefix, projectRoot)
 	}
+
 	return rel, nil
 }
 
@@ -40,12 +45,15 @@ func NormalizeWorkspacePathPrefix(pathPrefix string, ws *config.Workspace, selec
 	if pathPrefix == "" {
 		return "", selectedProjects, nil
 	}
+
 	if !filepath.IsAbs(pathPrefix) {
 		return filepath.ToSlash(pathPrefix), selectedProjects, nil
 	}
+
 	if ws == nil {
 		return "", nil, fmt.Errorf("cannot resolve absolute path %q without workspace configuration", pathPrefix)
 	}
+
 	if len(ws.Projects) == 0 {
 		return "", nil, fmt.Errorf("workspace %q has no projects configured", ws.Name)
 	}
@@ -53,6 +61,7 @@ func NormalizeWorkspacePathPrefix(pathPrefix string, ws *config.Workspace, selec
 	targetNorm := normalizeForPathMatch(pathPrefix)
 
 	allowed := map[string]struct{}{}
+
 	if len(selectedProjects) > 0 {
 		for _, p := range selectedProjects {
 			p = strings.TrimSpace(p)
@@ -67,14 +76,17 @@ func NormalizeWorkspacePathPrefix(pathPrefix string, ws *config.Workspace, selec
 		rel         string
 		rootLen     int
 	}
+
 	var best *match
 
 	for _, p := range ws.Projects {
 		rootNorm := normalizeForPathMatch(p.Path)
+
 		rel, ok, err := relativeIfContained(rootNorm, targetNorm)
 		if err != nil || !ok {
 			continue
 		}
+
 		if best == nil || len(rootNorm) > best.rootLen {
 			best = &match{
 				projectName: p.Name,
@@ -103,15 +115,18 @@ func normalizeForPathMatch(path string) string {
 	if path == "" {
 		return ""
 	}
+
 	path = filepath.Clean(path)
 	if !filepath.IsAbs(path) {
 		if abs, err := filepath.Abs(path); err == nil {
 			path = abs
 		}
 	}
+
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
+
 	return filepath.Clean(path)
 }
 
@@ -120,12 +135,15 @@ func relativeIfContained(root, target string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("failed to compare paths %q and %q: %w", root, target, err)
 	}
+
 	rel = filepath.Clean(rel)
 	if rel == "." {
 		return "", true, nil
 	}
+
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false, nil
 	}
+
 	return filepath.ToSlash(rel), true, nil
 }

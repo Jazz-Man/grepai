@@ -62,5 +62,6 @@ func boostMatchPath(filePath string) string {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
+
 	return p
 }

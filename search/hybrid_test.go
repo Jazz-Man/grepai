@@ -21,8 +21,10 @@ func TestTextSearch(t *testing.T) {
 		results := TextSearch(ctx, chunks, "login", 10, "")
 		if len(results) != 1 {
 			t.Errorf("expected 1 result, got %d", len(results))
+
 			return
 		}
+
 		if results[0].Chunk.ID != "1" {
 			t.Errorf("expected ID '1', got '%s'", results[0].Chunk.ID)
 		}
@@ -32,6 +34,7 @@ func TestTextSearch(t *testing.T) {
 		results := TextSearch(ctx, chunks, "user email", 10, "")
 		if len(results) != 3 {
 			t.Errorf("expected 3 results, got %d", len(results))
+
 			return
 		}
 		// Chunk 3 has both "user" and "email" -> score 1.0
@@ -84,6 +87,7 @@ func TestReciprocalRankFusion(t *testing.T) {
 
 	if len(results) != 4 {
 		t.Errorf("expected 4 results, got %d", len(results))
+
 		return
 	}
 
@@ -146,6 +150,7 @@ func fusionIDs(results []store.SearchResult) []string {
 	for _, r := range results {
 		ids = append(ids, r.Chunk.ID)
 	}
+
 	return ids
 }
 
@@ -153,11 +158,13 @@ func sameIDs(got, want []string) bool {
 	if len(got) != len(want) {
 		return false
 	}
+
 	for i := range got {
 		if got[i] != want[i] {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -180,7 +187,8 @@ func TestReciprocalRankFusion_TiedScoresAreDeterministic(t *testing.T) {
 	// a and b are both rank 0 (1/61), c and d both rank 1 (1/62), e and f both
 	// rank 2 (1/63), so each pair ties and orders by chunk ID.
 	want := []string{"a", "b", "c", "d", "e", "f"}
-	for i := 0; i < 20; i++ {
+
+	for i := range 20 {
 		got := fusionIDs(ReciprocalRankFusion(60, 10, vector, text))
 		if !sameIDs(got, want) {
 			t.Fatalf("call %d returned %v, want %v", i, got, want)
@@ -195,7 +203,8 @@ func TestReciprocalRankFusion_TiedScoresKeepSameSubsetUnderLimit(t *testing.T) {
 	text := []store.SearchResult{{Chunk: store.Chunk{ID: "b"}, Score: 0.9}}
 
 	want := []string{"a"}
-	for i := 0; i < 50; i++ {
+
+	for i := range 50 {
 		got := fusionIDs(ReciprocalRankFusion(60, 1, vector, text))
 		if !sameIDs(got, want) {
 			t.Fatalf("call %d returned %v, want %v", i, got, want)
@@ -215,6 +224,7 @@ func TestTextSearch_TiedScoresOrderByChunkID(t *testing.T) {
 	}
 
 	got := fusionIDs(TextSearch(context.Background(), chunks, "handleLogin", 10, ""))
+
 	want := []string{"a", "b", "c", "d"}
 	if !sameIDs(got, want) {
 		t.Errorf("TextSearch() = %v, want %v", got, want)

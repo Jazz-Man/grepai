@@ -53,6 +53,7 @@ func TestNormalizeProjectPathPrefix(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("NormalizeProjectPathPrefix() error = %v, wantErr %v", err, tt.wantErr)
 			}
+
 			if got != tt.want {
 				t.Fatalf("NormalizeProjectPathPrefix() = %q, want %q", got, tt.want)
 			}
@@ -76,6 +77,7 @@ func TestNormalizeForPathMatch_RelativePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	if got != "path_normalizer.go" {
 		t.Fatalf("got %q, want %q", got, "path_normalizer.go")
 	}
@@ -91,6 +93,7 @@ func TestNormalizeForPathMatch_NonExistentRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	want := filepath.ToSlash(filepath.Join("src", "foo.go"))
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -163,12 +166,15 @@ func TestNormalizeWorkspacePathPrefix(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("NormalizeWorkspacePathPrefix() error = %v, wantErr %v", err, tt.wantErr)
 			}
+
 			if gotPrefix != tt.wantPrefix {
 				t.Fatalf("NormalizeWorkspacePathPrefix() prefix = %q, want %q", gotPrefix, tt.wantPrefix)
 			}
+
 			if len(gotProjects) != len(tt.wantProjects) {
 				t.Fatalf("NormalizeWorkspacePathPrefix() projects = %#v, want %#v", gotProjects, tt.wantProjects)
 			}
+
 			for i := range gotProjects {
 				if gotProjects[i] != tt.wantProjects[i] {
 					t.Fatalf("NormalizeWorkspacePathPrefix() projects = %#v, want %#v", gotProjects, tt.wantProjects)

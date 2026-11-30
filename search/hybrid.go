@@ -86,12 +86,15 @@ func ReciprocalRankFusion(k float32, limit int, lists ...[]store.SearchResult) [
 // tokenize splits a query into lowercase words, filtering out short words.
 func tokenize(query string) []string {
 	fields := strings.Fields(strings.ToLower(query))
+
 	var words []string
+
 	for _, f := range fields {
 		// Skip very short words (articles, prepositions)
 		if len(f) >= 2 {
 			words = append(words, f)
 		}
 	}
+
 	return words
 }

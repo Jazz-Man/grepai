@@ -34,6 +34,7 @@ func TestDeduplicateByFile(t *testing.T) {
 		if deduped[i].Chunk.ID != want.id {
 			t.Errorf("result[%d]: expected ID %q, got %q", i, want.id, deduped[i].Chunk.ID)
 		}
+
 		if deduped[i].Score != want.score {
 			t.Errorf("result[%d]: expected score %v, got %v", i, want.score, deduped[i].Score)
 		}

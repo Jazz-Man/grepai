@@ -36,6 +36,7 @@ func (s *Searcher) Search(ctx context.Context, query string, limit int, pathPref
 	if s.dedupCfg.Enabled {
 		fetchMultiplier = 4
 	}
+
 	fetchLimit := limit * fetchMultiplier
 
 	var results []store.SearchResult

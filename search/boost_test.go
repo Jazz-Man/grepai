@@ -46,6 +46,7 @@ func TestApplyBoost_Penalties(t *testing.T) {
 	if boosted[0].Score != 0.8 {
 		t.Errorf("expected main.go score 0.8, got %f", boosted[0].Score)
 	}
+
 	if boosted[1].Score != 0.45 {
 		t.Errorf("expected foo_test.go score 0.45, got %f", boosted[1].Score)
 	}
@@ -164,10 +165,12 @@ func TestApplyBoost_TiedScoresOrderByChunkID(t *testing.T) {
 	boosted := ApplyBoost(results, boostCfg)
 
 	want := []string{"a", "b", "c", "d"}
+
 	got := make([]string, 0, len(boosted))
 	for _, r := range boosted {
 		got = append(got, r.Chunk.ID)
 	}
+
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("ApplyBoost() = %v, want %v", got, want)
