@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: normal
 created_at: 2026-11-29T09:28:36Z
-updated_at: 2026-11-30T09:50:32Z
+updated_at: 2026-11-30T10:50:41Z
 ---
 
 Turn the owner's draft instructions (strictest adequate golangci-lint rules for grepai: performance and security first, API misuse second, warn to error and info to warning, false-positive policy) into a production-ready prompt, grounded in verified facts about the installed linter (v2.15.0), the current .golangci.yml and the wiring in Makefile and CI.
@@ -178,11 +178,86 @@ Wrong: gosec reports 393 times, so `gosec.excludes` gets G104 and G304. Right: r
 
 Reopened by the owner on 2026-11-29. The steps are those of `<procedure>` in the prompt.
 
-- [ ] Decisions: the owner answers the eight questions or takes the defaults
-- [ ] Step 1, inventory: a row for each of the 115 linters (tier, autofix, deprecated, decision, reason)
-- [ ] Step 2, measure: raw run grouped by linter; a sample of each linter's findings sorted
+- [x] Decisions: the owner answered on 2026-11-30 (CI untouched, autofix A+B, git rule, the rest as proposed)
+- [x] Step 1, inventory: a row for each of the 115 linters (tier, autofix, deprecated, decision, reason)
+- [x] Step 2, measure: raw run grouped by linter; a sample of each linter's findings sorted
 - [ ] Step 3, decide: decision table filled; trigger snippets for tier 1 and 2 rules that report nothing
 - [ ] Step 4, `.golangci.yml` written, a comment on every non-default decision
 - [ ] Step 5, findings closed in code, tier by tier; `make test-ast` after each batch
 - [ ] Step 6, acceptance: config verify, make lint, proof of life, nolint directives, tests, diff stat
 - [ ] Step 7, report; a follow-up bean offered for each open item
+
+## Decision table (proposal, 2026-11-30)
+
+Measured on HEAD 35322a7 with a scratch copy of the proposed config, with and without the `treesitter` tag. Nothing in the repository is changed yet; a rehearsal of the fixer pass was restored by path.
+
+### Shape of the config
+
+- `linters.default: all`; 54 linters off, each with its reason as a comment; 61 on.
+- `severity.default: error`. `issues.uniq-by-line: false`, because an issue hidden behind another one on the same line reappears after the first is fixed. `run.relative-path-mode: gitroot`. The issue limits are removed.
+- Formatter: `goimports` instead of `gofmt`. It repairs the imports that the `errorlint` and `perfsprint` fixers leave out; on the clean tree it changes one line.
+- Presets kept: `comments`, `std-error-handling`. Dropped: `common-false-positives`, `legacy`.
+- Six exclusion rules: gosec's permission and test rules in tests; `noctx` and `forcetypeassert` in tests; `forbidigo` in `cli/` (the CLI prints to stdout by design; the rule stays on as a guard for library packages, where a stray print would corrupt JSON output and the MCP stdio protocol); gocritic's copy checks in `cli/tui_*.go` (Bubble Tea passes models by value); errcheck's type assertions in tests; nilerr in the two `filepath.WalkDir` callbacks of `indexer`.
+
+### Off, 54 linters
+
+- Deprecated (3): exhaustruct, gomodguard, wsl.
+- Library not used (8): arangolint, clickhouselint, ginkgolinter, promlinter, sloglint, spancheck, testifylint, zerologlint.
+- Needs a policy the project does not have (5): depguard, goheader, gomodguard_v2, grouper, importas.
+- Style without a fixer (30): cyclop, decorder, dogsled, dupl, errchkjson, errname, exhaustruct_v5, funcorder, funlen, gochecknoglobals, gochecknoinits, goconst, gocognit, gocyclo, godox, inamedparam, interfacebloat, ireturn, lll, maintidx, mnd, nestif, nonamedreturns, paralleltest, tagliatelle, testpackage, unparam, varnamelen, wrapcheck.
+- Every finding measured as one kind of false positive (8): contextcheck (27: helpers that have no context parameter), containedctx (1), err113 (200 of 203 need a new sentinel error, 3 carry a fix), musttag (2: YAML-first config structs), nilnil (16: `(nil, nil)` means "not found" in this module), recvcheck (4: Bubble Tea models), testableexamples (6: daemon start-up examples without output), noinlineerr (in the rehearsal its fixer redeclared `err` and broke the build in 8 places; 880 of 1,430 findings carry no fix).
+
+### On with findings: 29 linters, 8,625 findings; 8,197 carry a fix, 430 do not
+
+| linter | tier | findings | fixed by `--fix` | by hand | what changes |
+|---|---|---|---|---|---|
+| wsl_v5 | 4 | 6,189 | 6,189 | 0 | blank lines before if, return and assignment |
+| nlreturn | 4 | 1,303 | 1,301 | 2 | blank line before return, break, continue |
+| modernize | 2 | 198 | 198 | 0 | range over int, min and max, `any`, `errors.As`, `slices` helpers |
+| perfsprint | 1 | 149 | 149 | 0 | `fmt.Sprintf` without verbs to concatenation or strconv; `fmt.Errorf` without verbs to `errors.New` |
+| godot | 4 | 139 | 136 | 3 | period at the end of a comment |
+| intrange | 4 | 104 | 104 | 0 | counted loop to `for i := range n` |
+| revive | 2 to 4 | 180 | 0 | 180 | `t.Fatalf` and `fmt.Errorf` without arguments (103), `sort.Slice` to `slices` (32), `interface{}` to `any` (20), 25 others |
+| errcheck | 3 | 92 | 0 | 92 | unchecked errors in tests |
+| usetesting | 2 | 72 | 0 | 72 | `t.TempDir`, `t.Chdir`, `t.Setenv` in tests |
+| staticcheck | 2, 4 | 40 | 35 | 5 | QF fixes; four capitalized error strings |
+| gocritic | 1, 3, 4 | 24 | 2 | 22 | append chains, defer in a loop, two 552-byte styles passed by value |
+| errorlint | 2 | 20 | 20 | 0 | `%v` to `%w`, type assertion to `errors.As` |
+| exhaustive | 2 | 20 | 0 | 20 | switches over enum types without a default case |
+| embeddedstructfieldcheck | 4 | 17 | 17 | 0 | blank line after embedded fields |
+| canonicalheader | 4 | 15 | 15 | 0 | canonical HTTP header names |
+| gosec | 1 | 12 | 0 | 12 | one real finding (G122), five git sites (G204), five narrowing conversions and one test key |
+| protogetter | 2 | 11 | 11 | 0 | proto field reads through getters |
+| prealloc | 1 | 8 | 0 | 8 | slice capacity |
+| dupword | 4 | 6 | 6 | 0 | duplicated words in comments |
+| usestdlibvars | 4 | 6 | 6 | 0 | literal status codes and methods to constants |
+| godoclint | 4 | 4 | 0 | 4 | doc comment starts with the symbol name; one package has two doc comments |
+| copyloopvar | 4 | 3 | 3 | 0 | loop variable copies |
+| makezero | 3 | 3 | 0 | 3 | one function: a slice built in a sibling branch confuses the check |
+| nolintlint | - | 2 | 2 | 0 | two `nolint:gosec` directives that suppress nothing |
+| predeclared | 4 | 2 | 0 | 2 | a variable called `real` in tests |
+| tagalign | 4 | 2 | 2 | 0 | struct tag alignment |
+| thelper | 2 | 2 | 0 | 2 | `t.Helper()` in two test helpers |
+| wastedassign | 3 | 2 | 0 | 2 | two assignments overwritten before use |
+| fatcontext | 3 | 1 | 1 | 0 | context created in a function literal |
+| noctx | 2 | 1 | 0 | 1 | `exec.Command` to `exec.CommandContext` in the daemon |
+
+On with no finding (32): asasalint, asciicheck, bidichk, bodyclose, durationcheck, exptostd, forbidigo, forcetypeassert, gocheckcompilerdirectives, gochecksumtype, gomoddirectives, goprintffuncname, gosmopolitan, govet, iface, ineffassign, iotamixing, loggercheck, mirror, misspell, nakedret, nilerr, nilnesserr, nosprintfhostport, reassign, rowserrcheck, sqlclosecheck, tparallel, unconvert, unqueryvet, unused, whitespace.
+
+### Sub-rules
+
+- gosec: G104 off (errcheck owns unchecked errors; its 42 code findings are Close and Remove on cleanup paths). G304 off (a local tool opens the paths its user or their agent passes). G602 off (four findings, each index guarded by a length check or a loop bound). G204 stays on: five sites run git on the local checkout and get a `nolint` with that reason; `framework/vue_processor.go:67` keeps its existing one. G301, G302 and G306 accept 0755, 0755 and 0644: the tool's index and log files are not secrets, and the rules still reject group or world writable modes. G122 is real: `indexer/scanner.go:290` reads a path that a symlink can lead out of the project; fix with `os.Root`.
+- govet: every analyzer except shadow (202 findings, `err` redeclared inside `if` statements) and fieldalignment (171, struct layout; its fix reorders fields).
+- staticcheck: every check. ST1000 and ST1020 to ST1022 are hidden by the `comments` preset.
+- gocritic: tags diagnostic and performance; ifElseChain and singleCaseSwitch off; copy threshold 512 bytes; TUI models excluded.
+- revive: the default rules plus 38 more; unused-parameter off, and the stuttering part of exported.
+- errcheck: type assertions checked; in tests the assertion finding is excluded, because a wrong type panics and fails the test.
+
+### Open for the owner
+
+1. wsl_v5 and nlreturn: 7,490 blank lines over about 260 files.
+2. noinlineerr off, against decision 2 as first worded.
+3. The gosec permission thresholds.
+4. About 640 code-changing fixes (modernize, perfsprint, intrange, staticcheck, errorlint, protogetter, canonicalheader, usestdlibvars), verified by tests after each batch.
+5. Tests get the same strictness: 164 of the 430 hand edits are in tests.
+6. The `treesitter` run adds 399 findings that the untagged run cannot see.
