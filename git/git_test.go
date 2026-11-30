@@ -16,11 +16,13 @@ func assertSamePath(t *testing.T, label, got, want string) {
 	wantClean := filepath.Clean(want)
 
 	gotInfo, gotErr := os.Stat(gotClean)
+
 	wantInfo, wantErr := os.Stat(wantClean)
 	if gotErr == nil && wantErr == nil {
 		if !os.SameFile(gotInfo, wantInfo) {
 			t.Errorf("%s = %q, want same location as %q", label, got, want)
 		}
+
 		return
 	}
 
@@ -28,6 +30,7 @@ func assertSamePath(t *testing.T, label, got, want string) {
 		if !strings.EqualFold(gotClean, wantClean) {
 			t.Errorf("%s = %q, want %q", label, got, want)
 		}
+
 		return
 	}
 
@@ -98,6 +101,7 @@ func TestDetect_MainRepo(t *testing.T) {
 	if len(info.WorktreeID) != 12 {
 		t.Errorf("WorktreeID length = %d, want 12", len(info.WorktreeID))
 	}
+
 	if info.WorktreeID == "" {
 		t.Error("WorktreeID is empty")
 	}
@@ -116,6 +120,7 @@ func TestDetect_LinkedWorktree(t *testing.T) {
 
 	// Create a linked worktree
 	worktreePath := filepath.Join(t.TempDir(), "worktree")
+
 	addWorktree := exec.Command("git", "-C", mainRepo, "worktree", "add", worktreePath, "-b", "test-branch")
 	if err := addWorktree.Run(); err != nil {
 		t.Fatalf("failed to add worktree: %v", err)

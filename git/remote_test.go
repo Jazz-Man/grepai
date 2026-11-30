@@ -37,8 +37,10 @@ func TestRepoIdentity(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
+
 	run := func(dir string, args ...string) {
 		t.Helper()
+
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -46,9 +48,11 @@ func TestRepoIdentity(t *testing.T) {
 	}
 	noRemote := t.TempDir()
 	run(noRemote, "init", "-q")
+
 	if id, ok, err := RepoIdentity(noRemote); ok || err != nil {
 		t.Fatalf("repository without origin got identity %q, err %v", id, err)
 	}
+
 	if id, ok, err := RepoIdentity(t.TempDir()); ok || err != nil {
 		t.Fatalf("directory outside git got identity %q, err %v", id, err)
 	}
@@ -58,18 +62,23 @@ func TestRepoIdentity(t *testing.T) {
 	run(a, "remote", "add", "origin", "git@github.com:org/app.git")
 	run(b, "init", "-q")
 	run(b, "remote", "add", "origin", "https://user:token@github.com/org/app")
+
 	idA, okA, errA := RepoIdentity(a)
+
 	idB, okB, errB := RepoIdentity(b)
 	if errA != nil || errB != nil {
 		t.Fatal(errA, errB)
 	}
+
 	if !okA || !okB || idA != "github.com/org/app" || idB != idA {
 		t.Fatalf("clones got identities %q (%v) and %q (%v), want github.com/org/app", idA, okA, idB, okB)
 	}
+
 	sub := filepath.Join(a, "services", "api")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	if id, ok, err := RepoIdentity(sub); !ok || err != nil || id != "github.com/org/app#services/api" {
 		t.Fatalf("subdirectory identity = %q (%v, %v)", id, ok, err)
 	}
@@ -78,6 +87,7 @@ func TestRepoIdentity(t *testing.T) {
 	run(c, "init", "-q")
 	run(c, "config", "url.git@github.com:.insteadOf", "gh:")
 	run(c, "remote", "add", "origin", "gh:org/app.git")
+
 	if id, ok, err := RepoIdentity(c); !ok || err != nil || id != "github.com/org/app" {
 		t.Fatalf("insteadOf identity = %q (%v, %v)", id, ok, err)
 	}
@@ -85,11 +95,13 @@ func TestRepoIdentity(t *testing.T) {
 	d := t.TempDir()
 	run(d, "init", "-q")
 	run(d, "remote", "add", "origin", "../app.git")
+
 	if id, ok, err := RepoIdentity(d); ok || err != nil {
 		t.Fatalf("local remote got identity %q, err %v", id, err)
 	}
 	// Run from a git hook of another repository, the identity is unchanged.
 	t.Setenv("GIT_DIR", filepath.Join(b, ".git"))
+
 	if id, ok, err := RepoIdentity(sub); !ok || err != nil || id != "github.com/org/app#services/api" {
 		t.Fatalf("subdirectory identity with GIT_DIR set = %q (%v, %v)", id, ok, err)
 	}

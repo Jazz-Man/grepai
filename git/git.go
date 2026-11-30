@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -28,22 +29,28 @@ func Detect(path string) (*DetectInfo, error) {
 	defer cancel()
 
 	// Get worktree root
-	gitRootCmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--show-toplevel")
+	gitRootCmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--show-toplevel") //nolint:gosec // G204: git, with the path of the local checkout
+
 	gitRootOutput, err := gitRootCmd.Output()
 	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
+		exitErr := &exec.ExitError{}
+		if errors.As(err, &exitErr) {
 			return nil, fmt.Errorf("not a git repository or git command failed: %w (stderr: %s)", err, string(exitErr.Stderr))
 		}
+
 		return nil, fmt.Errorf("failed to execute git command (is git installed?): %w", err)
 	}
+
 	gitRoot := strings.TrimSpace(string(gitRootOutput))
 
 	// Get git common directory
-	gitCommonDirCmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--git-common-dir")
+	gitCommonDirCmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--git-common-dir") //nolint:gosec // G204: git, with the path of the local checkout
+
 	gitCommonDirOutput, err := gitCommonDirCmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get git common directory: %w", err)
 	}
+
 	gitCommonDir := strings.TrimSpace(string(gitCommonDirOutput))
 
 	// If relative, resolve relative to GitRoot
@@ -56,6 +63,7 @@ func Detect(path string) (*DetectInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get absolute path for git common dir: %w", err)
 	}
+
 	gitCommonDir = filepath.Clean(gitCommonDir)
 
 	// Determine if this is a linked worktree
@@ -94,7 +102,8 @@ func IsGitRepo(path string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--git-dir")
+	cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--git-dir") //nolint:gosec // G204: git, with the path of the local checkout
 	err := cmd.Run()
+
 	return err == nil
 }
