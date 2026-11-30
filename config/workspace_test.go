@@ -7,38 +7,27 @@ import (
 	"testing"
 )
 
-// intPtr is a helper function for creating *int values in tests.
-func intPtr(v int) *int {
-	return &v
-}
-
 // setTestHomeDir sets the home directory for testing in a cross-platform way.
 // On Windows, os.UserHomeDir() uses USERPROFILE, not HOME.
-func setTestHomeDir(t *testing.T, dir string) func() {
+// The variable is restored automatically when the test ends.
+func setTestHomeDir(t *testing.T, dir string) {
 	t.Helper()
 
 	if runtime.GOOS == "windows" {
-		original := os.Getenv("USERPROFILE")
-		os.Setenv("USERPROFILE", dir)
-		return func() { os.Setenv("USERPROFILE", original) }
+		t.Setenv("USERPROFILE", dir)
+
+		return
 	}
 
-	original := os.Getenv("HOME")
-	os.Setenv("HOME", dir)
-	return func() { os.Setenv("HOME", original) }
+	t.Setenv("HOME", dir)
 }
 
 func TestWorkspaceConfigOperations(t *testing.T) {
 	// Create temp directory for test config
-	tmpDir, err := os.MkdirTemp("", "grepai-test")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 
 	// Override home directory for test (cross-platform)
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+	setTestHomeDir(t, tmpDir)
 
 	// Test DefaultWorkspaceConfig
 	t.Run("DefaultWorkspaceConfig", func(t *testing.T) {
@@ -46,9 +35,11 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 		if cfg.Version != 1 {
 			t.Errorf("expected version 1, got %d", cfg.Version)
 		}
+
 		if cfg.Workspaces == nil {
 			t.Error("expected non-nil workspaces map")
 		}
+
 		if len(cfg.Workspaces) != 0 {
 			t.Errorf("expected 0 workspaces, got %d", len(cfg.Workspaces))
 		}
@@ -70,7 +61,7 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 				Provider:   "ollama",
 				Model:      "nomic-embed-text",
 				Endpoint:   "http://localhost:11434",
-				Dimensions: intPtr(768),
+				Dimensions: new(768),
 			},
 			Projects: []ProjectEntry{},
 		}
@@ -101,12 +92,15 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 				Backend: "postgres",
 			},
 		}
-		cfg.AddWorkspace(ws)
+		if err := cfg.AddWorkspace(ws); err != nil {
+			t.Fatalf("add workspace: %v", err)
+		}
 
 		retrieved, err := cfg.GetWorkspace("test-workspace")
 		if err != nil {
 			t.Errorf("failed to get workspace: %v", err)
 		}
+
 		if retrieved.Name != "test-workspace" {
 			t.Errorf("expected workspace name 'test-workspace', got %s", retrieved.Name)
 		}
@@ -128,7 +122,9 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 				Backend: "postgres",
 			},
 		}
-		cfg.AddWorkspace(ws)
+		if err := cfg.AddWorkspace(ws); err != nil {
+			t.Fatalf("add workspace: %v", err)
+		}
 
 		err := cfg.RemoveWorkspace("test-workspace")
 		if err != nil {
@@ -157,7 +153,9 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 			},
 			Projects: []ProjectEntry{},
 		}
-		cfg.AddWorkspace(ws)
+		if err := cfg.AddWorkspace(ws); err != nil {
+			t.Fatalf("add workspace: %v", err)
+		}
 
 		project := ProjectEntry{
 			Name: "test-project",
@@ -185,6 +183,7 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 			Name: "different-name",
 			Path: "/path/to/project",
 		}
+
 		err = cfg.AddProject("test-workspace", project2)
 		if err == nil {
 			t.Error("expected error when adding duplicate project path")
@@ -205,7 +204,9 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 				{Name: "project2", Path: "/path/2"},
 			},
 		}
-		cfg.AddWorkspace(ws)
+		if err := cfg.AddWorkspace(ws); err != nil {
+			t.Fatalf("add workspace: %v", err)
+		}
 
 		err := cfg.RemoveProject("test-workspace", "project1")
 		if err != nil {
@@ -240,13 +241,15 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 				Provider:   "ollama",
 				Model:      "nomic-embed-text",
 				Endpoint:   "http://localhost:11434",
-				Dimensions: intPtr(768),
+				Dimensions: new(768),
 			},
 			Projects: []ProjectEntry{
 				{Name: "project1", Path: "/path/1"},
 			},
 		}
-		cfg.AddWorkspace(ws)
+		if err := cfg.AddWorkspace(ws); err != nil {
+			t.Fatalf("add workspace: %v", err)
+		}
 
 		err := SaveWorkspaceConfig(cfg)
 		if err != nil {
@@ -264,9 +267,11 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 		if err != nil {
 			t.Errorf("failed to load workspace config: %v", err)
 		}
+
 		if loaded == nil {
 			t.Fatal("loaded config is nil")
 		}
+
 		if len(loaded.Workspaces) != 1 {
 			t.Errorf("expected 1 workspace, got %d", len(loaded.Workspaces))
 		}
@@ -275,6 +280,7 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 		if loadedWs.Store.Backend != "postgres" {
 			t.Errorf("expected postgres backend, got %s", loadedWs.Store.Backend)
 		}
+
 		if len(loadedWs.Projects) != 1 {
 			t.Errorf("expected 1 project, got %d", len(loadedWs.Projects))
 		}
@@ -284,8 +290,13 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 	t.Run("ListWorkspaces", func(t *testing.T) {
 		cfg := DefaultWorkspaceConfig()
 
-		cfg.AddWorkspace(Workspace{Name: "ws1", Store: StoreConfig{Backend: "postgres"}})
-		cfg.AddWorkspace(Workspace{Name: "ws2", Store: StoreConfig{Backend: "qdrant"}})
+		if err := cfg.AddWorkspace(Workspace{Name: "ws1", Store: StoreConfig{Backend: "postgres"}}); err != nil {
+			t.Fatalf("add workspace ws1: %v", err)
+		}
+
+		if err := cfg.AddWorkspace(Workspace{Name: "ws2", Store: StoreConfig{Backend: "qdrant"}}); err != nil {
+			t.Fatalf("add workspace ws2: %v", err)
+		}
 
 		names := cfg.ListWorkspaces()
 		if len(names) != 2 {
@@ -296,16 +307,15 @@ func TestWorkspaceConfigOperations(t *testing.T) {
 	// Test LoadWorkspaceConfig with non-existent file
 	t.Run("LoadWorkspaceConfig_NonExistent", func(t *testing.T) {
 		// Create new temp dir without config file
-		emptyDir, _ := os.MkdirTemp("", "grepai-empty")
-		defer os.RemoveAll(emptyDir)
+		emptyDir := t.TempDir()
 
-		cleanupEmpty := setTestHomeDir(t, emptyDir)
-		defer cleanupEmpty()
+		setTestHomeDir(t, emptyDir)
 
 		cfg, err := LoadWorkspaceConfig()
 		if err != nil {
 			t.Errorf("expected no error for non-existent file, got %v", err)
 		}
+
 		if cfg != nil {
 			t.Error("expected nil config for non-existent file")
 		}
@@ -372,14 +382,9 @@ func TestValidateWorkspaceBackend(t *testing.T) {
 
 func TestGetGlobalConfigDir(t *testing.T) {
 	// Create temp dir to use as home
-	tmpDir, err := os.MkdirTemp("", "grepai-test")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+	setTestHomeDir(t, tmpDir)
 
 	dir, err := GetGlobalConfigDir()
 	if err != nil {
@@ -393,37 +398,47 @@ func TestGetGlobalConfigDir(t *testing.T) {
 }
 
 func TestFindWorkspaceForPath(t *testing.T) {
-	tmpDir, err := os.MkdirTemp("", "grepai-test-find")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+	setTestHomeDir(t, tmpDir)
 
 	projectA := filepath.Join(tmpDir, "projects", "projectA")
 	projectB := filepath.Join(tmpDir, "projects", "projectB")
+
 	subDir := filepath.Join(projectA, "src", "pkg")
-	os.MkdirAll(projectA, 0755)
-	os.MkdirAll(projectB, 0755)
-	os.MkdirAll(subDir, 0755)
+	if err := os.MkdirAll(projectA, 0755); err != nil {
+		t.Fatalf("create projectA: %v", err)
+	}
+
+	if err := os.MkdirAll(projectB, 0755); err != nil {
+		t.Fatalf("create projectB: %v", err)
+	}
+
+	if err := os.MkdirAll(subDir, 0755); err != nil {
+		t.Fatalf("create subDir: %v", err)
+	}
 
 	cfg := DefaultWorkspaceConfig()
-	cfg.AddWorkspace(Workspace{
+	if err := cfg.AddWorkspace(Workspace{
 		Name:  "ws1",
 		Store: StoreConfig{Backend: "qdrant"},
 		Projects: []ProjectEntry{
 			{Name: "projectA", Path: projectA},
 		},
-	})
-	cfg.AddWorkspace(Workspace{
+	}); err != nil {
+		t.Fatalf("add workspace ws1: %v", err)
+	}
+
+	if err := cfg.AddWorkspace(Workspace{
 		Name:  "ws2",
 		Store: StoreConfig{Backend: "postgres"},
 		Projects: []ProjectEntry{
 			{Name: "projectB", Path: projectB},
 		},
-	})
+	}); err != nil {
+		t.Fatalf("add workspace ws2: %v", err)
+	}
+
 	SaveWorkspaceConfig(cfg)
 
 	t.Run("exact_match", func(t *testing.T) {
@@ -431,9 +446,11 @@ func TestFindWorkspaceForPath(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if ws == nil {
 			t.Fatal("expected workspace, got nil")
 		}
+
 		if name != "ws1" {
 			t.Errorf("expected ws1, got %s", name)
 		}
@@ -444,9 +461,11 @@ func TestFindWorkspaceForPath(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if ws == nil {
 			t.Fatal("expected workspace, got nil")
 		}
+
 		if name != "ws1" {
 			t.Errorf("expected ws1, got %s", name)
 		}
@@ -454,42 +473,47 @@ func TestFindWorkspaceForPath(t *testing.T) {
 
 	t.Run("no_match", func(t *testing.T) {
 		unrelated := filepath.Join(tmpDir, "other")
-		os.MkdirAll(unrelated, 0755)
+		if err := os.MkdirAll(unrelated, 0755); err != nil {
+			t.Fatalf("create unrelated dir: %v", err)
+		}
+
 		name, ws, err := FindWorkspaceForPath(unrelated)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if ws != nil {
 			t.Errorf("expected nil workspace, got %s", name)
 		}
 	})
 
 	t.Run("no_workspace_config", func(t *testing.T) {
-		emptyDir, _ := os.MkdirTemp("", "grepai-empty-find")
-		defer os.RemoveAll(emptyDir)
-		cleanupEmpty := setTestHomeDir(t, emptyDir)
-		defer cleanupEmpty()
+		emptyDir := t.TempDir()
+
+		setTestHomeDir(t, emptyDir)
 
 		name, ws, err := FindWorkspaceForPath("/some/path")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if ws != nil {
 			t.Errorf("expected nil workspace, got %s", name)
 		}
 	})
 
 	t.Run("second_workspace_match", func(t *testing.T) {
-		cleanup2 := setTestHomeDir(t, tmpDir)
-		defer cleanup2()
+		setTestHomeDir(t, tmpDir)
 
 		name, ws, err := FindWorkspaceForPath(projectB)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if ws == nil {
 			t.Fatal("expected workspace, got nil")
 		}
+
 		if name != "ws2" {
 			t.Errorf("expected ws2, got %s", name)
 		}
@@ -497,14 +521,9 @@ func TestFindWorkspaceForPath(t *testing.T) {
 }
 
 func TestGetWorkspaceConfigPath(t *testing.T) {
-	tmpDir, err := os.MkdirTemp("", "grepai-test")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tmpDir)
+	tmpDir := t.TempDir()
 
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+	setTestHomeDir(t, tmpDir)
 
 	path, err := GetWorkspaceConfigPath()
 	if err != nil {
