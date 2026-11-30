@@ -17,6 +17,7 @@ func TestAgentSetupCursorRules(t *testing.T) {
 	}
 
 	rulesPath := filepath.Join(cursorDir, "rules")
+
 	initialContent := "# Cursor Rules\n"
 	if err := os.WriteFile(rulesPath, []byte(initialContent), 0644); err != nil {
 		t.Fatalf("failed to create rules file: %v", err)
@@ -38,10 +39,12 @@ func TestAgentSetupCursorRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open rules file: %v", err)
 	}
+
 	if _, err := f.WriteString("\n" + agentInstructions); err != nil {
 		f.Close()
 		t.Fatalf("failed to write instructions: %v", err)
 	}
+
 	f.Close()
 
 	// Verify instructions were added
@@ -69,6 +72,7 @@ func TestAgentSetupCursorRulesIdempotent(t *testing.T) {
 	}
 
 	rulesPath := filepath.Join(cursorDir, "rules")
+
 	contentWithMarker := "# Cursor Rules\n\n" + agentInstructions
 	if err := os.WriteFile(rulesPath, []byte(contentWithMarker), 0644); err != nil {
 		t.Fatalf("failed to create rules file: %v", err)
@@ -143,6 +147,7 @@ func TestCreateSubagentIdempotent(t *testing.T) {
 
 	// Should still only have one file with expected content
 	subagentPath := filepath.Join(tmpDir, ".claude", "agents", "deep-explore.md")
+
 	content, err := os.ReadFile(subagentPath)
 	if err != nil {
 		t.Fatalf("failed to read subagent file: %v", err)
@@ -165,6 +170,7 @@ func TestCreateSubagentDirectoryStructure(t *testing.T) {
 	}
 
 	agentsDir := filepath.Join(tmpDir, ".claude", "agents")
+
 	info, err := os.Stat(agentsDir)
 	if os.IsNotExist(err) {
 		t.Fatal(".claude/agents directory was not created")
@@ -184,6 +190,7 @@ func TestCreateSubagentTemplateContent(t *testing.T) {
 	}
 
 	subagentPath := filepath.Join(tmpDir, ".claude", "agents", "deep-explore.md")
+
 	content, err := os.ReadFile(subagentPath)
 	if err != nil {
 		t.Fatalf("failed to read subagent file: %v", err)
@@ -195,12 +202,15 @@ func TestCreateSubagentTemplateContent(t *testing.T) {
 	if !strings.Contains(contentStr, "name: deep-explore") {
 		t.Error("missing name in frontmatter")
 	}
+
 	if !strings.Contains(contentStr, "description:") {
 		t.Error("missing description in frontmatter")
 	}
+
 	if !strings.Contains(contentStr, "tools: Read, Grep, Glob, Bash") {
 		t.Error("missing or incorrect tools in frontmatter")
 	}
+
 	if !strings.Contains(contentStr, "model: inherit") {
 		t.Error("missing or incorrect model in frontmatter")
 	}
@@ -209,9 +219,11 @@ func TestCreateSubagentTemplateContent(t *testing.T) {
 	if !strings.Contains(contentStr, "Semantic Search") {
 		t.Error("missing Semantic Search section")
 	}
+
 	if !strings.Contains(contentStr, "Call Graph Tracing") {
 		t.Error("missing Call Graph Tracing section")
 	}
+
 	if !strings.Contains(contentStr, "Workflow") {
 		t.Error("missing Workflow section")
 	}
