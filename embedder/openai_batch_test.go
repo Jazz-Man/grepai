@@ -3,6 +3,7 @@ package embedder
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +13,7 @@ import (
 	"time"
 )
 
-// mockEmbeddingResponse creates a valid OpenAI embedding response
+// mockEmbeddingResponse creates a valid OpenAI embedding response.
 func mockEmbeddingResponse(numInputs int) openAIEmbedResponse {
 	resp := openAIEmbedResponse{}
 	resp.Data = make([]struct {
@@ -20,7 +21,7 @@ func mockEmbeddingResponse(numInputs int) openAIEmbedResponse {
 		Index     int       `json:"index"`
 	}, numInputs)
 
-	for i := 0; i < numInputs; i++ {
+	for i := range numInputs {
 		// Create a simple deterministic embedding based on index
 		embedding := make([]float32, 3)
 		embedding[0] = float32(i)
@@ -29,6 +30,7 @@ func mockEmbeddingResponse(numInputs int) openAIEmbedResponse {
 		resp.Data[i].Embedding = embedding
 		resp.Data[i].Index = i
 	}
+
 	resp.Usage.PromptTokens = numInputs * 10
 	resp.Usage.TotalTokens = numInputs * 10
 
@@ -38,15 +40,15 @@ func mockEmbeddingResponse(numInputs int) openAIEmbedResponse {
 func TestOpenAIEmbedder_EmbedBatches_ParallelismLimit(t *testing.T) {
 	var (
 		maxConcurrent int32
-		current       int32
+		current       atomic.Int32
 		mu            sync.Mutex
 		requestCount  int32
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Track concurrent requests
-		c := atomic.AddInt32(&current, 1)
-		defer atomic.AddInt32(&current, -1)
+		c := current.Add(1)
+		defer current.Add(-1)
 
 		mu.Lock()
 		if c > maxConcurrent {
@@ -63,16 +65,22 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelismLimit(t *testing.T) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
 
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
 	parallelism := 2
+
 	e, err := NewOpenAIEmbedder(
 		WithOpenAIKey("test-key"),
 		WithOpenAIEndpoint(server.URL),
@@ -95,6 +103,7 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelismLimit(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	results, err := e.EmbedBatches(ctx, batches, nil)
 	if err != nil {
 		t.Fatalf("EmbedBatches failed: %v", err)
@@ -111,7 +120,7 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelismLimit(t *testing.T) {
 	}
 
 	// Verify all requests were made
-	if atomic.LoadInt32(&requestCount) != int32(len(batches)) {
+	if int(atomic.LoadInt32(&requestCount)) != len(batches) {
 		t.Errorf("expected %d requests, got %d", len(batches), requestCount)
 	}
 }
@@ -121,12 +130,17 @@ func TestOpenAIEmbedder_EmbedBatches_ResultMapping(t *testing.T) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
 
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -159,6 +173,7 @@ func TestOpenAIEmbedder_EmbedBatches_ResultMapping(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	results, err := e.EmbedBatches(ctx, batches, nil)
 	if err != nil {
 		t.Fatalf("EmbedBatches failed: %v", err)
@@ -202,6 +217,7 @@ func TestOpenAIEmbedder_EmbedBatches_ResultMapping(t *testing.T) {
 
 func TestOpenAIEmbedder_EmbedBatches_RetryOn429(t *testing.T) {
 	var requestCount int32
+
 	rateLimitUntil := int32(2) // First 2 requests return 429
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -210,24 +226,33 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn429(t *testing.T) {
 		if count <= rateLimitUntil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
 
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -258,6 +283,7 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn429(t *testing.T) {
 	}
 
 	var retryCount int32
+
 	progress := func(batchIndex, totalBatches, completedChunks, totalChunks int, retrying bool, attempt int, statusCode int) {
 		if retrying {
 			atomic.AddInt32(&retryCount, 1)
@@ -265,6 +291,7 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn429(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	results, err := e.EmbedBatches(ctx, batches, progress)
 	if err != nil {
 		t.Fatalf("EmbedBatches failed: %v", err)
@@ -289,12 +316,15 @@ func TestOpenAIEmbedder_EmbedBatches_FailOn4xx(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"error": map[string]string{
 				"message": "Invalid API key",
 				"type":    "invalid_request_error",
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode unauthorized response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -315,16 +345,20 @@ func TestOpenAIEmbedder_EmbedBatches_FailOn4xx(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err = e.EmbedBatches(ctx, batches, nil)
 	if err == nil {
 		t.Fatal("expected error for 401 response")
 	}
 
 	// Verify it's identified as non-retryable
-	retryErr, ok := err.(*RetryableError)
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if !ok {
 		t.Fatalf("expected RetryableError, got %T", err)
 	}
+
 	if retryErr.Retryable {
 		t.Error("401 error should not be retryable")
 	}
@@ -341,11 +375,17 @@ func TestOpenAIEmbedder_EmbedBatches_ContextCancellation(t *testing.T) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
+
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -368,6 +408,7 @@ func TestOpenAIEmbedder_EmbedBatches_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	errChan := make(chan error, 1)
+
 	go func() {
 		_, err := e.EmbedBatches(ctx, batches, nil)
 		errChan <- err
@@ -398,10 +439,12 @@ func TestOpenAIEmbedder_EmbedBatches_EmptyInput(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	results, err := e.EmbedBatches(ctx, nil, nil)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
+
 	if results != nil {
 		t.Errorf("expected nil results for empty input, got %v", results)
 	}
@@ -410,6 +453,7 @@ func TestOpenAIEmbedder_EmbedBatches_EmptyInput(t *testing.T) {
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
+
 	if results != nil {
 		t.Errorf("expected nil results for empty input, got %v", results)
 	}
@@ -420,11 +464,17 @@ func TestOpenAIEmbedder_EmbedBatches_ProgressCallback(t *testing.T) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
+
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -454,10 +504,15 @@ func TestOpenAIEmbedder_EmbedBatches_ProgressCallback(t *testing.T) {
 		retrying        bool
 		attempt         int
 	}
-	var progressCalls []progressInfo
-	var mu sync.Mutex
+
+	var (
+		progressCalls []progressInfo
+		mu            sync.Mutex
+	)
+
 	progress := func(batchIndex, totalBatches, completedChunks, totalChunks int, retrying bool, attempt int, statusCode int) {
 		mu.Lock()
+
 		progressCalls = append(progressCalls, progressInfo{
 			batchIndex:      batchIndex,
 			totalBatches:    totalBatches,
@@ -470,6 +525,7 @@ func TestOpenAIEmbedder_EmbedBatches_ProgressCallback(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err = e.EmbedBatches(ctx, batches, progress)
 	if err != nil {
 		t.Fatalf("EmbedBatches failed: %v", err)
@@ -488,6 +544,7 @@ func TestOpenAIEmbedder_EmbedBatches_ProgressCallback(t *testing.T) {
 		if call.totalBatches != 3 {
 			t.Errorf("expected totalBatches=3, got %d", call.totalBatches)
 		}
+
 		if call.retrying {
 			t.Error("unexpected retry flag")
 		}
@@ -511,13 +568,16 @@ func TestOpenAIEmbedder_WithParallelism(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var e *OpenAIEmbedder
-			var err error
+			var (
+				e   *OpenAIEmbedder
+				err error
+			)
 			if tt.parallelism == 0 {
 				e, err = NewOpenAIEmbedder()
 			} else {
 				e, err = NewOpenAIEmbedder(WithOpenAIParallelism(tt.parallelism))
 			}
+
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
@@ -531,6 +591,7 @@ func TestOpenAIEmbedder_WithParallelism(t *testing.T) {
 
 func TestOpenAIEmbedder_EmbedBatches_RetryOn5xx(t *testing.T) {
 	var requestCount int32
+
 	serverErrorUntil := int32(2) // First 2 requests return 503
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -539,24 +600,33 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn5xx(t *testing.T) {
 		if count <= serverErrorUntil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Service temporarily unavailable",
 					"type":    "server_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode unavailable response: %v", err)
+			}
+
 			return
 		}
 
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
 
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -587,6 +657,7 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn5xx(t *testing.T) {
 	}
 
 	var retryCount int32
+
 	progress := func(batchIndex, totalBatches, completedChunks, totalChunks int, retrying bool, attempt int, statusCode int) {
 		if retrying {
 			atomic.AddInt32(&retryCount, 1)
@@ -594,6 +665,7 @@ func TestOpenAIEmbedder_EmbedBatches_RetryOn5xx(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	results, err := e.EmbedBatches(ctx, batches, progress)
 	if err != nil {
 		t.Fatalf("EmbedBatches failed: %v", err)
@@ -622,12 +694,15 @@ func TestOpenAIEmbedder_EmbedBatches_MaxRetryLimit(t *testing.T) {
 		atomic.AddInt32(&requestCount, 1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"error": map[string]string{
 				"message": "Rate limit exceeded",
 				"type":    "rate_limit_error",
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode rate limit response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -658,14 +733,15 @@ func TestOpenAIEmbedder_EmbedBatches_MaxRetryLimit(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err = e.EmbedBatches(ctx, batches, nil)
 	if err == nil {
 		t.Fatal("expected error after max retries")
 	}
 
 	// Should have made MaxAttempts+1 requests (initial attempt + retries)
-	expectedRequests := int32(fastRetryPolicy.MaxAttempts + 1)
-	if atomic.LoadInt32(&requestCount) != expectedRequests {
+	expectedRequests := fastRetryPolicy.MaxAttempts + 1
+	if int(atomic.LoadInt32(&requestCount)) != expectedRequests {
 		t.Errorf("expected %d requests (1 initial + %d retries), got %d",
 			expectedRequests, fastRetryPolicy.MaxAttempts, requestCount)
 	}
@@ -677,15 +753,16 @@ func TestOpenAIEmbedder_EmbedBatches_MaxRetryLimit(t *testing.T) {
 }
 
 func TestOpenAIEmbedder_EmbedBatches_ParallelBatchFailure(t *testing.T) {
-	var requestCount int32
+	var requestCount atomic.Int32
 
 	// Server fails on batch 1 (second batch)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		count := atomic.AddInt32(&requestCount, 1)
+		count := requestCount.Add(1)
 
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
 
@@ -694,12 +771,16 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelBatchFailure(t *testing.T) {
 			if strings.Contains(input, "batch1") {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
-				json.NewEncoder(w).Encode(map[string]interface{}{
+
+				if err := json.NewEncoder(w).Encode(map[string]any{
 					"error": map[string]string{
 						"message": "Invalid API key",
 						"type":    "invalid_request_error",
 					},
-				})
+				}); err != nil {
+					t.Errorf("encode unauthorized response: %v", err)
+				}
+
 				return
 			}
 		}
@@ -710,8 +791,12 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelBatchFailure(t *testing.T) {
 		}
 
 		resp := mockEmbeddingResponse(len(req.Input))
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -737,16 +822,20 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelBatchFailure(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err = e.EmbedBatches(ctx, batches, nil)
 	if err == nil {
 		t.Fatal("expected error when batch fails")
 	}
 
 	// Verify the error is from the failed batch
-	retryErr, ok := err.(*RetryableError)
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if !ok {
 		t.Fatalf("expected RetryableError, got %T: %v", err, err)
 	}
+
 	if retryErr.StatusCode != http.StatusUnauthorized {
 		t.Errorf("expected status 401, got %d", retryErr.StatusCode)
 	}
@@ -760,32 +849,39 @@ func TestOpenAIEmbedder_EmbedBatches_ParallelBatchFailure(t *testing.T) {
 func TestOpenAIEmbedder_SplitsOnMaxRequestSize(t *testing.T) {
 	const maxAccepted = 2 // server rejects any request with more inputs than this
 
-	var mu sync.Mutex
-	var callSizes []int
+	var (
+		mu        sync.Mutex
+		callSizes []int
+	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Errorf("failed to decode request: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
+
 			return
 		}
 
 		mu.Lock()
+
 		callSizes = append(callSizes, len(req.Input))
 		mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
+
 		if len(req.Input) > maxAccepted {
 			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Requested 350000 tokens, max maximum request size is 300000 tokens.",
 					"type":    "invalid_request_error",
 				},
 			})
+
 			return
 		}
+
 		_ = json.NewEncoder(w).Encode(mockEmbeddingResponse(len(req.Input)))
 	}))
 	defer server.Close()
@@ -808,9 +904,11 @@ func TestOpenAIEmbedder_SplitsOnMaxRequestSize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("embedTexts should recover by splitting, got: %v", err)
 	}
+
 	if len(embeddings) != len(texts) {
 		t.Fatalf("expected %d embeddings, got %d", len(texts), len(embeddings))
 	}
+
 	for i, emb := range embeddings {
 		if len(emb) != 3 {
 			t.Fatalf("embedding %d has %d dimensions, want 3", i, len(emb))
@@ -821,7 +919,9 @@ func TestOpenAIEmbedder_SplitsOnMaxRequestSize(t *testing.T) {
 	// would also pass against an implementation that never splits.
 	mu.Lock()
 	defer mu.Unlock()
+
 	var rejected, accepted int
+
 	for _, size := range callSizes {
 		if size > maxAccepted {
 			rejected++
@@ -829,26 +929,35 @@ func TestOpenAIEmbedder_SplitsOnMaxRequestSize(t *testing.T) {
 			accepted++
 		}
 	}
+
 	if rejected == 0 {
 		t.Fatalf("expected at least one oversized request to be rejected, call sizes: %v", callSizes)
 	}
+
 	if accepted != len(texts)/maxAccepted {
 		t.Fatalf("expected %d accepted sub-batches, got %d (call sizes: %v)",
 			len(texts)/maxAccepted, accepted, callSizes)
 	}
+
 	t.Logf("batch split path: %v", callSizes)
 }
 
 func TestOpenAIEmbedder_EmbedBatch_respectsBatchLimits(t *testing.T) {
-	var requestSizes []int
-	var mu sync.Mutex
+	var (
+		requestSizes []int
+		mu           sync.Mutex
+	)
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req openAIEmbedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+
 			return
 		}
+
 		mu.Lock()
+
 		requestSizes = append(requestSizes, len(req.Input))
 		mu.Unlock()
 
@@ -857,8 +966,12 @@ func TestOpenAIEmbedder_EmbedBatch_respectsBatchLimits(t *testing.T) {
 		for i, text := range req.Input {
 			resp.Data[i].Embedding[0] = float32(len(text))
 		}
+
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -870,11 +983,13 @@ func TestOpenAIEmbedder_EmbedBatch_respectsBatchLimits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create embedder: %v", err)
 	}
+
 	if got := e.BatchLimits(); got.MaxSize != 2 || got.MaxTokens != MaxBatchTokens {
 		t.Fatalf("BatchLimits() = %+v, want MaxSize 2 and default MaxTokens", got)
 	}
 
 	texts := []string{"a", "bb", "ccc", "dddd", "eeeee"}
+
 	vectors, err := e.EmbedBatch(context.Background(), texts)
 	if err != nil {
 		t.Fatalf("EmbedBatch failed: %v", err)
@@ -883,14 +998,17 @@ func TestOpenAIEmbedder_EmbedBatch_respectsBatchLimits(t *testing.T) {
 	if len(requestSizes) != 3 {
 		t.Fatalf("got %d requests (%v), want 3", len(requestSizes), requestSizes)
 	}
+
 	for _, n := range requestSizes {
 		if n > 2 {
 			t.Errorf("request with %d inputs exceeds max_batch_size 2", n)
 		}
 	}
+
 	if len(vectors) != len(texts) {
 		t.Fatalf("got %d vectors, want %d", len(vectors), len(texts))
 	}
+
 	for i, text := range texts {
 		if vectors[i][0] != float32(len(text)) {
 			t.Errorf("vector %d belongs to input of length %v, want %d", i, vectors[i][0], len(text))
