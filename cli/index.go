@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,6 +56,7 @@ func runIndex(cmd *cobra.Command, _ []string) error {
 	if indexWorkspace != "" {
 		return indexWorkspaceRunner(ctx, indexWorkspace)
 	}
+
 	return indexProjectRunner(ctx)
 }
 
@@ -92,6 +94,7 @@ func newProjectIndexRuntime(ctx context.Context, projectRoot string, cfg *config
 	if cfg.Chunking.MaxFileSizeBytes > 0 {
 		scanner = scanner.WithMaxFileSize(cfg.Chunking.MaxFileSizeBytes)
 	}
+
 	chunker := indexer.NewFileChunker(cfg.Chunking.Strategy, cfg.Chunking.Size, cfg.Chunking.Overlap)
 	processor := buildFrameworkRegistry(cfg, projectRoot)
 	idx := indexer.NewIndexer(projectRoot, vectorStore, emb, chunker, scanner, cfg.Watch.LastIndexTime, processor)
@@ -128,10 +131,12 @@ func newProjectIndexRuntime(ctx context.Context, projectRoot string, cfg *config
 		}
 
 		var featureExtractor rpg.FeatureExtractor
+
 		switch cfg.RPG.FeatureMode {
 		case "llm", "hybrid":
 			if cfg.RPG.LLMEndpoint == "" || cfg.RPG.LLMModel == "" {
 				log.Printf("Warning: RPG feature_mode=%q but llm_endpoint or llm_model is empty, falling back to local extractor", cfg.RPG.FeatureMode)
+
 				featureExtractor = rpg.NewLocalExtractor()
 			} else {
 				featureExtractor = rpg.NewLLMExtractor(rpg.LLMExtractorConfig{
@@ -165,14 +170,18 @@ func (runtime *projectIndexRuntime) resetIndexIfEmbedderChanged(ctx context.Cont
 	if runtime.indexMetaPath == "" {
 		return nil
 	}
+
 	meta, err := config.LoadIndexMeta(runtime.indexMetaPath)
 	if err != nil {
 		return err
 	}
+
 	if meta != nil && *meta == runtime.embedderMeta {
 		return nil
 	}
+
 	runtime.saveIndexMeta = true
+
 	if meta == nil {
 		return nil
 	}
@@ -181,18 +190,22 @@ func (runtime *projectIndexRuntime) resetIndexIfEmbedderChanged(ctx context.Cont
 	// Vectors kept from before the store's own namespacing (Qdrant, #247) are
 	// not listed below and must not be reused by the rebuild.
 	disableLegacyVectorReuse(runtime.vectorStore)
+
 	docs, err := runtime.vectorStore.ListDocuments(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to list documents for rebuild: %w", err)
 	}
+
 	for _, path := range docs {
 		if err := runtime.vectorStore.DeleteByFile(ctx, path); err != nil {
 			return fmt.Errorf("failed to remove %s for rebuild: %w", path, err)
 		}
+
 		if err := runtime.vectorStore.DeleteDocument(ctx, path); err != nil {
 			return fmt.Errorf("failed to remove %s for rebuild: %w", path, err)
 		}
 	}
+
 	return nil
 }
 
@@ -208,12 +221,14 @@ func (runtime *projectIndexRuntime) runInitialIndex(ctx context.Context, isBackg
 	if err := runtime.resetIndexIfEmbedderChanged(ctx); err != nil {
 		return err
 	}
+
 	existingDocuments, err := runtime.vectorStore.ListDocuments(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to list indexed documents for %s: %w", runtime.projectRoot, err)
 	}
 
 	scanStartedAt := time.Now()
+
 	stats, err := runInitialScan(ctx, runtime.idx, runtime.scanner, runtime.extractor, runtime.symbolStore, runtime.tracedLanguages, runtime.cfg.Watch.LastIndexTime, isBackgroundChild, onScan, onEmbed, runtime.processor)
 	if err != nil {
 		return err
@@ -222,6 +237,7 @@ func (runtime *projectIndexRuntime) runInitialIndex(ctx context.Context, isBackg
 	// watcher must not reuse leftover legacy vectors, which carry no model
 	// information (#247).
 	disableLegacyVectorReuse(runtime.vectorStore)
+
 	if err := runtime.removeDeletedSymbols(ctx, existingDocuments, stats.ScannedFiles); err != nil {
 		return err
 	}
@@ -239,6 +255,7 @@ func (runtime *projectIndexRuntime) runInitialIndex(ctx context.Context, isBackg
 
 	warnIfLargeGOBIndex(ctx, runtime.vectorStore)
 	emitInitialStatsSnapshot(ctx, runtime.vectorStore, runtime.symbolStore, runtime.projectRoot, onStats)
+
 	return nil
 }
 
@@ -253,10 +270,12 @@ func warnIfLargeGOBIndex(ctx context.Context, st store.VectorStore) {
 	if !ok {
 		return
 	}
+
 	stats, err := gobStore.GetStats(ctx)
 	if err != nil || stats.TotalChunks < largeGOBIndexChunks {
 		return
 	}
+
 	log.Printf("Warning: this index has %d chunks. The gob backend loads the whole index and scans every chunk on each search, "+
 		"which gets slow at this size. For large projects, use the qdrant backend: "+
 		"https://yoanbernabeu.github.io/grepai/backends/stores/#qdrant", stats.TotalChunks)
@@ -267,14 +286,17 @@ func (runtime *projectIndexRuntime) removeDeletedSymbols(ctx context.Context, ex
 	for _, file := range scannedFiles {
 		present[file.Path] = struct{}{}
 	}
+
 	for _, path := range existingDocuments {
 		if _, ok := present[path]; ok {
 			continue
 		}
+
 		if err := runtime.symbolStore.DeleteFile(ctx, path); err != nil {
 			return fmt.Errorf("failed to remove symbols for %s: %w", path, err)
 		}
 	}
+
 	return nil
 }
 
@@ -283,6 +305,7 @@ func (runtime *projectIndexRuntime) persistInitialIndex(ctx context.Context) err
 	if err := runtime.vectorStore.Persist(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("failed to persist vector index for %s: %w", runtime.projectRoot, err))
 	}
+
 	if err := runtime.symbolStore.Persist(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("failed to persist symbol index for %s: %w", runtime.projectRoot, err))
 	}
@@ -291,6 +314,7 @@ func (runtime *projectIndexRuntime) persistInitialIndex(ctx context.Context) err
 	if len(errs) == 0 && runtime.cfg != nil {
 		persistLastIndexTime(runtime.projectRoot, runtime.cfg, runtime.cfg.Watch.LastIndexTime)
 	}
+
 	if len(errs) == 0 && runtime.saveIndexMeta {
 		if err := config.SaveIndexMeta(runtime.indexMetaPath, runtime.embedderMeta); err != nil {
 			errs = append(errs, err)
@@ -298,26 +322,31 @@ func (runtime *projectIndexRuntime) persistInitialIndex(ctx context.Context) err
 			runtime.saveIndexMeta = false
 		}
 	}
+
 	if runtime.rpgStore != nil {
 		if err := runtime.rpgStore.Persist(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("failed to persist RPG graph for %s: %w", runtime.projectRoot, err))
 		}
 	}
+
 	return errors.Join(errs...)
 }
 
 func (runtime *projectIndexRuntime) close() error {
 	var errs []error
+
 	if runtime.symbolStore != nil {
 		if err := runtime.symbolStore.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close symbol store for %s: %w", runtime.projectRoot, err))
 		}
 	}
+
 	if runtime.rpgStore != nil {
 		if err := runtime.rpgStore.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close RPG store for %s: %w", runtime.projectRoot, err))
 		}
 	}
+
 	return errors.Join(errs...)
 }
 
@@ -326,11 +355,14 @@ func runProjectIndex(ctx context.Context) (resultErr error) {
 	if err != nil {
 		return err
 	}
+
 	writerLock, err := fileutil.AcquireProjectWriterLock(projectRoot)
 	if err != nil {
 		return err
 	}
+
 	defer func() { resultErr = errors.Join(resultErr, writerLock.Close()) }()
+
 	projectRoot = writerLock.ProjectRoot()
 
 	cfg, err := config.Load(projectRoot)
@@ -363,10 +395,13 @@ func runProjectIndex(ctx context.Context) (resultErr error) {
 	if err := runtime.runInitialIndex(ctx, false, nil, nil, nil, nil); err != nil {
 		return err
 	}
+
 	if err := runtime.persistInitialIndex(ctx); err != nil {
 		return err
 	}
+
 	fmt.Println("Index update complete.")
+
 	return nil
 }
 
@@ -375,13 +410,16 @@ func runWorkspaceIndex(ctx context.Context, workspaceName string) (resultErr err
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if wsCfg == nil {
-		return fmt.Errorf("no workspaces configured; create one with: grepai workspace create <name>")
+		return errors.New("no workspaces configured; create one with: grepai workspace create <name>")
 	}
+
 	ws, err := wsCfg.GetWorkspace(workspaceName)
 	if err != nil {
 		return err
 	}
+
 	if err := config.ValidateWorkspaceBackend(ws); err != nil {
 		return err
 	}
@@ -393,19 +431,23 @@ func runWorkspaceIndex(ctx context.Context, workspaceName string) (resultErr err
 			lockProjects = append(lockProjects, project)
 		}
 	}
+
 	writerLocks, err := acquireWorkspaceProjectWriterLocks(lockProjects)
 	if err != nil {
 		return err
 	}
+
 	defer func() {
-		for i := len(writerLocks) - 1; i >= 0; i-- {
-			resultErr = errors.Join(resultErr, writerLocks[i].Close())
+		for _, writerLock := range slices.Backward(writerLocks) {
+			resultErr = errors.Join(resultErr, writerLock.Close())
 		}
 	}()
+
 	canonicalRoots := make(map[string]string, len(writerLocks))
 	for i, writerLock := range writerLocks {
 		canonicalRoots[lockProjects[i].Path] = writerLock.ProjectRoot()
 	}
+
 	for i := range ws.Projects {
 		if canonicalRoot, ok := canonicalRoots[ws.Projects[i].Path]; ok {
 			ws.Projects[i].Path = canonicalRoot
@@ -418,10 +460,12 @@ func runWorkspaceIndex(ctx context.Context, workspaceName string) (resultErr err
 	fmt.Printf("Projects: %d\n", len(ws.Projects))
 
 	embCfg := &config.Config{Embedder: ws.Embedder}
+
 	emb, err := initializeEmbedder(ctx, embCfg)
 	if err != nil {
 		return fmt.Errorf("failed to initialize embedder: %w", err)
 	}
+
 	defer func() { resultErr = errors.Join(resultErr, emb.Close()) }()
 
 	sharedStore, err := initializeWorkspaceStore(ctx, ws)
@@ -435,27 +479,34 @@ func runWorkspaceIndex(ctx context.Context, workspaceName string) (resultErr err
 	}
 
 	fmt.Println("\nWorkspace index update complete.")
+
 	return nil
 }
 
 func indexWorkspaceProjects(ctx context.Context, ws *config.Workspace, emb embedder.Embedder, sharedStore store.VectorStore, runtimeFactory workspaceProjectIndexRuntimeFactory) error {
 	var projectErrs []error
+
 	for _, project := range ws.Projects {
 		fmt.Printf("\nIndexing project: %s (%s)\n", project.Name, project.Path)
+
 		if _, err := os.Stat(project.Path); err != nil {
 			projectErrs = append(projectErrs, fmt.Errorf("%s (%s): %w", project.Name, project.Path, err))
+
 			continue
 		}
 
 		runtime, err := runtimeFactory(ctx, ws, project, emb, sharedStore)
 		if err != nil {
 			projectErrs = append(projectErrs, fmt.Errorf("%s (%s): %w", project.Name, project.Path, err))
+
 			continue
 		}
+
 		indexErr := runtime.runInitialIndex(ctx, false, nil, nil, nil, nil)
 		if indexErr == nil {
 			indexErr = runtime.persistInitialIndex(ctx)
 		}
+
 		closeErr := runtime.close()
 		if err := errors.Join(indexErr, closeErr); err != nil {
 			projectErrs = append(projectErrs, fmt.Errorf("%s (%s): %w", project.Name, project.Path, err))
@@ -467,7 +518,9 @@ func indexWorkspaceProjects(ctx context.Context, ws *config.Workspace, emb embed
 		for _, err := range projectErrs {
 			messages = append(messages, err.Error())
 		}
+
 		return fmt.Errorf("workspace indexing completed with %d project error(s):\n  - %s", len(projectErrs), strings.Join(messages, "\n  - "))
 	}
+
 	return nil
 }
