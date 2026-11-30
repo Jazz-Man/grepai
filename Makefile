@@ -28,8 +28,12 @@ clean:
 	rm -rf $(BUILD_DIR)
 	rm -f coverage.out coverage.html
 
+# Two runs: without build tags the linter does not see the files behind
+# `//go:build treesitter`, and with the tag it does not see the files behind
+# `//go:build !treesitter`.
 lint:
 	golangci-lint run ./...
+	CGO_ENABLED=1 golangci-lint run --build-tags treesitter ./...
 
 run: build
 	./$(BUILD_DIR)/$(BINARY_NAME)
@@ -60,13 +64,12 @@ docs-build: docs-generate
 docs-dev: docs-generate
 	cd docs && npm install && npm run dev
 
-# Code formatting
+# Code formatting: the formatters of .golangci.yml (goimports)
 fmt:
-	gofmt -w .
+	golangci-lint fmt
 
 # Pre-commit checks: format, vet, lint, and test
-pre-commit: fmt
+pre-commit: fmt lint
 	go vet ./...
-	golangci-lint run ./...
 	go test -race ./...
 	@echo "✓ All checks passed! Ready to commit."
