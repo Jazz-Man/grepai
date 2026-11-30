@@ -129,7 +129,6 @@ func registerCompletions() {
 
 	// Static flag completions for trace commands (mode)
 	for _, cmd := range []*cobra.Command{traceCallersCmd, traceCalleesCmd, traceGraphCmd} {
-		cmd := cmd
 		_ = cmd.RegisterFlagCompletionFunc("mode", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			return []string{
 				"fast\tRegex-based extraction (faster)",
@@ -144,6 +143,7 @@ func registerCompletions() {
 	}
 	_ = searchCmd.RegisterFlagCompletionFunc("workspace", workspaceCompleter)
 	_ = watchCmd.RegisterFlagCompletionFunc("workspace", workspaceCompleter)
+
 	_ = mcpServeCmd.RegisterFlagCompletionFunc("workspace", workspaceCompleter)
 	for _, cmd := range []*cobra.Command{traceCallersCmd, traceCalleesCmd, traceGraphCmd, refsReadersCmd, refsWritersCmd, refsGraphCmd} {
 		_ = cmd.RegisterFlagCompletionFunc("workspace", workspaceCompleter)
@@ -154,8 +154,10 @@ func registerCompletions() {
 		if wsName == "" {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
+
 		return completeProjectNames(wsName), cobra.ShellCompDirectiveNoFileComp
 	}
+
 	_ = searchCmd.RegisterFlagCompletionFunc("project", projectCompleter)
 	for _, cmd := range []*cobra.Command{refsReadersCmd, refsWritersCmd, refsGraphCmd} {
 		_ = cmd.RegisterFlagCompletionFunc("project", projectCompleter)
@@ -166,36 +168,43 @@ func registerCompletions() {
 		if len(args) == 0 {
 			return completeWorkspaceNames(), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	workspaceDeleteCmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return completeWorkspaceNames(), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	workspaceStatusCmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return completeWorkspaceNames(), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	workspaceAddCmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return completeWorkspaceNames(), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		if len(args) == 1 {
 			return nil, cobra.ShellCompDirectiveFilterDirs
 		}
+
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	workspaceRemoveCmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return completeWorkspaceNames(), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		if len(args) == 1 {
 			return completeProjectNames(args[0]), cobra.ShellCompDirectiveNoFileComp
 		}
+
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 }
@@ -205,6 +214,7 @@ func completeWorkspaceNames() []string {
 	if err != nil || cfg == nil {
 		return nil
 	}
+
 	return cfg.ListWorkspaces()
 }
 
@@ -213,13 +223,16 @@ func completeProjectNames(workspaceName string) []string {
 	if err != nil || cfg == nil {
 		return nil
 	}
+
 	ws, err := cfg.GetWorkspace(workspaceName)
 	if err != nil {
 		return nil
 	}
+
 	names := make([]string, len(ws.Projects))
 	for i, p := range ws.Projects {
 		names[i] = p.Name
 	}
+
 	return names
 }
