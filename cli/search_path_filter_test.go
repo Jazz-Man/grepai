@@ -10,7 +10,7 @@ import (
 	"github.com/yoanbernabeu/grepai/store"
 )
 
-// MockStore is a test mock for VectorStore
+// MockStore is a test mock for VectorStore.
 type MockStore struct {
 	chunks map[string]store.Chunk
 }
@@ -25,6 +25,7 @@ func (m *MockStore) SaveChunks(ctx context.Context, chunks []store.Chunk) error 
 	for _, chunk := range chunks {
 		m.chunks[chunk.ID] = chunk
 	}
+
 	return nil
 }
 
@@ -34,22 +35,26 @@ func (m *MockStore) DeleteByFile(ctx context.Context, filePath string) error {
 			delete(m.chunks, id)
 		}
 	}
+
 	return nil
 }
 
 func (m *MockStore) Search(ctx context.Context, queryVector []float32, limit int, opts store.SearchOptions) ([]store.SearchResult, error) {
 	results := make([]store.SearchResult, 0)
+
 	for _, chunk := range m.chunks {
 		// Filter by path prefix if provided
 		if opts.PathPrefix != "" && len(chunk.FilePath) < len(opts.PathPrefix) {
 			continue
 		}
+
 		if opts.PathPrefix != "" && chunk.FilePath[:len(opts.PathPrefix)] != opts.PathPrefix {
 			continue
 		}
 
 		// Simple similarity score based on vector
 		score := float32(0)
+
 		for i := range queryVector {
 			if i < len(chunk.Vector) {
 				score += queryVector[i] * chunk.Vector[i]
@@ -65,6 +70,7 @@ func (m *MockStore) Search(ctx context.Context, queryVector []float32, limit int
 			break
 		}
 	}
+
 	return results, nil
 }
 
@@ -113,10 +119,11 @@ func (m *MockStore) GetAllChunks(ctx context.Context) ([]store.Chunk, error) {
 	for _, chunk := range m.chunks {
 		chunks = append(chunks, chunk)
 	}
+
 	return chunks, nil
 }
 
-// MockEmbedder is a test mock for Embedder
+// MockEmbedder is a test mock for Embedder.
 type MockEmbedder struct{}
 
 func (m *MockEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
@@ -130,6 +137,7 @@ func (m *MockEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]floa
 	for i := range texts {
 		result[i] = []float32{0.9, 0.1, 0.0}
 	}
+
 	return result, nil
 }
 
@@ -141,7 +149,7 @@ func (m *MockEmbedder) Close() error {
 	return nil
 }
 
-// TestSearcherWithPathPrefix tests the searcher integration with path prefix filtering
+// TestSearcherWithPathPrefix tests the searcher integration with path prefix filtering.
 func TestSearcherWithPathPrefix(t *testing.T) {
 	ctx := context.Background()
 	mockStore := NewMockStore()
