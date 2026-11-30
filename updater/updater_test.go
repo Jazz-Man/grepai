@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -16,6 +17,7 @@ func TestNewUpdater(t *testing.T) {
 	if u.currentVersion != "1.0.0" {
 		t.Errorf("expected version 1.0.0, got %s", u.currentVersion)
 	}
+
 	if u.client == nil {
 		t.Error("expected non-nil HTTP client")
 	}
@@ -40,6 +42,7 @@ func TestCheckForUpdate_NewVersionAvailable(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	result, err := u.CheckForUpdate(ctx)
 	if err != nil {
 		t.Fatalf("CheckForUpdate failed: %v", err)
@@ -48,9 +51,11 @@ func TestCheckForUpdate_NewVersionAvailable(t *testing.T) {
 	if !result.UpdateAvailable {
 		t.Error("expected update to be available")
 	}
+
 	if result.CurrentVersion != "1.0.0" {
 		t.Errorf("expected current version 1.0.0, got %s", result.CurrentVersion)
 	}
+
 	if result.LatestVersion != "v2.0.0" {
 		t.Errorf("expected latest version v2.0.0, got %s", result.LatestVersion)
 	}
@@ -75,6 +80,7 @@ func TestCheckForUpdate_AlreadyLatest(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	result, err := u.CheckForUpdate(ctx)
 	if err != nil {
 		t.Fatalf("CheckForUpdate failed: %v", err)
@@ -104,6 +110,7 @@ func TestCheckForUpdate_DevVersion(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	result, err := u.CheckForUpdate(ctx)
 	if err != nil {
 		t.Fatalf("CheckForUpdate failed: %v", err)
@@ -127,10 +134,12 @@ func TestCheckForUpdate_RateLimit(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err := u.CheckForUpdate(ctx)
 	if err == nil {
 		t.Error("expected error for rate limit")
 	}
+
 	if err.Error() != "GitHub API rate limit exceeded, try again later" {
 		t.Errorf("unexpected error message: %v", err)
 	}
@@ -149,10 +158,12 @@ func TestCheckForUpdate_NotFound(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	_, err := u.CheckForUpdate(ctx)
 	if err == nil {
 		t.Error("expected error for not found")
 	}
+
 	if err.Error() != "no releases found for this repository" {
 		t.Errorf("unexpected error message: %v", err)
 	}
@@ -165,6 +176,7 @@ func TestFindAssets(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		ext = ".zip"
 	}
+
 	expectedName := "grepai_1.0.0_" + runtime.GOOS + "_" + runtime.GOARCH + ext
 
 	release := &ReleaseInfo{
@@ -180,12 +192,15 @@ func TestFindAssets(t *testing.T) {
 	if asset == nil {
 		t.Fatal("expected to find asset")
 	}
+
 	if asset.Name != expectedName {
 		t.Errorf("expected asset name %s, got %s", expectedName, asset.Name)
 	}
+
 	if checksumAsset == nil {
 		t.Fatal("expected to find checksum asset")
 	}
+
 	if checksumAsset.Name != "checksums.txt" {
 		t.Errorf("expected checksum asset name checksums.txt, got %s", checksumAsset.Name)
 	}
@@ -213,6 +228,7 @@ func TestVerifyChecksum(t *testing.T) {
 
 	// Create a test file
 	testFile := filepath.Join(tempDir, "test.tar.gz")
+
 	testContent := []byte("test content")
 	if err := os.WriteFile(testFile, testContent, 0644); err != nil {
 		t.Fatal(err)
@@ -220,12 +236,14 @@ func TestVerifyChecksum(t *testing.T) {
 
 	// SHA256 of "test content" = 6ae8a75555209fd6c44157c0aed8016e763ff435a19cf186f76863140143ff72
 	checksumFile := filepath.Join(tempDir, "checksums.txt")
+
 	checksumContent := "6ae8a75555209fd6c44157c0aed8016e763ff435a19cf186f76863140143ff72  test.tar.gz\n"
 	if err := os.WriteFile(checksumFile, []byte(checksumContent), 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	u := NewUpdater("1.0.0")
+
 	err := u.verifyChecksum(testFile, checksumFile, "test.tar.gz")
 	if err != nil {
 		t.Errorf("checksum verification should pass: %v", err)
@@ -241,12 +259,14 @@ func TestVerifyChecksum_Mismatch(t *testing.T) {
 	}
 
 	checksumFile := filepath.Join(tempDir, "checksums.txt")
+
 	checksumContent := "0000000000000000000000000000000000000000000000000000000000000000  test.tar.gz\n"
 	if err := os.WriteFile(checksumFile, []byte(checksumContent), 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	u := NewUpdater("1.0.0")
+
 	err := u.verifyChecksum(testFile, checksumFile, "test.tar.gz")
 	if err == nil {
 		t.Error("expected checksum mismatch error")
@@ -262,12 +282,14 @@ func TestVerifyChecksum_MissingEntry(t *testing.T) {
 	}
 
 	checksumFile := filepath.Join(tempDir, "checksums.txt")
+
 	checksumContent := "abc123  other_file.tar.gz\n"
 	if err := os.WriteFile(checksumFile, []byte(checksumContent), 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	u := NewUpdater("1.0.0")
+
 	err := u.verifyChecksum(testFile, checksumFile, "test.tar.gz")
 	if err == nil {
 		t.Error("expected missing checksum entry error")
@@ -292,6 +314,7 @@ func TestCheckWritePermission_NonExistentDir(t *testing.T) {
 
 func TestProgressReader(t *testing.T) {
 	content := []byte("test content for progress tracking")
+
 	var lastDownloaded, lastTotal int64
 
 	pr := &progressReader{
@@ -314,6 +337,7 @@ func TestProgressReader(t *testing.T) {
 	if lastTotal != int64(len(content)) {
 		t.Errorf("expected total %d, got %d", len(content), lastTotal)
 	}
+
 	if lastDownloaded != int64(len(content)) {
 		t.Errorf("expected downloaded %d, got %d", len(content), lastDownloaded)
 	}
@@ -341,6 +365,7 @@ func TestSafeRename_HappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to read destination: %v", err)
 	}
+
 	if string(data) != "hello" {
 		t.Errorf("expected content %q, got %q", "hello", string(data))
 	}
@@ -368,6 +393,7 @@ func TestSafeRename_PermissionsPreserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to stat destination: %v", err)
 	}
+
 	if info.Mode().Perm() != 0744 {
 		t.Errorf("expected permissions 0744, got %04o", info.Mode().Perm())
 	}
@@ -382,15 +408,20 @@ func (m *mockReader) Read(p []byte) (int, error) {
 	if m.offset >= len(m.data) {
 		return 0, nil
 	}
+
 	n := copy(p, m.data[m.offset:])
 	m.offset += n
+
 	return n, nil
 }
 
 func TestDownloadFile(t *testing.T) {
 	content := []byte("downloaded content")
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(content)
+		if _, err := w.Write(content); err != nil {
+			t.Errorf("write response body: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -402,6 +433,7 @@ func TestDownloadFile(t *testing.T) {
 	destPath := filepath.Join(tempDir, "downloaded.txt")
 
 	ctx := context.Background()
+
 	err := u.downloadFile(ctx, server.URL, destPath, int64(len(content)), nil)
 	if err != nil {
 		t.Fatalf("downloadFile failed: %v", err)
@@ -412,7 +444,7 @@ func TestDownloadFile(t *testing.T) {
 		t.Fatalf("failed to read downloaded file: %v", err)
 	}
 
-	if string(data) != string(content) {
+	if !bytes.Equal(data, content) {
 		t.Errorf("expected content %q, got %q", string(content), string(data))
 	}
 }
@@ -431,6 +463,7 @@ func TestDownloadFile_Error(t *testing.T) {
 	destPath := filepath.Join(tempDir, "downloaded.txt")
 
 	ctx := context.Background()
+
 	err := u.downloadFile(ctx, server.URL, destPath, 0, nil)
 	if err == nil {
 		t.Error("expected error for 404 response")

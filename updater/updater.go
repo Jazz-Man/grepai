@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,7 +24,7 @@ const (
 	defaultTimeout = 60 * time.Second
 )
 
-// ReleaseInfo contains GitHub release metadata
+// ReleaseInfo contains GitHub release metadata.
 type ReleaseInfo struct {
 	TagName     string  `json:"tag_name"`
 	Name        string  `json:"name"`
@@ -33,21 +34,21 @@ type ReleaseInfo struct {
 	Assets      []Asset `json:"assets"`
 }
 
-// Asset represents a release asset
+// Asset represents a release asset.
 type Asset struct {
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 	Size               int64  `json:"size"`
 }
 
-// Updater handles version checking and binary updates
+// Updater handles version checking and binary updates.
 type Updater struct {
 	client         *http.Client
 	currentVersion string
 	apiURL         string
 }
 
-// NewUpdater creates a new updater instance
+// NewUpdater creates a new updater instance.
 func NewUpdater(currentVersion string) *Updater {
 	return &Updater{
 		client: &http.Client{
@@ -58,7 +59,7 @@ func NewUpdater(currentVersion string) *Updater {
 	}
 }
 
-// CheckResult contains the result of a version check
+// CheckResult contains the result of a version check.
 type CheckResult struct {
 	CurrentVersion  string
 	LatestVersion   string
@@ -67,7 +68,7 @@ type CheckResult struct {
 	PublishedAt     string
 }
 
-// CheckForUpdate fetches latest release info and compares versions
+// CheckForUpdate fetches latest release info and compares versions.
 func (u *Updater) CheckForUpdate(ctx context.Context) (*CheckResult, error) {
 	release, err := u.fetchLatestRelease(ctx)
 	if err != nil {
@@ -81,12 +82,12 @@ func (u *Updater) CheckForUpdate(ctx context.Context) (*CheckResult, error) {
 		CurrentVersion:  u.currentVersion,
 		LatestVersion:   release.TagName,
 		UpdateAvailable: latestVersion != currentVersion && currentVersion != "dev",
-		ReleaseURL:      fmt.Sprintf("https://github.com/yoanbernabeu/grepai/releases/tag/%s", release.TagName),
+		ReleaseURL:      "https://github.com/yoanbernabeu/grepai/releases/tag/" + release.TagName,
 		PublishedAt:     release.PublishedAt,
 	}, nil
 }
 
-// Update downloads and installs the latest version
+// Update downloads and installs the latest version.
 func (u *Updater) Update(ctx context.Context, progressFn func(downloaded, total int64)) error {
 	// 1. Fetch release info
 	release, err := u.fetchLatestRelease(ctx)
@@ -118,6 +119,7 @@ func (u *Updater) Update(ctx context.Context, progressFn func(downloaded, total 
 		if err := u.downloadFile(ctx, checksumAsset.BrowserDownloadURL, checksumPath, checksumAsset.Size, nil); err != nil {
 			return fmt.Errorf("failed to download checksums: %w", err)
 		}
+
 		if err := u.verifyChecksum(archivePath, checksumPath, asset.Name); err != nil {
 			return fmt.Errorf("checksum verification failed: %w", err)
 		}
@@ -142,6 +144,7 @@ func (u *Updater) fetchLatestRelease(ctx context.Context) (*ReleaseInfo, error) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 	req.Header.Set("User-Agent", "grepai-updater")
 
@@ -152,11 +155,13 @@ func (u *Updater) fetchLatestRelease(ctx context.Context) (*ReleaseInfo, error) 
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusForbidden {
-		return nil, fmt.Errorf("GitHub API rate limit exceeded, try again later")
+		return nil, errors.New("GitHub API rate limit exceeded, try again later")
 	}
+
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("no releases found for this repository")
+		return nil, errors.New("no releases found for this repository")
 	}
+
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
 	}
@@ -173,18 +178,22 @@ func (u *Updater) findAssets(release *ReleaseInfo) (*Asset, *Asset) {
 	// Build expected archive name based on .goreleaser.yml pattern:
 	// grepai_{VERSION}_{OS}_{ARCH}.tar.gz (or .zip for Windows)
 	version := strings.TrimPrefix(release.TagName, "v")
+
 	ext := ".tar.gz"
 	if runtime.GOOS == "windows" {
 		ext = ".zip"
 	}
+
 	expectedName := fmt.Sprintf("grepai_%s_%s_%s%s", version, runtime.GOOS, runtime.GOARCH, ext)
 
 	var asset, checksumAsset *Asset
+
 	for i := range release.Assets {
 		a := &release.Assets[i]
 		if a.Name == expectedName {
 			asset = a
 		}
+
 		if a.Name == "checksums.txt" {
 			checksumAsset = a
 		}
@@ -235,10 +244,12 @@ type progressReader struct {
 
 func (pr *progressReader) Read(p []byte) (int, error) {
 	n, err := pr.reader.Read(p)
+
 	pr.downloaded += int64(n)
 	if pr.progressFn != nil {
 		pr.progressFn(pr.downloaded, pr.total)
 	}
+
 	return n, err
 }
 
@@ -251,10 +262,12 @@ func (u *Updater) verifyChecksum(archivePath, checksumPath, assetName string) er
 
 	// Parse checksums.txt (format: "checksum  filename")
 	var expectedChecksum string
-	for _, line := range strings.Split(string(data), "\n") {
+
+	for line := range strings.SplitSeq(string(data), "\n") {
 		parts := strings.Fields(line)
 		if len(parts) == 2 && parts[1] == assetName {
 			expectedChecksum = parts[0]
+
 			break
 		}
 	}
@@ -274,6 +287,7 @@ func (u *Updater) verifyChecksum(archivePath, checksumPath, assetName string) er
 	if _, err := io.Copy(h, f); err != nil {
 		return err
 	}
+
 	actualChecksum := hex.EncodeToString(h.Sum(nil))
 
 	if actualChecksum != expectedChecksum {
@@ -287,6 +301,7 @@ func (u *Updater) extractBinary(archivePath, destDir string) (string, error) {
 	if strings.HasSuffix(archivePath, ".zip") {
 		return u.extractZip(archivePath, destDir)
 	}
+
 	return u.extractTarGz(archivePath, destDir)
 }
 
@@ -311,12 +326,14 @@ func (u *Updater) extractTarGz(archivePath, destDir string) (string, error) {
 		if err == io.EOF {
 			break
 		}
+
 		if err != nil {
 			return "", err
 		}
 
 		if hdr.Name == binaryName || filepath.Base(hdr.Name) == binaryName {
 			destPath := filepath.Join(destDir, binaryName)
+
 			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY, 0755) // #nosec G302 - executable needs 0755
 			if err != nil {
 				return "", err
@@ -324,9 +341,12 @@ func (u *Updater) extractTarGz(archivePath, destDir string) (string, error) {
 			// #nosec G110 - trusted source (GitHub releases)
 			if _, err := io.Copy(out, tr); err != nil {
 				out.Close()
+
 				return "", err
 			}
+
 			out.Close()
+
 			return destPath, nil
 		}
 	}
@@ -351,9 +371,11 @@ func (u *Updater) extractZip(archivePath, destDir string) (string, error) {
 			}
 
 			destPath := filepath.Join(destDir, binaryName)
+
 			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY, 0755) // #nosec G302 - executable needs 0755
 			if err != nil {
 				rc.Close()
+
 				return "", err
 			}
 
@@ -361,9 +383,11 @@ func (u *Updater) extractZip(archivePath, destDir string) (string, error) {
 			_, err = io.Copy(out, rc)
 			rc.Close()
 			out.Close()
+
 			if err != nil {
 				return "", err
 			}
+
 			return destPath, nil
 		}
 	}
@@ -392,6 +416,7 @@ func (u *Updater) replaceBinary(newBinaryPath string) error {
 	if runtime.GOOS == "windows" {
 		return u.replaceWindowsBinary(execPath, newBinaryPath)
 	}
+
 	return u.replaceUnixBinary(execPath, newBinaryPath)
 }
 
@@ -411,6 +436,7 @@ func (u *Updater) replaceUnixBinary(execPath, newBinaryPath string) error {
 	if err := safeRename(newBinaryPath, execPath); err != nil {
 		// Try to restore backup (best effort, ignore error)
 		_ = os.Rename(backupPath, execPath)
+
 		return fmt.Errorf("failed to install new binary: %w", err)
 	}
 
@@ -442,6 +468,7 @@ func (u *Updater) replaceWindowsBinary(execPath, newBinaryPath string) error {
 	src, err := os.Open(newBinaryPath)
 	if err != nil {
 		_ = os.Rename(backupPath, execPath) // Best effort restore
+
 		return fmt.Errorf("failed to open new binary: %w", err)
 	}
 	defer src.Close()
@@ -449,6 +476,7 @@ func (u *Updater) replaceWindowsBinary(execPath, newBinaryPath string) error {
 	dst, err := os.OpenFile(execPath, os.O_CREATE|os.O_WRONLY, 0755) // #nosec G302 - executable needs 0755
 	if err != nil {
 		_ = os.Rename(backupPath, execPath) // Best effort restore
+
 		return fmt.Errorf("failed to create new binary: %w", err)
 	}
 	defer dst.Close()
@@ -457,6 +485,7 @@ func (u *Updater) replaceWindowsBinary(execPath, newBinaryPath string) error {
 		dst.Close()
 		os.Remove(execPath)
 		_ = os.Rename(backupPath, execPath) // Best effort restore
+
 		return fmt.Errorf("failed to copy new binary: %w", err)
 	}
 
@@ -517,6 +546,7 @@ func safeRename(oldpath, newpath string) error {
 
 func checkWritePermission(path string) error {
 	dir := filepath.Dir(path)
+
 	info, err := os.Stat(dir)
 	if err != nil {
 		return fmt.Errorf("cannot access directory %s: %w", dir, err)
@@ -528,10 +558,12 @@ func checkWritePermission(path string) error {
 
 	// Try to create a temp file to verify write permissions
 	testFile := filepath.Join(dir, ".grepai-update-test")
+
 	f, err := os.Create(testFile)
 	if err != nil {
 		return fmt.Errorf("no write permission in %s: %w\nTry running with elevated privileges (sudo)", dir, err)
 	}
+
 	f.Close()
 	os.Remove(testFile)
 
