@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -51,6 +52,7 @@ func runStats(cmd *cobra.Command, args []string) error {
 	}
 
 	statsPath := stats.StatsPath(projectRoot)
+
 	entries, err := stats.ReadAll(statsPath)
 	if err != nil {
 		return fmt.Errorf("failed to read stats: %w", err)
@@ -59,6 +61,7 @@ func runStats(cmd *cobra.Command, args []string) error {
 	if len(entries) == 0 {
 		fmt.Println("No stats recorded yet.")
 		fmt.Println("Run a search or trace command to start tracking token savings.")
+
 		return nil
 	}
 
@@ -80,6 +83,7 @@ func outputStatsJSON(summary stats.Summary, entries []stats.Entry) error {
 	if !statsHistory {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
+
 		return enc.Encode(summary)
 	}
 
@@ -97,6 +101,7 @@ func outputStatsJSON(summary stats.Summary, entries []stats.Entry) error {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
+
 	return enc.Encode(out)
 }
 
@@ -114,7 +119,7 @@ func outputStatsHuman(summary stats.Summary, entries []stats.Entry, provider str
 
 	content := headerStyle.Render("grepai stats — Token Savings Report") + "\n\n"
 
-	content += labelStyle.Render("Total queries") + valueStyle.Render(fmt.Sprintf("%d", summary.TotalQueries)) + "\n"
+	content += labelStyle.Render("Total queries") + valueStyle.Render(strconv.Itoa(summary.TotalQueries)) + "\n"
 	content += labelStyle.Render("Tokens (grepai)") + valueStyle.Render(formatInt(summary.OutputTokens)) + "\n"
 	content += labelStyle.Render("Tokens (grep est.)") + valueStyle.Render(formatInt(summary.GrepTokens)) + "\n"
 	content += labelStyle.Render("Tokens saved") +
@@ -128,32 +133,41 @@ func outputStatsHuman(summary stats.Summary, entries []stats.Entry, provider str
 
 	// Command breakdown
 	content += "\n"
-	cmdLine := "By command:  "
+
+	var cmdLine strings.Builder
+
+	cmdLine.WriteString("By command:  ")
+
 	for _, k := range []string{"search", "trace-callers", "trace-callees", "trace-graph"} {
 		if v := summary.ByCommandType[k]; v > 0 {
-			cmdLine += fmt.Sprintf("%s %d · ", k, v)
+			fmt.Fprintf(&cmdLine, "%s %d · ", k, v)
 		}
 	}
-	content += dimStyle.Render(strings.TrimSuffix(cmdLine, " · ")) + "\n"
 
-	modeLine := "By mode:     "
+	content += dimStyle.Render(strings.TrimSuffix(cmdLine.String(), " · ")) + "\n"
+
+	var modeLine strings.Builder
+
+	modeLine.WriteString("By mode:     ")
+
 	for _, k := range []string{"full", "compact", "toon"} {
 		if v := summary.ByOutputMode[k]; v > 0 {
-			modeLine += fmt.Sprintf("%s %d · ", k, v)
+			fmt.Fprintf(&modeLine, "%s %d · ", k, v)
 		}
 	}
-	content += dimStyle.Render(strings.TrimSuffix(modeLine, " · ")) + "\n"
+
+	content += dimStyle.Render(strings.TrimSuffix(modeLine.String(), " · ")) + "\n"
 
 	fmt.Println(boxStyle.Render(content))
 
 	if statsHistory {
-		printHistoryTable(entries, dimStyle, valueStyle)
+		printHistoryTable(entries, &dimStyle, &valueStyle)
 	}
 
 	return nil
 }
 
-func printHistoryTable(entries []stats.Entry, dimStyle, valueStyle lipgloss.Style) {
+func printHistoryTable(entries []stats.Entry, dimStyle, valueStyle *lipgloss.Style) {
 	days := stats.HistoryByDay(entries)
 	if statsLimit > 0 && len(days) > statsLimit {
 		days = days[:statsLimit]
@@ -171,6 +185,7 @@ func printHistoryTable(entries []stats.Entry, dimStyle, valueStyle lipgloss.Styl
 			colPct.Render("Savings"),
 	)
 	sep := dimStyle.Render(fmt.Sprintf("%-14s %-10s %-16s %-10s", "──────────────", "─────────", "───────────────", "────────"))
+
 	fmt.Println(header)
 	fmt.Println(sep)
 
@@ -179,8 +194,9 @@ func printHistoryTable(entries []stats.Entry, dimStyle, valueStyle lipgloss.Styl
 		if d.GrepTokens > 0 {
 			pct = float64(d.TokensSaved) / float64(d.GrepTokens) * 100
 		}
+
 		row := colDate.Render(d.Date) +
-			colNum.Render(fmt.Sprintf("%d", d.QueryCount)) +
+			colNum.Render(strconv.Itoa(d.QueryCount)) +
 			colSaved.Render(formatInt(d.TokensSaved)) +
 			colPct.Render(fmt.Sprintf("%.1f%%", pct))
 		fmt.Println(valueStyle.Render(row))
@@ -191,13 +207,18 @@ func formatInt(n int) string {
 	if n == 0 {
 		return "0"
 	}
-	s := fmt.Sprintf("%d", n)
-	result := ""
+
+	s := strconv.Itoa(n)
+
+	var result strings.Builder
+
 	for i, c := range s {
 		if i > 0 && (len(s)-i)%3 == 0 {
-			result += ","
+			result.WriteRune(',')
 		}
-		result += string(c)
+
+		result.WriteRune(c)
 	}
-	return result
+
+	return result.String()
 }
