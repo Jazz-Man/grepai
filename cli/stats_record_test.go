@@ -23,9 +23,11 @@ func TestRecordStatsEntry_WrittenBeforeReturn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadAll: %v", err)
 	}
+
 	if len(entries) != 1 {
 		t.Fatalf("got %d entries, want 1", len(entries))
 	}
+
 	if entries[0].CommandType != stats.Search {
 		t.Errorf("CommandType = %q, want %q", entries[0].CommandType, stats.Search)
 	}
