@@ -26,7 +26,7 @@ const (
 	watchUILogSystem   = "__system__"
 )
 
-// Messages (kept from original)
+// Messages (kept from original).
 type watchUIContextMsg struct {
 	projectRoot string
 	provider    string
@@ -170,6 +170,7 @@ type watchUISessionState struct {
 
 func newWatchUIModel(cancel context.CancelFunc) watchUIModel {
 	theme := newTUITheme()
+
 	return watchUIModel{
 		theme:         theme,
 		cancel:        cancel,
@@ -192,8 +193,10 @@ func (m watchUIModel) Init() tea.Cmd {
 }
 
 func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmds []tea.Cmd
-	var cmd tea.Cmd
+	var (
+		cmds []tea.Cmd
+		cmd  tea.Cmd
+	)
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -232,13 +235,16 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.current < 0 {
 			msg.current = 0
 		}
+
 		if msg.current >= len(m.phases) {
 			msg.current = len(m.phases) - 1
 		}
+
 		m.currentStep = msg.current
 
 	case watchUIScanMsg:
 		m.progress.setScanProgress(msg.current, msg.total)
+
 		m.scanFile = msg.file
 		if msg.total > 0 {
 			m.currentStep = 1
@@ -246,9 +252,11 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case watchUIEmbedMsg:
 		m.progress.setEmbedProgress(msg.completed, msg.total)
+
 		if msg.total > 0 {
 			m.currentStep = 2
 		}
+
 		if msg.retrying {
 			m.embedRetryInfo = fmt.Sprintf("retry batch attempt %d (%s)", msg.attempt, describeRetryReason(msg.status))
 		} else {
@@ -305,6 +313,7 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.file != "" {
 			activity += " (" + filepath.Base(msg.file) + ")"
 		}
+
 		m.currentActivity = activity
 
 	case watchUIStatsMsg:
@@ -318,6 +327,7 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.totalProjects < 1 {
 			msg.totalProjects = 1
 		}
+
 		m.totalProjects = msg.totalProjects
 		m.recomputeReadyProjects()
 		m.ensureSessionFocusValid()
@@ -331,6 +341,7 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.upsertSession(msg.projectRoot, msg.state, msg.note)
 		m.recomputeReadyProjects()
 		m.ensureSessionFocusValid()
+
 		if msg.state == "removed" {
 			cmds = append(cmds, watchUIPruneCmd())
 		}
@@ -346,6 +357,7 @@ func (m watchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case watchUIDoneMsg:
 		m.done = true
+
 		return m, tea.Quit
 
 	case watchUIPruneMsg:
@@ -380,6 +392,7 @@ func (m *watchUIModel) applyIncrementalStats(projectRoot string, delta watchStat
 	if root == "" {
 		root = m.projectRoot
 	}
+
 	if root == "" {
 		return
 	}
@@ -406,9 +419,11 @@ func (m *watchUIModel) applySnapshotStats(projectRoot string, delta watchStatsDe
 	if root == "" {
 		root = m.projectRoot
 	}
+
 	if root == "" {
 		// Fallback to incremental semantics when no source is available.
 		m.applyStatsDelta(delta)
+
 		return
 	}
 
@@ -452,6 +467,7 @@ func (m *watchUIModel) recalculateLayout() {
 	if leftW < 40 {
 		leftW = m.width - 2
 	}
+
 	rightW := (m.width - 2) - leftW
 	if rightW < 24 {
 		rightW = 24
@@ -491,6 +507,7 @@ func (m watchUIModel) View() string {
 		if m.totalProjects > 1 {
 			controls += " | tab: cycle session focus"
 		}
+
 		helpCard := renderActionCard(
 			m.theme,
 			"Controls",
@@ -498,6 +515,7 @@ func (m watchUIModel) View() string {
 			controls,
 			m.width-2,
 		)
+
 		return m.theme.canvas.Render(lipgloss.JoinVertical(lipgloss.Left, top, rail, content, helpCard, help))
 	}
 
@@ -508,6 +526,7 @@ func (m *watchUIModel) upsertSession(projectRoot, state, note string) {
 	if projectRoot == "" {
 		return
 	}
+
 	session, ok := m.sessions[projectRoot]
 	if !ok {
 		session = watchUISessionState{
@@ -516,65 +535,85 @@ func (m *watchUIModel) upsertSession(projectRoot, state, note string) {
 		}
 		m.sessionOrder = append(m.sessionOrder, projectRoot)
 	}
+
 	session.state = state
 	session.note = note
 	session.updatedAt = time.Now()
+
 	if state == "removed" {
 		m.clearProjectStats(projectRoot)
+
 		session.removedAt = session.updatedAt
 	} else {
 		session.removedAt = time.Time{}
 	}
+
 	m.sessions[projectRoot] = session
 }
 
 func (m *watchUIModel) cycleSessionFocus() {
 	if m.totalProjects <= 1 || len(m.sessionOrder) == 0 {
 		m.sessionFocus = -1
+
 		return
 	}
+
 	maxFocus := len(m.sessionOrder) - 1
 	if m.sessionFocus < maxFocus {
 		m.sessionFocus++
+
 		return
 	}
+
 	m.sessionFocus = -1
 }
 
 func (m *watchUIModel) recomputeReadyProjects() {
 	ready := 0
+
 	for _, session := range m.sessions {
 		if session.state == "running" {
 			ready++
 		}
 	}
+
 	if ready > m.totalProjects {
 		ready = m.totalProjects
 	}
+
 	if ready < 0 {
 		ready = 0
 	}
+
 	m.readyProjects = ready
 }
 
 func (m *watchUIModel) ensureSessionFocusValid() {
 	if m.totalProjects <= 1 {
 		m.sessionFocus = -1
+
 		return
 	}
+
 	if m.sessionFocus < 0 {
 		return
 	}
+
 	if m.sessionFocus >= len(m.sessionOrder) {
 		m.sessionFocus = -1
+
 		return
 	}
+
 	root := m.sessionOrder[m.sessionFocus]
+
 	session, exists := m.sessions[root]
 	if !exists {
 		m.sessionFocus = -1
+
 		return
 	}
+
 	if session.state == "removed" {
 		m.sessionFocus = -1
 	}
@@ -591,14 +630,18 @@ func (m *watchUIModel) pruneRemovedSessions(now time.Time) bool {
 
 	removed := make(map[string]bool)
 	hasPendingRemoved := false
+
 	for root, session := range m.sessions {
 		if session.state != "removed" || session.removedAt.IsZero() {
 			continue
 		}
+
 		if now.Sub(session.removedAt) >= removedSessionTTL {
 			removed[root] = true
+
 			continue
 		}
+
 		hasPendingRemoved = true
 	}
 
@@ -610,13 +653,16 @@ func (m *watchUIModel) pruneRemovedSessions(now time.Time) bool {
 		m.clearProjectStats(root)
 		delete(m.sessions, root)
 	}
+
 	filtered := make([]string, 0, len(m.sessionOrder))
 	for _, root := range m.sessionOrder {
 		if removed[root] {
 			continue
 		}
+
 		filtered = append(filtered, root)
 	}
+
 	m.sessionOrder = filtered
 	m.ensureSessionFocusValid()
 	m.recomputeReadyProjects()
@@ -628,6 +674,7 @@ func (m watchUIModel) selectedSessionRoot() string {
 	if m.sessionFocus < 0 || m.sessionFocus >= len(m.sessionOrder) {
 		return ""
 	}
+
 	return m.sessionOrder[m.sessionFocus]
 }
 
@@ -636,9 +683,11 @@ func (m watchUIModel) selectedSessionLabel() string {
 	if root == "" {
 		return "all sessions"
 	}
+
 	if session, ok := m.sessions[root]; ok && session.label != "" {
 		return session.label
 	}
+
 	return watchSessionLabel(root)
 }
 
@@ -646,15 +695,19 @@ func watchSessionLabel(path string) string {
 	if path == watchUILogSystem {
 		return "system"
 	}
+
 	clean := filepath.Clean(path)
 	base := filepath.Base(clean)
+
 	parent := filepath.Base(filepath.Dir(clean))
 	if base == "." || base == string(filepath.Separator) {
 		return clean
 	}
+
 	if parent == "." || parent == string(filepath.Separator) || parent == base {
 		return base
 	}
+
 	return parent + "/" + base
 }
 
@@ -668,14 +721,17 @@ func (m watchUIModel) renderHeader() string {
 		m.totalProjects,
 		m.selectedSessionLabel(),
 	))
+
 	info := m.theme.text.Render(fmt.Sprintf("provider=%s/%s  backend=%s  rpg=%s  uptime=%s",
 		m.provider, m.model, m.backend, m.rpg, uptime))
 	if m.stopping {
 		info = m.theme.warn.Render(info)
 	}
+
 	if m.err != nil {
 		info = m.theme.danger.Render(info)
 	}
+
 	return m.theme.panel.Width(m.width - 2).Render(lipgloss.JoinVertical(lipgloss.Left, title, meta, info))
 }
 
@@ -684,6 +740,7 @@ func (m watchUIModel) renderMainPanels() string {
 	if leftW < 40 {
 		leftW = m.width - 2
 	}
+
 	rightW := (m.width - 2) - leftW
 	if rightW < 24 {
 		rightW = 24
@@ -700,14 +757,8 @@ func (m watchUIModel) renderMainPanels() string {
 
 	rightCol := m.renderHealthPanel(rightW, topHeight+bottomHeight)
 	if m.totalProjects > 1 {
-		sessionHeight := topHeight
-		if sessionHeight < 6 {
-			sessionHeight = 6
-		}
-		healthHeight := topHeight + bottomHeight - sessionHeight
-		if healthHeight < 6 {
-			healthHeight = 6
-		}
+		sessionHeight := max(topHeight, 6)
+		healthHeight := max(topHeight+bottomHeight-sessionHeight, 6)
 		sessionPanel := m.renderSessionPanel(rightW, sessionHeight)
 		healthPanel := m.renderHealthPanel(rightW, healthHeight)
 		rightCol = lipgloss.JoinVertical(lipgloss.Left, sessionPanel, healthPanel)
@@ -716,6 +767,7 @@ func (m watchUIModel) renderMainPanels() string {
 	if leftW <= 0 {
 		return rightCol
 	}
+
 	return lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightCol)
 }
 
@@ -724,11 +776,9 @@ func (m watchUIModel) renderProgressPanel(width, height int) string {
 		m.theme.subtitle.Render("Lifecycle Snapshot"),
 	}
 
-	// Delegate bars to progress component
-	lines = append(lines, m.progress.View())
-
-	// Add other stats
+	// Delegate bars to progress component, then add the other stats.
 	lines = append(lines,
+		m.progress.View(),
 		m.theme.text.Render(fmt.Sprintf("Symbol: %d extracted", m.symbolCount)),
 		m.theme.text.Render(fmt.Sprintf("Stats: indexed=%d chunks=%d removed=%d",
 			m.filesIndexed, m.chunksCreated, m.filesRemoved)),
@@ -737,12 +787,15 @@ func (m watchUIModel) renderProgressPanel(width, height int) string {
 	if m.scanFile != "" {
 		lines = append(lines, m.theme.muted.Render("Current file: "+truncateRunes(m.scanFile, width-6)))
 	}
+
 	if m.currentActivity != "" {
 		lines = append(lines, m.theme.info.Render("Activity: "+truncateRunes(m.currentActivity, width-6)))
 	}
+
 	if m.embedRetryInfo != "" {
 		lines = append(lines, m.theme.warn.Render("Embed "+m.embedRetryInfo))
 	}
+
 	return m.theme.panel.Width(width).Height(height).Render(strings.Join(lines, "\n"))
 }
 
@@ -753,6 +806,7 @@ func (m watchUIModel) renderLedgerPanel(width, height int) string {
 	}
 
 	content := m.ledger.View()
+
 	return m.theme.panel.Width(width).Height(height).Render(lipgloss.JoinVertical(lipgloss.Left, label, content))
 }
 
@@ -762,6 +816,7 @@ func (m watchUIModel) renderSessionPanel(width, height int) string {
 
 	if len(m.sessionOrder) == 0 {
 		lines = append(lines, m.theme.muted.Render("No sessions yet"))
+
 		return m.theme.panel.Width(width).Height(height).Render(strings.Join(lines, "\n"))
 	}
 
@@ -769,16 +824,13 @@ func (m watchUIModel) renderSessionPanel(width, height int) string {
 	if m.selectedSessionRoot() == "" {
 		allMarker = ">"
 	}
+
 	lines = append(lines, fmt.Sprintf("%s %s", allMarker, m.theme.text.Render("all sessions")))
 
-	maxRows := height - 3
-	if maxRows < 1 {
-		maxRows = 1
-	}
-	visibleRows := maxRows - 1 // reserve one row for "all sessions"
-	if visibleRows < 0 {
-		visibleRows = 0
-	}
+	maxRows := max(height-3, 1)
+	visibleRows := max(
+		// reserve one row for "all sessions"
+		maxRows-1, 0)
 
 	orderedRoots := make([]string, 0, len(m.sessionOrder))
 	for _, root := range m.sessionOrder {
@@ -789,9 +841,11 @@ func (m watchUIModel) renderSessionPanel(width, height int) string {
 
 	selectedRoot := m.selectedSessionRoot()
 	selectedIndex := -1
+
 	for idx, root := range orderedRoots {
 		if root == selectedRoot {
 			selectedIndex = idx
+
 			break
 		}
 	}
@@ -800,6 +854,7 @@ func (m watchUIModel) renderSessionPanel(width, height int) string {
 	if visibleRows > 0 && selectedIndex >= visibleRows {
 		start = selectedIndex - visibleRows + 1
 	}
+
 	end := len(orderedRoots)
 	if visibleRows > 0 && start+visibleRows < end {
 		end = start + visibleRows
@@ -810,21 +865,23 @@ func (m watchUIModel) renderSessionPanel(width, height int) string {
 		if !ok {
 			continue
 		}
+
 		marker := " "
 		if m.selectedSessionRoot() == root {
 			marker = ">"
 		}
+
 		stateStyle := m.theme.info
+
 		switch session.state {
 		case "running":
 			stateStyle = m.theme.ok
-		case "retrying":
+		case "retrying", "removed", "stopped":
 			stateStyle = m.theme.warn
 		case "error":
 			stateStyle = m.theme.danger
-		case "removed", "stopped":
-			stateStyle = m.theme.warn
 		}
+
 		line := fmt.Sprintf(
 			"%s %s %s e=%d",
 			marker,
@@ -848,9 +905,11 @@ func (m watchUIModel) renderHealthPanel(width, height int) string {
 	if m.stopping {
 		state = m.theme.warn.Render("stopping")
 	}
+
 	if m.err != nil {
 		state = m.theme.danger.Render("error")
 	}
+
 	if m.currentStep < len(m.phases)-1 {
 		state = m.theme.info.Render(strings.ToLower(m.phases[m.currentStep]))
 	}
@@ -860,7 +919,7 @@ func (m watchUIModel) renderHealthPanel(width, height int) string {
 		m.theme.text.Render("State: " + state),
 		m.theme.text.Render(fmt.Sprintf("Watch scope: %d/%d ready", m.readyProjects, m.totalProjects)),
 		m.theme.text.Render(fmt.Sprintf("Total events: %d", m.totalEvents)),
-		m.theme.text.Render(fmt.Sprintf("Last success: %s", lastSuccess)),
+		m.theme.text.Render("Last success: " + lastSuccess),
 		m.theme.text.Render(fmt.Sprintf("Indexed files: %d", m.filesIndexed)),
 		m.theme.text.Render(fmt.Sprintf("Chunks created: %d", m.chunksCreated)),
 		m.theme.text.Render(fmt.Sprintf("Symbols: %d", m.symbolCount)),
@@ -869,6 +928,7 @@ func (m watchUIModel) renderHealthPanel(width, height int) string {
 	if m.err != nil {
 		lines = append(lines, m.theme.danger.Render("Error: "+truncateRunes(m.err.Error(), width-8)))
 	}
+
 	return m.theme.panel.Width(width).Height(height).Render(strings.Join(lines, "\n"))
 }
 
@@ -879,28 +939,37 @@ func (m watchUIModel) renderFooter() string {
 		m.theme.help.Render("? help"),
 	}
 	if m.totalProjects > 1 {
-		parts = append(parts, m.theme.help.Render("tab session"))
-		parts = append(parts, m.theme.muted.Render("focus="+m.selectedSessionLabel()))
+		parts = append(parts,
+			m.theme.help.Render("tab session"),
+			m.theme.muted.Render("focus="+m.selectedSessionLabel()),
+		)
 	}
+
 	retrying := 0
 	removed := 0
+
 	for _, session := range m.sessions {
 		if session.state == "retrying" {
 			retrying++
 		}
+
 		if session.state == "removed" {
 			removed++
 		}
 	}
+
 	if retrying > 0 {
 		parts = append(parts, m.theme.warn.Render(fmt.Sprintf("retrying=%d", retrying)))
 	}
+
 	if removed > 0 {
 		parts = append(parts, m.theme.warn.Render(fmt.Sprintf("removed=%d", removed)))
 	}
+
 	if m.ledger.paused {
 		parts = append(parts, m.theme.warn.Render("ledger paused"))
 	}
+
 	return m.theme.panel.Width(m.width - 2).Render(strings.Join(parts, "  |  "))
 }
 
@@ -909,8 +978,10 @@ func runWatchForegroundUI() error {
 	defer cancel()
 
 	sigCh := make(chan os.Signal, 1)
+
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
+
 	go func() {
 		select {
 		case <-sigCh:
@@ -928,15 +999,19 @@ func runWatchForegroundUI() error {
 	}()
 
 	_, runErr := p.Run()
+
 	cancel()
+
 	workerErr := <-workerErrCh
 
 	if runErr != nil {
 		return runErr
 	}
+
 	if workerErr != nil && !errors.Is(workerErr, context.Canceled) {
 		return workerErr
 	}
+
 	return nil
 }
 
@@ -971,16 +1046,19 @@ func (w *watchUILogForwarder) Write(p []byte) (int, error) {
 		if newline < 0 {
 			break
 		}
+
 		line := strings.TrimSpace(w.pending[:newline])
 		w.pending = w.pending[newline+1:]
 		w.emitLine(line)
 	}
+
 	return len(p), nil
 }
 
 func (w *watchUILogForwarder) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	line := strings.TrimSpace(w.pending)
 	w.pending = ""
 	w.emitLine(line)
@@ -990,12 +1068,15 @@ func (w *watchUILogForwarder) emitLine(line string) {
 	if line == "" {
 		return
 	}
+
 	source := watchUILogSystem
+
 	if w.resolveSource != nil {
 		if resolved := w.resolveSource(line); resolved != "" {
 			source = resolved
 		}
 	}
+
 	sendWatchUILedger(w.p, source, watchUILogLevel(line), line)
 }
 
@@ -1004,19 +1085,23 @@ func watchUILogLevel(line string) string {
 	if strings.Contains(lower, "error") || strings.Contains(lower, "failed") {
 		return "error"
 	}
+
 	if strings.Contains(lower, "warn") {
 		return "warn"
 	}
+
 	return "info"
 }
 
 func newWatchUILogSourceResolver(initialRoots ...string) (func(projectRoot string), func(line string) string) {
 	var mu sync.RWMutex
+
 	known := make(map[string]bool, len(initialRoots))
 	for _, root := range initialRoots {
 		if root == "" {
 			continue
 		}
+
 		known[root] = true
 	}
 
@@ -1024,6 +1109,7 @@ func newWatchUILogSourceResolver(initialRoots ...string) (func(projectRoot strin
 		if projectRoot == "" {
 			return
 		}
+
 		mu.Lock()
 		known[projectRoot] = true
 		mu.Unlock()
@@ -1032,15 +1118,18 @@ func newWatchUILogSourceResolver(initialRoots ...string) (func(projectRoot strin
 	resolve := func(line string) string {
 		mu.RLock()
 		defer mu.RUnlock()
+
 		match := ""
 		for root := range known {
 			if strings.Contains(line, root) && len(root) > len(match) {
 				match = root
 			}
 		}
+
 		if match == "" {
 			return watchUILogSystem
 		}
+
 		return match
 	}
 
@@ -1056,6 +1145,7 @@ func captureWatchUILogs(p *tea.Program, resolveSource func(line string) string) 
 		p:             p,
 		resolveSource: resolveSource,
 	}
+
 	log.SetFlags(0)
 	log.SetPrefix("")
 	log.SetOutput(forwarder)
@@ -1073,6 +1163,7 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 		if err != nil {
 			p.Send(watchUIErrorMsg{err: err})
 		}
+
 		p.Send(watchUIDoneMsg{})
 	}()
 
@@ -1102,6 +1193,7 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 	if cfg.RPG.Enabled {
 		rpgState = "enabled"
 	}
+
 	p.Send(watchUIContextMsg{
 		projectRoot: projectRoot,
 		provider:    cfg.Embedder.Provider,
@@ -1122,11 +1214,16 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 	defer emb.Close()
 
 	totalEvents := 0
-	var lastSuccess time.Time
-	var healthMu sync.Mutex
+
+	var (
+		lastSuccess time.Time
+		healthMu    sync.Mutex
+	)
+
 	emitHealth := func() {
 		healthMu.Lock()
 		defer healthMu.Unlock()
+
 		p.Send(watchUIHealthMsg{
 			totalEvents: totalEvents,
 			lastSuccess: lastSuccess,
@@ -1150,6 +1247,7 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 				fmt.Sprintf("Watching %d project(s) for changes", totalProjects),
 			)
 			p.Send(watchUIPhaseMsg{current: 4})
+
 			return nil
 		}),
 		withWatchSupervisorLifecycleObserver(func(root, state, note string) {
@@ -1190,6 +1288,7 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 				total:   total,
 				file:    file,
 			})
+
 			if total > 0 && current < total {
 				p.Send(watchUIPhaseMsg{current: 1}) // Scanning
 			}
@@ -1199,6 +1298,7 @@ func runWatchUIWorker(ctx context.Context, p *tea.Program) (err error) {
 				completed: info.CompletedChunks,
 				total:     info.TotalChunks,
 			})
+
 			if info.TotalChunks > 0 && info.CompletedChunks < info.TotalChunks {
 				p.Send(watchUIPhaseMsg{current: 2}) // Embedding
 			}
