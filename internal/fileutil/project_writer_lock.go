@@ -24,19 +24,23 @@ type ProjectWriterActiveError struct {
 // never lifetime watcher startup.
 func AcquireProjectWriterLockContext(ctx context.Context, projectRoot string) (*ProjectWriterLock, error) {
 	const retryInterval = 10 * time.Millisecond
+
 	for {
 		lock, err := AcquireProjectWriterLock(projectRoot)
 		if err == nil {
 			return lock, nil
 		}
+
 		var activeErr *ProjectWriterActiveError
 		if !errors.As(err, &activeErr) {
 			return nil, err
 		}
+
 		timer := time.NewTimer(retryInterval)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+
 			return nil, fmt.Errorf("%w: %w", activeErr, ctx.Err())
 		case <-timer.C:
 		}
@@ -68,6 +72,7 @@ func AcquireProjectWriterLock(projectRoot string) (*ProjectWriterLock, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	lockPath := filepath.Join(canonicalRoot, ".grepai", projectWriterLockName)
 	if err := EnsureParentDir(lockPath); err != nil {
 		return nil, fmt.Errorf("failed to prepare writer lock for project %s: %w", canonicalRoot, err)
@@ -77,8 +82,10 @@ func AcquireProjectWriterLock(projectRoot string) (*ProjectWriterLock, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open writer lock for project %s: %w", canonicalRoot, err)
 	}
+
 	if err := FlockExclusive(file, true); err != nil {
 		_ = file.Close()
+
 		if isFlockContention(err) {
 			return nil, &ProjectWriterActiveError{
 				ProjectRoot: canonicalRoot,
@@ -86,6 +93,7 @@ func AcquireProjectWriterLock(projectRoot string) (*ProjectWriterLock, error) {
 				Err:         err,
 			}
 		}
+
 		return nil, fmt.Errorf("failed to acquire writer lock for project %s: %w", canonicalRoot, err)
 	}
 
@@ -101,10 +109,12 @@ func canonicalProjectRoot(projectRoot string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to make project path absolute: %w", err)
 	}
+
 	resolvedRoot, err := filepath.EvalSymlinks(absRoot)
 	if err != nil {
 		return "", fmt.Errorf("failed to canonicalize project path %s: %w", absRoot, err)
 	}
+
 	return filepath.Clean(resolvedRoot), nil
 }
 
@@ -115,10 +125,13 @@ func (l *ProjectWriterLock) ProjectRoot() string { return l.projectRoot }
 func (l *ProjectWriterLock) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
 	if l.file == nil {
 		return nil
 	}
+
 	file := l.file
 	l.file = nil
+
 	return errors.Join(Funlock(file), file.Close())
 }

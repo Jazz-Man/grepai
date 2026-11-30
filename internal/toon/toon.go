@@ -16,9 +16,11 @@ func Encode(v any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	var normalized any
 	if err := json.Unmarshal(data, &normalized); err != nil {
 		return "", err
 	}
+
 	return gotoon.Encode(normalized)
 }

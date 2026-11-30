@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func replaceFileAtomically(tempPath, targetPath string) error {
+func replaceFileAtomicallyPlatform(tempPath, targetPath string) error {
 	from, err := windows.UTF16PtrFromString(tempPath)
 	if err != nil {
 		return fmt.Errorf("invalid replacement path: %w", err)

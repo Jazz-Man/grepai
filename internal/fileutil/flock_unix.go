@@ -1,5 +1,4 @@
 //go:build !windows
-// +build !windows
 
 package fileutil
 
@@ -21,9 +20,11 @@ func FlockExclusive(f *os.File, nonBlocking bool) error {
 	if nonBlocking {
 		flags |= syscall.LOCK_NB
 	}
+
 	if err := syscall.Flock(int(f.Fd()), flags); err != nil {
 		return fmt.Errorf("failed to acquire exclusive lock: %w", err)
 	}
+
 	return nil
 }
 
@@ -34,9 +35,11 @@ func FlockShared(f *os.File, nonBlocking bool) error {
 	if nonBlocking {
 		flags |= syscall.LOCK_NB
 	}
+
 	if err := syscall.Flock(int(f.Fd()), flags); err != nil {
 		return fmt.Errorf("failed to acquire shared lock: %w", err)
 	}
+
 	return nil
 }
 
