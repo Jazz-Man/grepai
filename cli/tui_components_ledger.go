@@ -85,6 +85,7 @@ func (m *ledgerModel) addEntry(e ledgerEntry) {
 	if len(m.entries) > watchLedgerLimit {
 		m.entries = m.entries[len(m.entries)-watchLedgerLimit:]
 	}
+
 	m.updateContent()
 }
 
@@ -92,6 +93,7 @@ func (m *ledgerModel) setSourceFilter(source string) {
 	if m.sourceFilter == source {
 		return
 	}
+
 	m.sourceFilter = source
 	m.updateContent()
 }
@@ -99,6 +101,7 @@ func (m *ledgerModel) setSourceFilter(source string) {
 func (m *ledgerModel) updateContent() {
 	content := m.renderContent()
 	m.viewport.SetContent(content)
+
 	if m.autoScroll && !m.paused {
 		m.viewport.GotoBottom()
 	}
@@ -110,12 +113,14 @@ func (m *ledgerModel) togglePause() {
 
 func (m ledgerModel) renderContent() string {
 	var b strings.Builder
+
 	for _, ev := range m.entries {
 		if m.sourceFilter != "" && ev.source != m.sourceFilter {
 			continue
 		}
 
 		levelStyle := m.theme.info
+
 		switch ev.level {
 		case "warn":
 			levelStyle = m.theme.warn
@@ -142,6 +147,7 @@ func (m ledgerModel) renderContent() string {
 
 		b.WriteString(line + "\n")
 	}
+
 	return b.String()
 }
 
