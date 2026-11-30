@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -29,7 +30,7 @@ var (
 	searchPath      string
 )
 
-// SearchResultJSON is a lightweight struct for JSON output (excludes vector, hash, updated_at)
+// SearchResultJSON is a lightweight struct for JSON output (excludes vector, hash, updated_at).
 type SearchResultJSON struct {
 	FilePath    string  `json:"file_path"`
 	StartLine   int     `json:"start_line"`
@@ -40,7 +41,7 @@ type SearchResultJSON struct {
 	SymbolName  string  `json:"symbol_name,omitempty"`
 }
 
-// SearchResultCompactJSON is a minimal struct for compact JSON output (no content field)
+// SearchResultCompactJSON is a minimal struct for compact JSON output (no content field).
 type SearchResultCompactJSON struct {
 	FilePath    string  `json:"file_path"`
 	StartLine   int     `json:"start_line"`
@@ -74,13 +75,13 @@ func init() {
 	searchCmd.MarkFlagsMutuallyExclusive("json", "toon")
 }
 
-// rpgEnrichment holds RPG context for a search result
+// rpgEnrichment holds RPG context for a search result.
 type rpgEnrichment struct {
 	FeaturePath string
 	SymbolName  string
 }
 
-// enrichWithRPG enriches search results with RPG feature paths and symbol names
+// enrichWithRPG enriches search results with RPG feature paths and symbol names.
 func enrichWithRPG(projectRoot string, cfg *config.Config, results []store.SearchResult) []rpgEnrichment {
 	enrichments := make([]rpgEnrichment, len(results))
 	if !cfg.RPG.Enabled {
@@ -88,6 +89,7 @@ func enrichWithRPG(projectRoot string, cfg *config.Config, results []store.Searc
 	}
 
 	ctx := context.Background()
+
 	rpgStore := rpg.NewGOBRPGStore(config.GetRPGIndexPath(projectRoot))
 	if err := rpgStore.Load(ctx); err != nil {
 		// Silently fail - RPG enrichment is best-effort
@@ -102,6 +104,7 @@ func enrichWithRPG(projectRoot string, cfg *config.Config, results []store.Searc
 		if err == nil && fetchResult != nil {
 			return fetchResult.FeaturePath
 		}
+
 		return ""
 	}
 
@@ -118,6 +121,7 @@ func enrichWithRPG(projectRoot string, cfg *config.Config, results []store.Searc
 			if fileNode == nil {
 				fileNode = graph.GetNode(rpg.MakeNodeID(rpg.KindFile, r.Chunk.FilePath))
 			}
+
 			if fileNode != nil {
 				enrichments[i].FeaturePath = getFeaturePath(fileNode.ID)
 			}
@@ -131,6 +135,7 @@ func findBestOverlappingSymbolNode(nodes []*rpg.Node, chunkStart, chunkEnd int) 
 	chunkStart, chunkEnd = normalizeLineRange(chunkStart, chunkEnd)
 
 	var best *rpg.Node
+
 	bestOverlap := 0
 	bestStart := 0
 
@@ -138,11 +143,14 @@ func findBestOverlappingSymbolNode(nodes []*rpg.Node, chunkStart, chunkEnd int) 
 		if n == nil || n.Kind != rpg.KindSymbol {
 			continue
 		}
+
 		nodeStart, nodeEnd := normalizeLineRange(n.StartLine, n.EndLine)
+
 		overlap := lineOverlap(chunkStart, chunkEnd, nodeStart, nodeEnd)
 		if overlap <= 0 {
 			continue
 		}
+
 		if overlap > bestOverlap || (overlap == bestOverlap && (best == nil || nodeStart < bestStart)) {
 			best = n
 			bestOverlap = overlap
@@ -159,11 +167,13 @@ func findFileNode(nodes []*rpg.Node, filePath string) *rpg.Node {
 			return n
 		}
 	}
+
 	for _, n := range nodes {
 		if n != nil && n.Kind == rpg.KindFile {
 			return n
 		}
 	}
+
 	return nil
 }
 
@@ -171,9 +181,11 @@ func normalizeLineRange(start, end int) (int, int) {
 	if start <= 0 {
 		start = 1
 	}
+
 	if end < start {
 		end = start
 	}
+
 	return start, end
 }
 
@@ -181,14 +193,10 @@ func lineOverlap(aStart, aEnd, bStart, bEnd int) int {
 	if aEnd < bStart || bEnd < aStart {
 		return 0
 	}
-	overlapStart := aStart
-	if bStart > overlapStart {
-		overlapStart = bStart
-	}
-	overlapEnd := aEnd
-	if bEnd < overlapEnd {
-		overlapEnd = bEnd
-	}
+
+	overlapStart := max(bStart, aStart)
+	overlapEnd := min(bEnd, aEnd)
+
 	return overlapEnd - overlapStart + 1
 }
 
@@ -198,12 +206,12 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	// Validate flag combination
 	if searchCompact && !searchJSON && !searchTOON {
-		return fmt.Errorf("--compact flag requires --json or --toon flag")
+		return errors.New("--compact flag requires --json or --toon flag")
 	}
 
 	// Validate workspace-related flags
 	if len(searchProjects) > 0 && searchWorkspace == "" {
-		return fmt.Errorf("--project flag requires --workspace flag")
+		return errors.New("--project flag requires --workspace flag")
 	}
 
 	// Workspace mode
@@ -222,6 +230,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
 	}
+
 	if err := config.CheckIndexMeta(config.GetIndexMetaPath(projectRoot), cfg.Embedder); err != nil {
 		return err
 	}
@@ -235,16 +244,20 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	// Initialize store
 	var st store.VectorStore
+
 	switch cfg.Store.Backend {
 	case "gob":
 		indexPath := config.GetIndexPath(projectRoot)
+
 		gobStore := store.NewGOBStore(indexPath)
 		if err := gobStore.Load(ctx); err != nil {
 			return fmt.Errorf("failed to load index: %w", err)
 		}
+
 		st = gobStore
 	case "postgres":
 		var err error
+
 		st, err = store.NewPostgresStore(ctx, cfg.Store.Postgres.DSN, projectRoot, cfg.Embedder.GetDimensions(), cfg.Embedder.CacheNamespace())
 		if err != nil {
 			return fmt.Errorf("failed to connect to postgres: %w", err)
@@ -254,8 +267,11 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		if collectionName == "" {
 			collectionName = store.SanitizeCollectionName(projectRoot)
 		}
+
 		namespace := store.QdrantProjectNamespace(cfg.Store.Qdrant.Collection, projectRoot)
+
 		var err error
+
 		st, err = store.NewQdrantStoreWithNamespace(ctx, cfg.Store.Qdrant.Endpoint, cfg.Store.Qdrant.Port, cfg.Store.Qdrant.UseTLS, collectionName, cfg.Store.Qdrant.APIKey, cfg.Embedder.GetDimensions(), namespace, true)
 		if err != nil {
 			return fmt.Errorf("failed to connect to qdrant: %w", err)
@@ -263,6 +279,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	default:
 		return fmt.Errorf("unknown storage backend: %s", cfg.Store.Backend)
 	}
+
 	defer st.Close()
 
 	// Create searcher with boost config
@@ -279,9 +296,11 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		if searchJSON {
 			return outputSearchErrorJSON(err)
 		}
+
 		if searchTOON {
 			return outputSearchErrorTOON(err)
 		}
+
 		return fmt.Errorf("search failed: %w", err)
 	}
 
@@ -290,41 +309,52 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	// JSON output mode
 	if searchJSON {
-		var err error
-		var outputStr string
+		var (
+			err       error
+			outputStr string
+		)
 		if searchCompact {
 			outputStr, err = captureSearchCompactJSON(results, enrichments)
 		} else {
 			outputStr, err = captureSearchJSON(results, enrichments)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		fmt.Print(outputStr)
 		recordSearchStats(projectRoot, stats.Search, outputModeFromFlags(searchJSON, searchTOON, searchCompact), len(results), outputStr)
+
 		return nil
 	}
 
 	// TOON output mode
 	if searchTOON {
-		var err error
-		var outputStr string
+		var (
+			err       error
+			outputStr string
+		)
 		if searchCompact {
 			outputStr, err = captureSearchCompactTOON(results, enrichments)
 		} else {
 			outputStr, err = captureSearchTOON(results, enrichments)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		fmt.Print(outputStr)
 		recordSearchStats(projectRoot, stats.Search, outputModeFromFlags(searchJSON, searchTOON, searchCompact), len(results), outputStr)
+
 		return nil
 	}
 
 	if len(results) == 0 {
 		fmt.Println("No results found.")
 		recordSearchStats(projectRoot, stats.Search, stats.Full, 0, "")
+
 		return nil
 	}
 
@@ -335,15 +365,19 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	for i, result := range results {
 		fmt.Fprintf(&buf, "─── Result %d (score: %.4f) ───\n", i+1, result.Score)
 		fmt.Fprintf(&buf, "File: %s:%d-%d\n", result.Chunk.FilePath, result.Chunk.StartLine, result.Chunk.EndLine)
+
 		if enrichments[i].FeaturePath != "" {
 			fmt.Fprintf(&buf, "Feature: %s\n", enrichments[i].FeaturePath)
 		}
+
 		if enrichments[i].SymbolName != "" {
 			fmt.Fprintf(&buf, "Symbol: %s\n", enrichments[i].SymbolName)
 		}
+
 		buf.WriteString("\n")
 
 		lines := strings.Split(result.Chunk.Content, "\n")
+
 		startIdx := 0
 		if len(lines) > 0 && strings.HasPrefix(lines[0], "File: ") {
 			startIdx = 2
@@ -354,15 +388,18 @@ func runSearch(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(&buf, "%4d │ %s\n", lineNum, lines[j])
 			lineNum++
 		}
+
 		if len(lines)-startIdx > 15 {
 			fmt.Fprintf(&buf, "     │ ... (%d more lines)\n", len(lines)-startIdx-15)
 		}
+
 		buf.WriteString("\n")
 	}
 
 	outputStr := buf.String()
 	fmt.Print(outputStr)
 	recordSearchStats(projectRoot, stats.Search, stats.Full, len(results), outputStr)
+
 	return nil
 }
 
@@ -371,9 +408,11 @@ func outputModeFromFlags(jsonFlag, toonFlag, compactFlag bool) stats.OutputMode 
 	if compactFlag {
 		return stats.Compact
 	}
+
 	if toonFlag {
 		return stats.Toon
 	}
+
 	return stats.Full
 }
 
@@ -404,12 +443,16 @@ func captureSearchJSON(results []store.SearchResult, enrichments []rpgEnrichment
 			SymbolName:  enrichments[i].SymbolName,
 		}
 	}
+
 	var buf bytes.Buffer
+
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
+
 	if err := enc.Encode(jsonResults); err != nil {
 		return "", err
 	}
+
 	return buf.String(), nil
 }
 
@@ -426,12 +469,16 @@ func captureSearchCompactJSON(results []store.SearchResult, enrichments []rpgEnr
 			SymbolName:  enrichments[i].SymbolName,
 		}
 	}
+
 	var buf bytes.Buffer
+
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
+
 	if err := enc.Encode(jsonResults); err != nil {
 		return "", err
 	}
+
 	return buf.String(), nil
 }
 
@@ -449,10 +496,12 @@ func captureSearchTOON(results []store.SearchResult, enrichments []rpgEnrichment
 			SymbolName:  enrichments[i].SymbolName,
 		}
 	}
+
 	output, err := toon.Encode(toonResults)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode TOON: %w", err)
 	}
+
 	return output + "\n", nil
 }
 
@@ -469,40 +518,46 @@ func captureSearchCompactTOON(results []store.SearchResult, enrichments []rpgEnr
 			SymbolName:  enrichments[i].SymbolName,
 		}
 	}
+
 	output, err := toon.Encode(toonResults)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode TOON: %w", err)
 	}
+
 	return output + "\n", nil
 }
 
-// outputSearchErrorJSON outputs an error in JSON format
+// outputSearchErrorJSON outputs an error in JSON format.
 func outputSearchErrorJSON(err error) error {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
 	_ = encoder.Encode(map[string]string{"error": err.Error()})
+
 	return nil
 }
 
-// outputSearchErrorTOON outputs an error in TOON format
+// outputSearchErrorTOON outputs an error in TOON format.
 func outputSearchErrorTOON(err error) error {
 	output, encErr := toon.Encode(map[string]string{"error": err.Error()})
 	if encErr != nil {
 		return fmt.Errorf("failed to encode TOON error: %w", encErr)
 	}
+
 	fmt.Println(output)
+
 	return nil
 }
 
-// runWorkspaceSearch handles workspace-level search operations
+// runWorkspaceSearch handles workspace-level search operations.
 func runWorkspaceSearch(ctx context.Context, query string, projects []string, pathOpt string) error {
 	// Load workspace config
 	wsCfg, err := config.LoadWorkspaceConfig()
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if wsCfg == nil {
-		return fmt.Errorf("no workspaces configured; create one with: grepai workspace create <name>")
+		return errors.New("no workspaces configured; create one with: grepai workspace create <name>")
 	}
 
 	ws, err := wsCfg.GetWorkspace(searchWorkspace)
@@ -514,6 +569,7 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 	if err != nil {
 		return fmt.Errorf("invalid --path value: %w", err)
 	}
+
 	if err := config.CheckWorkspaceIndexMeta(ws, resolvedProjects); err != nil {
 		return err
 	}
@@ -532,6 +588,7 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 
 	// Initialize store
 	var st store.VectorStore
+
 	projectID := "workspace:" + ws.Name
 
 	switch ws.Store.Backend {
@@ -545,6 +602,7 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 		if collectionName == "" {
 			collectionName = "workspace_" + ws.Name
 		}
+
 		st, err = store.NewQdrantStore(ctx, ws.Store.Qdrant.Endpoint, ws.Store.Qdrant.Port, ws.Store.Qdrant.UseTLS, collectionName, ws.Store.Qdrant.APIKey, ws.Embedder.GetDimensions())
 		if err != nil {
 			return fmt.Errorf("failed to connect to qdrant: %w", err)
@@ -552,6 +610,7 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 	default:
 		return fmt.Errorf("unsupported backend for workspace: %s", ws.Store.Backend)
 	}
+
 	defer st.Close()
 
 	// Create searcher with default search config
@@ -570,6 +629,7 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 		// This ensures file_path LIKE 'workspace/project/%' filter is applied
 		fullPathPrefix += resolvedProjects[0] + "/"
 	}
+
 	if normalizedPath != "" {
 		fullPathPrefix += normalizedPath
 	}
@@ -580,9 +640,11 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 		if searchJSON {
 			return outputSearchErrorJSON(err)
 		}
+
 		if searchTOON {
 			return outputSearchErrorTOON(err)
 		}
+
 		return fmt.Errorf("search failed: %w", err)
 	}
 
@@ -590,16 +652,19 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 	// File paths are stored as: workspaceName/projectName/relativePath
 	if len(resolvedProjects) > 0 {
 		filteredResults := make([]store.SearchResult, 0)
+
 		for _, r := range results {
 			for _, projectName := range resolvedProjects {
 				// Match workspace/project/ prefix
 				expectedPrefix := ws.Name + "/" + projectName + "/"
 				if strings.HasPrefix(r.Chunk.FilePath, expectedPrefix) {
 					filteredResults = append(filteredResults, r)
+
 					break
 				}
 			}
 		}
+
 		results = filteredResults
 	}
 
@@ -610,41 +675,52 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 
 	// JSON output mode
 	if searchJSON {
-		var outputStr string
-		var err error
+		var (
+			outputStr string
+			err       error
+		)
 		if searchCompact {
 			outputStr, err = captureSearchCompactJSON(results, enrichments)
 		} else {
 			outputStr, err = captureSearchJSON(results, enrichments)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		fmt.Print(outputStr)
 		recordSearchStats(projectRoot, stats.Search, outputModeFromFlags(searchJSON, searchTOON, searchCompact), len(results), outputStr)
+
 		return nil
 	}
 
 	// TOON output mode
 	if searchTOON {
-		var outputStr string
-		var err error
+		var (
+			outputStr string
+			err       error
+		)
 		if searchCompact {
 			outputStr, err = captureSearchCompactTOON(results, enrichments)
 		} else {
 			outputStr, err = captureSearchTOON(results, enrichments)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		fmt.Print(outputStr)
 		recordSearchStats(projectRoot, stats.Search, outputModeFromFlags(searchJSON, searchTOON, searchCompact), len(results), outputStr)
+
 		return nil
 	}
 
 	if len(results) == 0 {
 		fmt.Println("No results found.")
 		recordSearchStats(projectRoot, stats.Search, stats.Full, 0, "")
+
 		return nil
 	}
 
@@ -655,16 +731,20 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 	for i, result := range results {
 		fmt.Fprintf(&buf, "─── Result %d (score: %.4f) ───\n", i+1, result.Score)
 		fmt.Fprintf(&buf, "File: %s:%d-%d\n", result.Chunk.FilePath, result.Chunk.StartLine, result.Chunk.EndLine)
+
 		if enrichments[i].FeaturePath != "" {
 			fmt.Fprintf(&buf, "Feature: %s\n", enrichments[i].FeaturePath)
 		}
+
 		if enrichments[i].SymbolName != "" {
 			fmt.Fprintf(&buf, "Symbol: %s\n", enrichments[i].SymbolName)
 		}
+
 		buf.WriteString("\n")
 
 		// Display content with line numbers
 		lines := strings.Split(result.Chunk.Content, "\n")
+
 		startIdx := 0
 		if len(lines) > 0 && strings.HasPrefix(lines[0], "File: ") {
 			startIdx = 2
@@ -675,14 +755,17 @@ func runWorkspaceSearch(ctx context.Context, query string, projects []string, pa
 			fmt.Fprintf(&buf, "%4d │ %s\n", lineNum, lines[j])
 			lineNum++
 		}
+
 		if len(lines)-startIdx > 15 {
 			fmt.Fprintf(&buf, "     │ ... (%d more lines)\n", len(lines)-startIdx-15)
 		}
+
 		buf.WriteString("\n")
 	}
 
 	outputStr := buf.String()
 	fmt.Print(outputStr)
 	recordSearchStats(projectRoot, stats.Search, stats.Full, len(results), outputStr)
+
 	return nil
 }
