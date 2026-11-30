@@ -38,6 +38,7 @@ func main() {
 	// Custom link handler for internal links
 	linkHandler := func(name string) string {
 		base := strings.TrimSuffix(name, filepath.Ext(name))
+
 		return "/grepai/commands/" + strings.ToLower(base) + "/"
 	}
 
