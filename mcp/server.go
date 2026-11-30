@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -12,7 +13,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"time"
@@ -120,6 +121,7 @@ func encodeOutput(data any, format string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+
 		return string(jsonBytes), nil
 	}
 }
@@ -521,8 +523,10 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 				), nil
 			}
 		}
+
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load configuration: %v", err)), nil
 	}
+
 	if err := config.CheckIndexMeta(config.GetIndexMetaPath(projectPathToUse), cfg.Embedder); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -541,17 +545,21 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 	} else {
 		st, err = s.createStore(ctx, cfg)
 	}
+
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to initialize store: %v", err)), nil
 	}
+
 	defer st.Close()
 
 	// Create searcher and search
 	searcher := search.NewSearcher(st, emb, cfg.Search)
+
 	normalizedPath, err := search.NormalizeProjectPathPrefix(path, projectPathToUse)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid path parameter: %v", err)), nil
 	}
+
 	results, err := searcher.Search(ctx, query, limit, normalizedPath)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("search failed: %v", err)), nil
@@ -562,13 +570,17 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 		featurePath string
 		symbolName  string
 	}
+
 	rpgData := make(map[int]rpgInfo)
+
 	rpgSt, qe, rpgErr := s.tryLoadRPGForRoot(ctx, projectPathToUse)
 	if rpgErr != nil {
 		log.Printf("Warning: RPG enrichment unavailable: %v", rpgErr)
 	}
+
 	if rpgSt != nil && qe != nil {
 		defer rpgSt.Close()
+
 		graph := rpgSt.GetGraph()
 		for i, r := range results {
 			nodes := graph.GetNodesByFile(r.Chunk.FilePath)
@@ -578,6 +590,7 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 					if err == nil && fetchRes != nil {
 						rpgData[i] = rpgInfo{featurePath: fetchRes.FeaturePath, symbolName: n.SymbolName}
 					}
+
 					break
 				}
 			}
@@ -585,6 +598,7 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 	}
 
 	var data any
+
 	if compact {
 		searchResultsCompact := make([]SearchResultCompact, len(results))
 		for i, r := range results {
@@ -599,6 +613,7 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 				searchResultsCompact[i].SymbolName = info.symbolName
 			}
 		}
+
 		data = searchResultsCompact
 	} else {
 		searchResults := make([]SearchResult, len(results))
@@ -615,6 +630,7 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 				searchResults[i].SymbolName = info.symbolName
 			}
 		}
+
 		data = searchResults
 	}
 
@@ -624,6 +640,7 @@ func (s *Server) handleSearch(ctx context.Context, request mcp.CallToolRequest) 
 	}
 
 	s.recordMCPStats(stats.Search, mcpOutputMode(compact, format), len(results), output)
+
 	return mcp.NewToolResultText(output), nil
 }
 
@@ -634,6 +651,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load workspace config: %v", err)), nil
 	}
+
 	if wsCfg == nil {
 		return mcp.NewToolResultError("no workspaces configured"), nil
 	}
@@ -644,17 +662,21 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 	}
 
 	projectNames := parseProjectNames(projectsStr)
+
 	normalizedPath, resolvedProjects, err := search.NormalizeWorkspacePathPrefix(pathPrefix, ws, projectNames)
 	if err != nil {
 		selected := projectNames
 		if len(selected) == 0 {
 			selected = listWorkspaceProjectNames(ws.Projects)
 		}
+
 		return mcp.NewToolResultError(buildWorkspacePathValidationError(pathPrefix, selected, workspaceProjectRoots(selectWorkspaceProjects(ws, selected)), workspacePathExamples(selectWorkspaceProjects(ws, selected)), err.Error())), nil
 	}
+
 	if validationErr := validateWorkspacePathForProjects(normalizedPath, ws, resolvedProjects); validationErr != "" {
 		return mcp.NewToolResultError(validationErr), nil
 	}
+
 	if err := config.CheckWorkspaceIndexMeta(ws, resolvedProjects); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -690,7 +712,8 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 	// relative to that project; otherwise it starts with the project name
 	// (same semantics as the CLI).
 	fullPathPrefix := ws.Name + "/"
-	singleProject := ""
+
+	var singleProject string
 	if len(resolvedProjects) == 1 {
 		singleProject = resolvedProjects[0]
 		fullPathPrefix += singleProject + "/"
@@ -703,6 +726,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 
 	// Search
 	var results []store.SearchResult
+
 	results, err = searcher.Search(ctx, query, limit, fullPathPrefix)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("search failed: %v", err)), nil
@@ -712,16 +736,19 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 	// File paths are stored as: workspaceName/projectName/relativePath
 	if len(resolvedProjects) > 0 {
 		filteredResults := make([]store.SearchResult, 0)
+
 		for _, r := range results {
 			for _, projectName := range resolvedProjects {
 				// Match workspace/project/ prefix
 				expectedPrefix := ws.Name + "/" + projectName + "/"
 				if strings.HasPrefix(r.Chunk.FilePath, expectedPrefix) {
 					filteredResults = append(filteredResults, r)
+
 					break
 				}
 			}
 		}
+
 		results = filteredResults
 	}
 
@@ -730,6 +757,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 		if len(selected) == 0 {
 			selected = listWorkspaceProjectNames(ws.Projects)
 		}
+
 		projects := selectWorkspaceProjects(ws, selected)
 
 		hasIndexedMatch, matchErr := workspacePathHasIndexedFiles(ctx, st, ws.Name, selected, normalizedPath)
@@ -749,6 +777,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 	}
 
 	var data any
+
 	if compact {
 		searchResultsCompact := make([]SearchResultCompact, len(results))
 		for i, r := range results {
@@ -759,6 +788,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 				Score:     r.Score,
 			}
 		}
+
 		data = searchResultsCompact
 	} else {
 		searchResults := make([]SearchResult, len(results))
@@ -771,6 +801,7 @@ func (s *Server) handleWorkspaceSearch(ctx context.Context, query string, limit 
 				Content:   r.Chunk.Content,
 			}
 		}
+
 		data = searchResults
 	}
 
@@ -786,7 +817,9 @@ func parseProjectNames(projectsStr string) []string {
 	if projectsStr == "" {
 		return nil
 	}
+
 	raw := strings.Split(projectsStr, ",")
+
 	projects := make([]string, 0, len(raw))
 	for _, p := range raw {
 		p = strings.TrimSpace(p)
@@ -794,6 +827,7 @@ func parseProjectNames(projectsStr string) []string {
 			projects = append(projects, p)
 		}
 	}
+
 	return projects
 }
 
@@ -817,9 +851,11 @@ func validateWorkspacePathForProjects(normalizedPath string, ws *config.Workspac
 				localRoots = append(localRoots, root)
 			}
 		}
+
 		if len(localRoots) == 0 || pathPrefixMatchesProjectRoots(normalizedPath, localRoots) {
 			return ""
 		}
+
 		return buildWorkspacePathValidationError(
 			normalizedPath,
 			selectedProjects,
@@ -833,20 +869,21 @@ func validateWorkspacePathForProjects(normalizedPath string, ws *config.Workspac
 	if len(candidates) == 0 {
 		candidates = listWorkspaceProjectNames(ws.Projects)
 	}
+
 	firstSegment := strings.Trim(normalizedPath, "/")
 	if idx := strings.Index(firstSegment, "/"); idx >= 0 {
 		firstSegment = firstSegment[:idx]
 	}
-	for _, name := range candidates {
-		if name == firstSegment {
-			return ""
-		}
+
+	if slices.Contains(candidates, firstSegment) {
+		return ""
 	}
 
 	examples := make([]string, 0, len(candidates))
 	for _, name := range candidates {
 		examples = append(examples, name+"/")
 	}
+
 	return buildWorkspacePathValidationError(
 		normalizedPath,
 		candidates,
@@ -863,9 +900,10 @@ func pathPrefixMatchesProjectRoots(pathPrefix string, projectRoots []string) boo
 	}
 
 	firstSegment := trimmed
-	if idx := strings.Index(trimmed, "/"); idx >= 0 {
-		firstSegment = trimmed[:idx]
+	if before, _, ok := strings.Cut(trimmed, "/"); ok {
+		firstSegment = before
 	}
+
 	firstSegment = filepath.FromSlash(firstSegment)
 	if firstSegment == "." || firstSegment == "" {
 		return true
@@ -875,20 +913,24 @@ func pathPrefixMatchesProjectRoots(pathPrefix string, projectRoots []string) boo
 		if root == "" {
 			continue
 		}
+
 		candidate := filepath.Join(root, firstSegment)
 		if _, err := os.Stat(candidate); err == nil {
 			return true
 		}
+
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue
 		}
+
 		for _, entry := range entries {
 			if strings.HasPrefix(entry.Name(), firstSegment) {
 				return true
 			}
 		}
 	}
+
 	return false
 }
 
@@ -896,6 +938,7 @@ func selectWorkspaceProjects(ws *config.Workspace, selectedProjects []string) []
 	if ws == nil {
 		return nil
 	}
+
 	if len(selectedProjects) == 0 {
 		return ws.Projects
 	}
@@ -914,6 +957,7 @@ func selectWorkspaceProjects(ws *config.Workspace, selectedProjects []string) []
 			selectedEntries = append(selectedEntries, p)
 		}
 	}
+
 	return selectedEntries
 }
 
@@ -924,7 +968,9 @@ func workspaceProjectRoots(projects []config.ProjectEntry) []string {
 			roots = append(roots, p.Path)
 		}
 	}
-	sort.Strings(roots)
+
+	slices.Sort(roots)
+
 	return roots
 }
 
@@ -935,7 +981,9 @@ func listWorkspaceProjectNames(projects []config.ProjectEntry) []string {
 			names = append(names, p.Name)
 		}
 	}
-	sort.Strings(names)
+
+	slices.Sort(names)
+
 	return names
 }
 
@@ -948,9 +996,11 @@ func workspacePathExamples(projects []config.ProjectEntry) []string {
 		if example == "" {
 			return
 		}
+
 		if _, ok := seen[example]; ok {
 			return
 		}
+
 		seen[example] = struct{}{}
 		examples = append(examples, example)
 	}
@@ -969,19 +1019,24 @@ func workspacePathExamples(projects []config.ProjectEntry) []string {
 		if err != nil {
 			continue
 		}
-		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+
+		slices.SortFunc(entries, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
+
 		for _, e := range entries {
 			name := e.Name()
 			if strings.HasPrefix(name, ".") {
 				continue
 			}
+
 			add(name)
+
 			if e.IsDir() {
 				nestedSrc := filepath.Join(p.Path, name, "src")
 				if st, err := os.Stat(nestedSrc); err == nil && st.IsDir() {
 					add(filepath.Join(name, "src"))
 				}
 			}
+
 			if len(examples) >= 6 {
 				break
 			}
@@ -991,13 +1046,14 @@ func workspacePathExamples(projects []config.ProjectEntry) []string {
 	if len(examples) == 0 {
 		examples = append(examples, "src")
 	}
+
 	return examples
 }
 
 func buildWorkspacePathValidationError(path string, selectedProjects, selectedProjectRoots, exampleValidPaths []string, details string) string {
-	sort.Strings(selectedProjects)
-	sort.Strings(selectedProjectRoots)
-	sort.Strings(exampleValidPaths)
+	slices.Sort(selectedProjects)
+	slices.Sort(selectedProjectRoots)
+	slices.Sort(exampleValidPaths)
 
 	hint := map[string]any{
 		"reason":                 "path_not_within_selected_project",
@@ -1012,14 +1068,15 @@ func buildWorkspacePathValidationError(path string, selectedProjects, selectedPr
 
 	encoded, err := json.Marshal(hint)
 	if err != nil {
-		return fmt.Sprintf("invalid path parameter: %s", details)
+		return "invalid path parameter: " + details
 	}
+
 	return string(encoded)
 }
 
 func workspacePathHasIndexedFiles(ctx context.Context, st store.VectorStore, workspaceName string, selectedProjects []string, normalizedPath string) (bool, error) {
 	if st == nil {
-		return false, fmt.Errorf("vector store is nil")
+		return false, errors.New("vector store is nil")
 	}
 
 	docPaths, err := st.ListDocuments(ctx)
@@ -1041,9 +1098,11 @@ func workspacePathHasIndexedFiles(ctx context.Context, st store.VectorStore, wor
 		if len(parts) < 3 {
 			continue
 		}
+
 		if parts[0] != workspaceName {
 			continue
 		}
+
 		if len(selectedSet) > 0 {
 			if _, ok := selectedSet[parts[1]]; !ok {
 				continue
@@ -1076,6 +1135,7 @@ func (s *Server) createWorkspaceStore(ctx context.Context, ws *config.Workspace)
 		if collectionName == "" {
 			collectionName = "workspace_" + ws.Name
 		}
+
 		return store.NewQdrantStore(ctx, ws.Store.Qdrant.Endpoint, ws.Store.Qdrant.Port, ws.Store.Qdrant.UseTLS, collectionName, ws.Store.Qdrant.APIKey, ws.Embedder.GetDimensions())
 	default:
 		return nil, fmt.Errorf("unsupported backend for workspace: %s", ws.Store.Backend)
@@ -1087,6 +1147,7 @@ func (s *Server) resolveWorkspace(workspace string) string {
 	if workspace == "" && s.workspaceName != "" {
 		return s.workspaceName
 	}
+
 	return workspace
 }
 
@@ -1096,13 +1157,16 @@ func (s *Server) enrichTraceSymbols(ctx context.Context, projectRoot string, sym
 	if projectRoot == "" {
 		return
 	}
+
 	cfg, err := config.Load(projectRoot)
 	if err != nil || !cfg.RPG.Enabled {
 		return
 	}
+
 	rpgStore := rpg.NewGOBRPGStore(config.GetRPGIndexPath(projectRoot))
 	if err := rpgStore.Load(ctx); err != nil {
 		log.Printf("Warning: RPG enrichment unavailable for trace: %v", err)
+
 		return
 	}
 	defer rpgStore.Close()
@@ -1114,6 +1178,7 @@ func (s *Server) enrichTraceSymbols(ctx context.Context, projectRoot string, sym
 		if sym == nil || sym.File == "" {
 			continue
 		}
+
 		nodes := graph.GetNodesByFile(sym.File)
 		for _, n := range nodes {
 			if n.Kind == rpg.KindSymbol && n.SymbolName == sym.Name {
@@ -1121,6 +1186,7 @@ func (s *Server) enrichTraceSymbols(ctx context.Context, projectRoot string, sym
 				if fetchErr == nil && fetchResult != nil {
 					sym.FeaturePath = fetchResult.FeaturePath
 				}
+
 				break
 			}
 		}
@@ -1164,6 +1230,7 @@ func (s *Server) handleTraceCallers(ctx context.Context, request mcp.CallToolReq
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+
 	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
 		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
@@ -1186,10 +1253,12 @@ func (s *Server) handleTraceCallers(ctx context.Context, request mcp.CallToolReq
 func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot string, symbolName string, compact bool, format string, stores []trace.SymbolStore) (*mcp.CallToolResult, error) {
 	// Aggregate results across stores
 	var firstSymbol *trace.Symbol
+
 	type storeRef struct {
 		store trace.SymbolStore
 		ref   trace.Reference
 	}
+
 	var allRefs []storeRef
 
 	for _, ss := range stores {
@@ -1197,15 +1266,18 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 		if err != nil {
 			log.Printf("Warning: failed to lookup symbol %q: %v", symbolName, err)
 		}
+
 		refs, err := ss.LookupCallers(ctx, symbolName)
 		if err != nil {
 			log.Printf("Warning: failed to lookup callers of %q: %v", symbolName, err)
 		}
+
 		if len(symbols) > 0 && firstSymbol == nil {
 			// Same choice as the CLI among same-name definitions (#372).
 			sym := *trace.PickTargetSymbol(symbols, refs)
 			firstSymbol = &sym
 		}
+
 		for _, ref := range refs {
 			allRefs = append(allRefs, storeRef{store: ss, ref: ref})
 		}
@@ -1213,10 +1285,12 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 
 	if firstSymbol == nil {
 		result := trace.TraceResult{Query: symbolName, Mode: "fast"}
+
 		output, err := encodeOutput(result, format)
 		if err != nil {
 			log.Printf("Warning: failed to encode empty trace result: %v", err)
 		}
+
 		return mcp.NewToolResultText(output), nil
 	}
 
@@ -1234,6 +1308,7 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 	}
 
 	var data any
+
 	if compact {
 		resultCompact := struct {
 			Query   string              `json:"query"`
@@ -1262,6 +1337,7 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 		for i := range resultCompact.Callers {
 			symPtrs = append(symPtrs, &resultCompact.Callers[i].Symbol)
 		}
+
 		s.enrichTraceSymbols(ctx, projectRoot, symPtrs...)
 
 		data = resultCompact
@@ -1278,6 +1354,7 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 		for i := range result.Callers {
 			symPtrs = append(symPtrs, &result.Callers[i].Symbol)
 		}
+
 		s.enrichTraceSymbols(ctx, projectRoot, symPtrs...)
 
 		data = result
@@ -1292,7 +1369,9 @@ func (s *Server) handleTraceCallersFromStores(ctx context.Context, projectRoot s
 	if tr, ok := data.(trace.TraceResult); ok {
 		resultCount = len(tr.Callers)
 	}
+
 	s.recordMCPStats(stats.TraceCallers, mcpOutputMode(compact, format), resultCount, output)
+
 	return mcp.NewToolResultText(output), nil
 }
 
@@ -1333,6 +1412,7 @@ func (s *Server) handleTraceCallees(ctx context.Context, request mcp.CallToolReq
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+
 	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
 		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
@@ -1353,37 +1433,45 @@ func (s *Server) handleTraceCallees(ctx context.Context, request mcp.CallToolReq
 
 // handleTraceCalleesFromStores handles callees lookup across one or more symbol stores.
 func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot string, symbolName string, compact bool, format string, stores []trace.SymbolStore) (*mcp.CallToolResult, error) {
-	var firstSymbol *trace.Symbol
-	var allRefs []trace.Reference
+	var (
+		firstSymbol *trace.Symbol
+		allRefs     []trace.Reference
+	)
 
 	for _, ss := range stores {
 		symbols, err := ss.LookupSymbol(ctx, symbolName)
 		if err != nil {
 			log.Printf("Warning: failed to lookup symbol %q: %v", symbolName, err)
 		}
+
 		if len(symbols) > 0 {
 			if firstSymbol == nil {
 				sym := symbols[0]
 				firstSymbol = &sym
 			}
+
 			refs, err := ss.LookupCallees(ctx, symbolName, symbols[0].File)
 			if err != nil {
 				log.Printf("Warning: failed to lookup callees of %q: %v", symbolName, err)
 			}
+
 			allRefs = append(allRefs, refs...)
 		}
 	}
 
 	if firstSymbol == nil {
 		result := trace.TraceResult{Query: symbolName, Mode: "fast"}
+
 		output, err := encodeOutput(result, format)
 		if err != nil {
 			log.Printf("Warning: failed to encode empty trace result: %v", err)
 		}
+
 		return mcp.NewToolResultText(output), nil
 	}
 
 	var data any
+
 	if compact {
 		resultCompact := struct {
 			Query   string              `json:"query"`
@@ -1399,19 +1487,24 @@ func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot s
 
 		for _, ref := range allRefs {
 			var calleeSym trace.Symbol
+
 			for _, ss := range stores {
 				calleeSyms, err := ss.LookupSymbol(ctx, ref.SymbolName)
 				if err != nil {
 					log.Printf("Warning: failed to lookup callee symbol %q: %v", ref.SymbolName, err)
 				}
+
 				if len(calleeSyms) > 0 {
 					calleeSym = calleeSyms[0]
+
 					break
 				}
 			}
+
 			if calleeSym.Name == "" {
 				calleeSym = trace.Symbol{Name: ref.SymbolName}
 			}
+
 			resultCompact.Callees = append(resultCompact.Callees, CalleeInfoCompact{
 				Symbol: calleeSym,
 				CallSite: CallSiteCompact{
@@ -1426,6 +1519,7 @@ func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot s
 		for i := range resultCompact.Callees {
 			symPtrs = append(symPtrs, &resultCompact.Callees[i].Symbol)
 		}
+
 		s.enrichTraceSymbols(ctx, projectRoot, symPtrs...)
 
 		data = resultCompact
@@ -1435,21 +1529,27 @@ func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot s
 			Mode:   "fast",
 			Symbol: firstSymbol,
 		}
+
 		for _, ref := range allRefs {
 			var calleeSym trace.Symbol
+
 			for _, ss := range stores {
 				calleeSyms, err := ss.LookupSymbol(ctx, ref.SymbolName)
 				if err != nil {
 					log.Printf("Warning: failed to lookup callee symbol %q: %v", ref.SymbolName, err)
 				}
+
 				if len(calleeSyms) > 0 {
 					calleeSym = calleeSyms[0]
+
 					break
 				}
 			}
+
 			if calleeSym.Name == "" {
 				calleeSym = trace.Symbol{Name: ref.SymbolName}
 			}
+
 			result.Callees = append(result.Callees, trace.CalleeInfo{
 				Symbol: calleeSym,
 				CallSite: trace.CallSite{
@@ -1465,6 +1565,7 @@ func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot s
 		for i := range result.Callees {
 			symPtrs = append(symPtrs, &result.Callees[i].Symbol)
 		}
+
 		s.enrichTraceSymbols(ctx, projectRoot, symPtrs...)
 
 		data = result
@@ -1479,7 +1580,9 @@ func (s *Server) handleTraceCalleesFromStores(ctx context.Context, projectRoot s
 	if tr, ok := data.(trace.TraceResult); ok {
 		resultCount = len(tr.Callees)
 	}
+
 	s.recordMCPStats(stats.TraceCallees, mcpOutputMode(compact, format), resultCount, output)
+
 	return mcp.NewToolResultText(output), nil
 }
 
@@ -1529,11 +1632,13 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 			if graphErr != nil {
 				continue
 			}
+
 			for name, sym := range graph.Nodes {
 				if _, exists := merged.Nodes[name]; !exists {
 					merged.Nodes[name] = sym
 				}
 			}
+
 			for _, edge := range graph.Edges {
 				key := edge.Caller + "->" + edge.Callee
 				if !edgeSeen[key] {
@@ -1553,6 +1658,7 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 		if encErr != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to encode results: %v", encErr)), nil
 		}
+
 		return mcp.NewToolResultText(output), nil
 	}
 
@@ -1561,6 +1667,7 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("trace requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+
 	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
 		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
@@ -1594,13 +1701,17 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 			name string
 			sym  trace.Symbol
 		}
+
 		entries := make([]symEntry, 0, len(result.Graph.Nodes))
+
 		symPtrs := make([]*trace.Symbol, 0, len(result.Graph.Nodes))
 		for name, sym := range result.Graph.Nodes {
 			entries = append(entries, symEntry{name: name, sym: sym})
 			symPtrs = append(symPtrs, &entries[len(entries)-1].sym)
 		}
+
 		s.enrichTraceSymbols(ctx, projectRootToUse, symPtrs...)
+
 		for _, e := range entries {
 			result.Graph.Nodes[e.name] = e.sym
 		}
@@ -1615,7 +1726,9 @@ func (s *Server) handleTraceGraph(ctx context.Context, request mcp.CallToolReque
 	if result.Graph != nil {
 		nodeCount = len(result.Graph.Nodes)
 	}
+
 	s.recordMCPStats(stats.TraceGraph, mcpOutputMode(false, format), nodeCount, output)
+
 	return mcp.NewToolResultText(output), nil
 }
 
@@ -1658,23 +1771,28 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 		if projectRootToUse == "" {
 			return mcp.NewToolResultError("refs requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 		}
+
 		if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
 			return mcp.NewToolResultError(cfgErr.Error()), nil
 		}
+
 		symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
 		if err := symbolStore.Load(ctx); err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to load symbol index: %v. Run 'grepai watch' first", err)), nil
 		}
 		defer symbolStore.Close()
+
 		stats, err := symbolStore.GetStats(ctx)
 		if err != nil || stats.TotalSymbols == 0 {
 			return mcp.NewToolResultError("symbol index is empty. Run 'grepai watch' first to build the index"), nil
 		}
+
 		stores = []trace.SymbolStore{symbolStore}
 	}
 
 	readers := make([]RefUsage, 0)
 	writers := make([]RefUsage, 0)
+
 	for _, ss := range stores {
 		r, err := ss.LookupReaders(ctx, symbolName)
 		if err == nil {
@@ -1690,6 +1808,7 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 				})
 			}
 		}
+
 		w, err := ss.LookupWriters(ctx, symbolName)
 		if err == nil {
 			for _, ref := range w {
@@ -1707,6 +1826,7 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 	}
 
 	var data any
+
 	if compact {
 		rc := make([]RefUsageCompact, 0, len(readers))
 		for _, usage := range readers {
@@ -1719,6 +1839,7 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 				},
 			})
 		}
+
 		wc := make([]RefUsageCompact, 0, len(writers))
 		for _, usage := range writers {
 			wc = append(wc, RefUsageCompact{
@@ -1730,6 +1851,7 @@ func (s *Server) handleRefsGraph(ctx context.Context, request mcp.CallToolReques
 				},
 			})
 		}
+
 		data = map[string]any{
 			"query":   symbolName,
 			"kind":    "property",
@@ -1781,6 +1903,7 @@ func (s *Server) handleRefsByKind(ctx context.Context, request mcp.CallToolReque
 			return mcp.NewToolResultError(fmt.Sprintf("failed to load workspace symbol stores: %v", loadErr)), nil
 		}
 		defer trace.CloseSymbolStores(stores)
+
 		return s.handleRefsFromStores(ctx, symbolName, kind, compact, format, stores)
 	}
 
@@ -1789,6 +1912,7 @@ func (s *Server) handleRefsByKind(ctx context.Context, request mcp.CallToolReque
 	if projectRootToUse == "" {
 		return mcp.NewToolResultError("refs requires a project context; use --workspace parameter, start mcp-serve from a project directory, or pass root"), nil
 	}
+
 	if _, cfgErr := loadProjectConfig(projectRootToUse); cfgErr != nil {
 		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
@@ -1811,15 +1935,19 @@ func (s *Server) handleRefsFromStores(ctx context.Context, symbolName string, ki
 	usages := make([]RefUsage, 0)
 
 	for _, ss := range stores {
-		var refs []trace.Reference
-		var err error
+		var (
+			refs []trace.Reference
+			err  error
+		)
 		if kind == trace.RefKindWrite {
 			refs, err = ss.LookupWriters(ctx, symbolName)
 		} else {
 			refs, err = ss.LookupReaders(ctx, symbolName)
 		}
+
 		if err != nil {
 			log.Printf("Warning: failed to lookup refs of %q: %v", symbolName, err)
+
 			continue
 		}
 
@@ -1842,12 +1970,14 @@ func (s *Server) handleRefsFromStores(ctx context.Context, symbolName string, ki
 	}
 
 	var data any
+
 	if compact {
 		result := map[string]any{
 			"query": symbolName,
 			"kind":  "property",
 			"mode":  "fast",
 		}
+
 		comp := make([]RefUsageCompact, 0, len(usages))
 		for _, usage := range usages {
 			comp = append(comp, RefUsageCompact{
@@ -1859,6 +1989,7 @@ func (s *Server) handleRefsFromStores(ctx context.Context, symbolName string, ki
 				},
 			})
 		}
+
 		result[label] = comp
 		data = result
 	} else {
@@ -1915,9 +2046,11 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to load workspace config: %v", err)), nil
 		}
+
 		if wsCfg == nil {
 			return mcp.NewToolResultError("no workspaces configured"), nil
 		}
+
 		ws, err := wsCfg.GetWorkspace(workspace)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("workspace not found: %v", err)), nil
@@ -1935,14 +2068,17 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 				Name: p.Name,
 				Path: p.Path,
 			}
+
 			ss := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(p.Path))
 			if loadErr := ss.Load(ctx); loadErr == nil {
 				if symbolStats, statsErr := ss.GetStats(ctx); statsErr == nil && symbolStats.TotalSymbols > 0 {
 					ps.SymbolsReady = true
 					ps.TotalSymbols = symbolStats.TotalSymbols
 				}
+
 				ss.Close()
 			}
+
 			wsStatus.Projects = append(wsStatus.Projects, ps)
 		}
 
@@ -1950,6 +2086,7 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to encode status: %v", err)), nil
 		}
+
 		return mcp.NewToolResultText(output), nil
 	}
 
@@ -1972,9 +2109,11 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 	} else {
 		st, err = s.createStore(ctx, cfg)
 	}
+
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to initialize store: %v", err)), nil
 	}
+
 	defer st.Close()
 
 	// Get stats
@@ -1986,10 +2125,12 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 	// Check symbol index
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRootToUse))
 	symbolsReady := false
+
 	if err := symbolStore.Load(ctx); err == nil {
 		if symbolStats, err := symbolStore.GetStats(ctx); err == nil && symbolStats.TotalSymbols > 0 {
 			symbolsReady = true
 		}
+
 		symbolStore.Close()
 	}
 
@@ -1997,6 +2138,7 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 	if !stats.LastUpdated.IsZero() {
 		lastUpdated = stats.LastUpdated.Format("2006-01-02 15:04:05")
 	}
+
 	status := IndexStatus{
 		TotalFiles:   stats.TotalFiles,
 		TotalChunks:  stats.TotalChunks,
@@ -2012,11 +2154,13 @@ func (s *Server) handleIndexStatus(ctx context.Context, request mcp.CallToolRequ
 	if rpgErr != nil && !errors.Is(rpgErr, rpg.ErrRPGIndexOutdated) {
 		log.Printf("Warning: failed to load RPG status: %v", rpgErr)
 	}
+
 	if rpgSt != nil {
 		status.RPGEnabled = true
 		rpgStats := rpgSt.GetGraph().Stats()
 		status.RPGNodes = rpgStats.TotalNodes
 		status.RPGEdges = rpgStats.TotalEdges
+
 		rpgSt.Close()
 	}
 
@@ -2042,6 +2186,7 @@ func (s *Server) handleListWorkspaces(ctx context.Context, request mcp.CallToolR
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load workspace configuration: %v", err)), nil
 	}
+
 	if wsConfig == nil {
 		return mcp.NewToolResultText("[]"), nil
 	}
@@ -2052,7 +2197,7 @@ func (s *Server) handleListWorkspaces(ctx context.Context, request mcp.CallToolR
 	}
 
 	names := wsConfig.ListWorkspaces()
-	sort.Strings(names)
+	slices.Sort(names)
 
 	workspaces := make([]WorkspaceInfo, 0, len(names))
 	for _, name := range names {
@@ -2125,10 +2270,12 @@ func (s *Server) createStore(ctx context.Context, cfg *config.Config) (store.Vec
 	switch cfg.Store.Backend {
 	case "gob":
 		indexPath := config.GetIndexPath(s.projectRoot)
+
 		gobStore := store.NewGOBStore(indexPath)
 		if err := gobStore.Load(ctx); err != nil {
 			return nil, fmt.Errorf("failed to load index: %w", err)
 		}
+
 		return gobStore, nil
 	case "postgres":
 		return store.NewPostgresStore(ctx, cfg.Store.Postgres.DSN, s.projectRoot, cfg.Embedder.GetDimensions(), cfg.Embedder.CacheNamespace())
@@ -2137,7 +2284,9 @@ func (s *Server) createStore(ctx context.Context, cfg *config.Config) (store.Vec
 		if collectionName == "" {
 			collectionName = store.SanitizeCollectionName(s.projectRoot)
 		}
+
 		namespace := store.QdrantProjectNamespace(cfg.Store.Qdrant.Collection, s.projectRoot)
+
 		return store.NewQdrantStoreWithNamespace(ctx, cfg.Store.Qdrant.Endpoint, cfg.Store.Qdrant.Port, cfg.Store.Qdrant.UseTLS, collectionName, cfg.Store.Qdrant.APIKey, cfg.Embedder.GetDimensions(), namespace, true)
 	default:
 		return nil, fmt.Errorf("unknown storage backend: %s", cfg.Store.Backend)
@@ -2151,10 +2300,12 @@ func (s *Server) createStoreForRoot(ctx context.Context, cfg *config.Config, pro
 	switch cfg.Store.Backend {
 	case "gob":
 		indexPath := config.GetIndexPath(projectRoot)
+
 		gobStore := store.NewGOBStore(indexPath)
 		if err := gobStore.Load(ctx); err != nil {
 			return nil, fmt.Errorf("failed to load index: %w", err)
 		}
+
 		return gobStore, nil
 	case "postgres":
 		return store.NewPostgresStore(ctx, cfg.Store.Postgres.DSN, projectRoot, cfg.Embedder.GetDimensions(), cfg.Embedder.CacheNamespace())
@@ -2163,7 +2314,9 @@ func (s *Server) createStoreForRoot(ctx context.Context, cfg *config.Config, pro
 		if collectionName == "" {
 			collectionName = store.SanitizeCollectionName(projectRoot)
 		}
+
 		namespace := store.QdrantProjectNamespace(cfg.Store.Qdrant.Collection, projectRoot)
+
 		return store.NewQdrantStoreWithNamespace(ctx, cfg.Store.Qdrant.Endpoint, cfg.Store.Qdrant.Port, cfg.Store.Qdrant.UseTLS, collectionName, cfg.Store.Qdrant.APIKey, cfg.Embedder.GetDimensions(), namespace, true)
 	default:
 		return nil, fmt.Errorf("unknown storage backend: %s", cfg.Store.Backend)
@@ -2180,23 +2333,29 @@ func (s *Server) resolveProjectContext(request mcp.CallToolRequest, workspacePar
 	if workspaceParam == "" && s.workspaceName != "" && rootParam == "" {
 		workspaceParam = s.workspaceName
 	}
+
 	if rootParam == "" {
 		return workspaceParam, "", nil
 	}
+
 	if workspaceParam != "" {
-		return "", "", fmt.Errorf("cannot specify both workspace and root parameters")
+		return "", "", errors.New("cannot specify both workspace and root parameters")
 	}
+
 	abs, err := filepath.Abs(rootParam)
 	if err != nil {
-		return "", "", fmt.Errorf("invalid root parameter: %v", err)
+		return "", "", fmt.Errorf("invalid root parameter: %w", err)
 	}
+
 	info, err := os.Stat(abs)
 	if err != nil {
 		return "", "", fmt.Errorf("root parameter does not exist: %s", abs)
 	}
+
 	if !info.IsDir() {
 		return "", "", fmt.Errorf("root parameter must be a directory: %s", abs)
 	}
+
 	return "", abs, nil
 }
 
@@ -2206,6 +2365,7 @@ func effectiveProjectRoot(serverRoot, rootOverride string) string {
 	if rootOverride != "" {
 		return rootOverride
 	}
+
 	return serverRoot
 }
 
@@ -2220,10 +2380,12 @@ func loadProjectConfig(projectRoot string) (*config.Config, error) {
 	if !config.Exists(projectRoot) {
 		return nil, nil
 	}
+
 	cfg, err := config.Load(projectRoot)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load configuration: %v", err)
+		return nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
+
 	return cfg, nil
 }
 
@@ -2237,44 +2399,46 @@ func (s *Server) Serve() error {
 
 	// Start listening with fixed stdout
 	ctx := context.Background()
+
 	return stdioServer.Listen(ctx, os.Stdin, fixedStdout)
 }
 
-// titleFixWriter wraps io.Writer to fix tool titles in responses
+// titleFixWriter wraps io.Writer to fix tool titles in responses.
 type titleFixWriter struct {
 	Writer io.Writer
 }
 
 func (w *titleFixWriter) Write(p []byte) (n int, err error) {
 	// Try to parse as JSON
-	var data map[string]interface{}
+	var data map[string]any
 	if err2 := json.Unmarshal(p, &data); err2 != nil {
 		// Not valid JSON, write as-is
 		return w.Writer.Write(p)
 	}
 
 	// Check if this is a tools/list response
-	if result, ok := data["result"].(map[string]interface{}); ok {
-		if tools, ok := result["tools"].([]interface{}); ok {
+	if result, ok := data["result"].(map[string]any); ok {
+		if tools, ok := result["tools"].([]any); ok {
 			// Fix each tool
 			for _, toolIf := range tools {
-				tool, ok := toolIf.(map[string]interface{})
+				tool, ok := toolIf.(map[string]any)
 				if !ok {
 					continue
 				}
 
 				// 1. Move title from annotations to root
-				if annotations, ok := tool["annotations"].(map[string]interface{}); ok {
+				if annotations, ok := tool["annotations"].(map[string]any); ok {
 					if title, ok := annotations["title"].(string); ok {
 						tool["title"] = title
+
 						delete(annotations, "title")
 					}
 				}
 
 				// 2. Add $schema to inputSchema (required by Windsurf)
-				if inputSchema, ok := tool["inputSchema"].(map[string]interface{}); ok {
+				if inputSchema, ok := tool["inputSchema"].(map[string]any); ok {
 					if _, hasSchema := inputSchema["$schema"]; !hasSchema {
-						inputSchema["$schema"] = "http://json-schema.org/draft-07/schema#"
+						inputSchema["$schema"] = "http://json-schema.org/draft-07/schema#" //nolint:revive // unsecure-url-scheme: an identifier, nothing is fetched from it
 					}
 				}
 			}
@@ -2282,6 +2446,7 @@ func (w *titleFixWriter) Write(p []byte) (n int, err error) {
 			// Marshal back and write with newline
 			fixed, _ := json.Marshal(data)
 			fixed = append(fixed, '\n')
+
 			return w.Writer.Write(fixed)
 		}
 	}
@@ -2295,15 +2460,18 @@ func formatBytes(b int64) string {
 	if b == 0 {
 		return "N/A"
 	}
+
 	const unit = 1024
 	if b < unit {
 		return fmt.Sprintf("%d B", b)
 	}
+
 	div, exp := int64(unit), 0
 	for n := b / unit; n >= unit; n /= unit {
 		div *= unit
 		exp++
 	}
+
 	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
@@ -2317,6 +2485,7 @@ func (s *Server) rpgProjectRoot(request mcp.CallToolRequest) (string, error) {
 	if workspaceName == "" {
 		workspaceName = s.workspaceName
 	}
+
 	if workspaceName == "" {
 		return s.projectRoot, nil
 	}
@@ -2325,9 +2494,11 @@ func (s *Server) rpgProjectRoot(request mcp.CallToolRequest) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if wsCfg == nil {
-		return "", fmt.Errorf("no workspaces configured")
+		return "", errors.New("no workspaces configured")
 	}
+
 	ws, err := wsCfg.GetWorkspace(workspaceName)
 	if err != nil {
 		return "", fmt.Errorf("workspace not found: %w", err)
@@ -2338,13 +2509,16 @@ func (s *Server) rpgProjectRoot(request mcp.CallToolRequest) (string, error) {
 		if len(ws.Projects) == 1 {
 			return ws.Projects[0].Path, nil
 		}
+
 		return "", fmt.Errorf("RPG graphs are per project: set project to one of: %s", strings.Join(listWorkspaceProjectNames(ws.Projects), ", "))
 	}
+
 	for _, p := range ws.Projects {
 		if p.Name == projectName {
 			return p.Path, nil
 		}
 	}
+
 	return "", fmt.Errorf("project %q not found in workspace %q (projects: %s)", projectName, ws.Name, strings.Join(listWorkspaceProjectNames(ws.Projects), ", "))
 }
 
@@ -2354,26 +2528,34 @@ func (s *Server) tryLoadRPGForRoot(ctx context.Context, projectRoot string) (rpg
 	if projectRoot == "" {
 		return nil, nil, nil
 	}
+
 	cfg, err := config.Load(projectRoot)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to load config: %w", err)
 	}
+
 	if !cfg.RPG.Enabled {
 		return nil, nil, nil
 	}
+
 	rpgStore := rpg.NewGOBRPGStore(config.GetRPGIndexPath(projectRoot))
 	if err := rpgStore.Load(ctx); err != nil {
 		if errors.Is(err, rpg.ErrRPGIndexOutdated) {
 			return nil, nil, rpg.ErrRPGIndexOutdated
 		}
+
 		return nil, nil, fmt.Errorf("failed to load RPG store: %w", err)
 	}
+
 	graph := rpgStore.GetGraph()
 	if graph.Stats().TotalNodes == 0 {
 		rpgStore.Close()
+
 		return nil, nil, nil
 	}
+
 	qe := rpg.NewQueryEngine(graph)
+
 	return rpgStore, qe, nil
 }
 
@@ -2399,23 +2581,28 @@ func (s *Server) handleRPGSearch(ctx context.Context, request mcp.CallToolReques
 	if rootErr != nil {
 		return mcp.NewToolResultError(rootErr.Error()), nil
 	}
+
 	rpgSt, qe, loadErr := s.tryLoadRPGForRoot(ctx, rpgRoot)
 	if errors.Is(loadErr, rpg.ErrRPGIndexOutdated) {
 		return mcp.NewToolResultError("RPG index is outdated; run 'grepai watch' to rebuild"), nil
 	}
+
 	if loadErr != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load RPG: %v", loadErr)), nil
 	}
+
 	if rpgSt == nil {
 		return mcp.NewToolResultError("RPG is not enabled or index is empty"), nil
 	}
+
 	defer rpgSt.Close()
 
 	// Parse kinds
 	var kinds []rpg.NodeKind
+
 	if kindsStr != "" {
-		kindParts := strings.Split(kindsStr, ",")
-		for _, k := range kindParts {
+		kindParts := strings.SplitSeq(kindsStr, ",")
+		for k := range kindParts {
 			k = strings.TrimSpace(k)
 			switch k {
 			case "area":
@@ -2431,7 +2618,7 @@ func (s *Server) handleRPGSearch(ctx context.Context, request mcp.CallToolReques
 			case "chunk":
 				kinds = append(kinds, rpg.KindChunk)
 			default:
-				return mcp.NewToolResultError(fmt.Sprintf("invalid kind: %s", k)), nil
+				return mcp.NewToolResultError("invalid kind: " + k), nil
 			}
 		}
 	}
@@ -2478,16 +2665,20 @@ func (s *Server) handleRPGFetch(ctx context.Context, request mcp.CallToolRequest
 	if rootErr != nil {
 		return mcp.NewToolResultError(rootErr.Error()), nil
 	}
+
 	rpgSt, qe, loadErr := s.tryLoadRPGForRoot(ctx, rpgRoot)
 	if errors.Is(loadErr, rpg.ErrRPGIndexOutdated) {
 		return mcp.NewToolResultError("RPG index is outdated; run 'grepai watch' to rebuild"), nil
 	}
+
 	if loadErr != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load RPG: %v", loadErr)), nil
 	}
+
 	if rpgSt == nil {
 		return mcp.NewToolResultError("RPG is not enabled or index is empty"), nil
 	}
+
 	defer rpgSt.Close()
 
 	// Fetch node
@@ -2497,7 +2688,7 @@ func (s *Server) handleRPGFetch(ctx context.Context, request mcp.CallToolRequest
 	}
 
 	if result == nil {
-		return mcp.NewToolResultError(fmt.Sprintf("node not found: %s", nodeID)), nil
+		return mcp.NewToolResultError("node not found: " + nodeID), nil
 	}
 
 	// Encode output
@@ -2537,23 +2728,28 @@ func (s *Server) handleRPGExplore(ctx context.Context, request mcp.CallToolReque
 	if rootErr != nil {
 		return mcp.NewToolResultError(rootErr.Error()), nil
 	}
+
 	rpgSt, qe, loadErr := s.tryLoadRPGForRoot(ctx, rpgRoot)
 	if errors.Is(loadErr, rpg.ErrRPGIndexOutdated) {
 		return mcp.NewToolResultError("RPG index is outdated; run 'grepai watch' to rebuild"), nil
 	}
+
 	if loadErr != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to load RPG: %v", loadErr)), nil
 	}
+
 	if rpgSt == nil {
 		return mcp.NewToolResultError("RPG is not enabled or index is empty"), nil
 	}
+
 	defer rpgSt.Close()
 
 	// Parse edge types
 	var edgeTypes []rpg.EdgeType
+
 	if edgeTypesStr != "" {
-		edgeParts := strings.Split(edgeTypesStr, ",")
-		for _, et := range edgeParts {
+		edgeParts := strings.SplitSeq(edgeTypesStr, ",")
+		for et := range edgeParts {
 			et = strings.TrimSpace(et)
 			switch et {
 			case "feature_parent":
@@ -2569,7 +2765,7 @@ func (s *Server) handleRPGExplore(ctx context.Context, request mcp.CallToolReque
 			case "semantic_sim":
 				edgeTypes = append(edgeTypes, rpg.EdgeSemanticSim)
 			default:
-				return mcp.NewToolResultError(fmt.Sprintf("invalid edge type: %s", et)), nil
+				return mcp.NewToolResultError("invalid edge type: " + et), nil
 			}
 		}
 	}
@@ -2590,7 +2786,7 @@ func (s *Server) handleRPGExplore(ctx context.Context, request mcp.CallToolReque
 	}
 
 	if result == nil {
-		return mcp.NewToolResultError(fmt.Sprintf("start node not found: %s", startNodeID)), nil
+		return mcp.NewToolResultError("start node not found: " + startNodeID), nil
 	}
 
 	// Encode output
@@ -2607,9 +2803,11 @@ func mcpOutputMode(compact bool, format string) stats.OutputMode {
 	if compact {
 		return stats.Compact
 	}
+
 	if format == "toon" {
 		return stats.Toon
 	}
+
 	return stats.Full
 }
 
@@ -2618,6 +2816,7 @@ func (s *Server) recordMCPStats(commandType, outputMode string, resultCount int,
 	if s.recorder == nil {
 		return
 	}
+
 	entry := stats.Entry{
 		Timestamp:    time.Now().UTC().Format(time.RFC3339),
 		CommandType:  commandType,
@@ -2626,9 +2825,11 @@ func (s *Server) recordMCPStats(commandType, outputMode string, resultCount int,
 		OutputTokens: embedder.EstimateTokens(outputStr),
 		GrepTokens:   stats.GrepEquivalentTokens(resultCount),
 	}
+
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		defer cancel()
+
 		_ = s.recorder.Record(ctx, entry)
 	}()
 }
@@ -2639,6 +2840,7 @@ func (s *Server) handleStats(ctx context.Context, request mcp.CallToolRequest) (
 	limit := request.GetInt("limit", 30)
 
 	statsFilePath := stats.StatsPath(s.projectRoot)
+
 	entries, readErr := stats.ReadAll(statsFilePath)
 	if readErr != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to read stats: %v", readErr)), nil
@@ -2648,6 +2850,7 @@ func (s *Server) handleStats(ctx context.Context, request mcp.CallToolRequest) (
 	if cfgErr != nil {
 		return mcp.NewToolResultError(cfgErr.Error()), nil
 	}
+
 	provider := ""
 	if cfg != nil {
 		provider = cfg.Embedder.Provider
@@ -2660,6 +2863,7 @@ func (s *Server) handleStats(ctx context.Context, request mcp.CallToolRequest) (
 		if encErr != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to encode stats: %v", encErr)), nil
 		}
+
 		return mcp.NewToolResultText(output), nil
 	}
 
@@ -2680,5 +2884,6 @@ func (s *Server) handleStats(ctx context.Context, request mcp.CallToolRequest) (
 	if encErr != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to encode stats: %v", encErr)), nil
 	}
+
 	return mcp.NewToolResultText(output), nil
 }
