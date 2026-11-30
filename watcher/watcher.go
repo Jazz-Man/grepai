@@ -92,6 +92,7 @@ func NewWatcher(root string, ignore *indexer.IgnoreMatcher, debounceMs int) (*Wa
 	w.relPath = filepath.Rel
 	w.backendEvents = fsw.Events
 	w.backendErrors = fsw.Errors
+
 	return w, nil
 }
 
@@ -100,6 +101,7 @@ func NewWatcher(root string, ignore *indexer.IgnoreMatcher, debounceMs int) (*Wa
 // before Start.
 func (w *Watcher) WithSupportedExtensions(isSupported func(ext string) bool) *Watcher {
 	w.isSupported = isSupported
+
 	return w
 }
 
@@ -107,6 +109,7 @@ func (w *Watcher) Start(ctx context.Context) error {
 	// Add root directory and all subdirectories
 	if err := w.addRecursive(w.root, true, nil); err != nil {
 		w.Abort()
+
 		return err
 	}
 
@@ -130,15 +133,19 @@ func (w *Watcher) Errors() <-chan error {
 func (w *Watcher) Ready(publish func() error) error {
 	w.stateMu.Lock()
 	defer w.stateMu.Unlock()
+
 	if w.fatalErr != nil {
 		return w.fatalErr
 	}
+
 	if w.ownerStopped {
 		return errWatcherStopped
 	}
+
 	if publish == nil {
 		return nil
 	}
+
 	return publish()
 }
 
@@ -147,6 +154,7 @@ func (w *Watcher) Close() error {
 		w.Abort()
 		w.closeErr = w.watcher.Close()
 	})
+
 	return w.closeErr
 }
 
@@ -192,6 +200,7 @@ func (w *Watcher) addRecursive(root string, rootRequired bool, onFile func(relPa
 			if os.IsNotExist(err) && (!rootRequired || path != root) {
 				return nil
 			}
+
 			return &RegistrationError{Operation: "walk watch tree", Path: path, Cause: err}
 		}
 
@@ -199,6 +208,7 @@ func (w *Watcher) addRecursive(root string, rootRequired bool, onFile func(relPa
 		if err != nil {
 			return &RegistrationError{Operation: "resolve watch path", Path: path, Cause: err}
 		}
+
 		relPath = filepath.ToSlash(relPath)
 
 		// Handle directories: use ShouldSkipDir to respect .grepaiignore negations
@@ -212,12 +222,15 @@ func (w *Watcher) addRecursive(root string, rootRequired bool, onFile func(relPa
 					if os.IsNotExist(err) && (!rootRequired || path != root) {
 						return nil
 					}
+
 					return &RegistrationError{Operation: "add watch", Path: path, Cause: err}
 				}
+
 				w.watchedDirsMu.Lock()
 				w.watchedDirs[relPath] = true
 				w.watchedDirsMu.Unlock()
 			}
+
 			return nil
 		}
 
@@ -225,9 +238,11 @@ func (w *Watcher) addRecursive(root string, rootRequired bool, onFile func(relPa
 		if w.ignore.ShouldIgnore(relPath) {
 			return nil
 		}
+
 		if onFile != nil && w.isSupported(strings.ToLower(filepath.Ext(relPath))) {
 			onFile(relPath)
 		}
+
 		return nil
 	})
 }
@@ -237,14 +252,17 @@ func (w *Watcher) addRecursive(root string, rootRequired bool, onFile func(relPa
 func (w *Watcher) forgetWatchedDir(relPath string) bool {
 	w.watchedDirsMu.Lock()
 	defer w.watchedDirsMu.Unlock()
+
 	if relPath == "" || relPath == "." || !w.watchedDirs[relPath] {
 		return false
 	}
+
 	prefix := relPath + "/"
 	for dir := range w.watchedDirs {
 		if dir == relPath || strings.HasPrefix(dir, prefix) {
 			delete(w.watchedDirs, dir)
 		}
 	}
+
 	return true
 }

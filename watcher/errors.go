@@ -22,6 +22,7 @@ func (e *RegistrationError) Error() string {
 	if hint := inotifyLimitHint(e.Cause); hint != "" {
 		return fmt.Sprintf("%s %q: %s: %v", e.Operation, e.Path, hint, e.Cause)
 	}
+
 	return fmt.Sprintf("%s %q: %v", e.Operation, e.Path, e.Cause)
 }
 
@@ -38,9 +39,11 @@ func (e *FatalError) Error() string {
 	if hint := inotifyLimitHint(e.Cause); hint != "" {
 		return fmt.Sprintf("%s %q: %s: %v", e.Operation, e.Path, hint, e.Cause)
 	}
+
 	if e.Path == "" {
 		return fmt.Sprintf("%s: %v", e.Operation, e.Cause)
 	}
+
 	return fmt.Sprintf("%s %q: %v", e.Operation, e.Path, e.Cause)
 }
 

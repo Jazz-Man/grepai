@@ -12,6 +12,7 @@ import (
 
 func (w *Watcher) processEvents(ctx context.Context) {
 	defer close(w.processingDone)
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -23,10 +24,13 @@ func (w *Watcher) processEvents(ctx context.Context) {
 				if ctx.Err() == nil && !w.stopped() {
 					w.publishFatal(&FatalError{Operation: "filesystem event channel closed", Path: w.root, Cause: errBackendClosed})
 				}
+
 				return
 			}
+
 			if err := w.handleEvent(event); err != nil {
 				w.publishFatal(err)
+
 				return
 			}
 		case err, ok := <-w.backendErrors:
@@ -34,9 +38,12 @@ func (w *Watcher) processEvents(ctx context.Context) {
 				if ctx.Err() == nil && !w.stopped() {
 					w.publishFatal(&FatalError{Operation: "filesystem error channel closed", Path: w.root, Cause: errBackendClosed})
 				}
+
 				return
 			}
+
 			w.publishFatal(&FatalError{Operation: "process filesystem events", Path: w.root, Cause: err})
+
 			return
 		}
 	}
@@ -47,8 +54,10 @@ func (w *Watcher) publishFatal(err error) {
 		w.stateMu.Lock()
 		if w.ownerStopped {
 			w.stateMu.Unlock()
+
 			return
 		}
+
 		w.fatalErr = err
 		select {
 		case w.errors <- err:
@@ -85,7 +94,9 @@ func (w *Watcher) handleEvent(event fsnotify.Event) error {
 		if event.Has(fsnotify.Rename) {
 			evType = EventRename
 		}
+
 		w.debounceEvent(FileEvent{Type: evType, Path: relPath, Dir: true})
+
 		return nil
 	}
 
@@ -95,8 +106,10 @@ func (w *Watcher) handleEvent(event fsnotify.Event) error {
 			if os.IsNotExist(err) {
 				return nil
 			}
+
 			return &FatalError{Operation: "stat created path", Path: event.Name, Cause: err}
 		}
+
 		if info.IsDir() {
 			// Watch the new directory and index the files it already holds:
 			// a folder moved into the project brings files that produce no
@@ -106,6 +119,7 @@ func (w *Watcher) handleEvent(event fsnotify.Event) error {
 			}); err != nil {
 				return &FatalError{Operation: "register new directory", Path: event.Name, Cause: err}
 			}
+
 			return nil
 		}
 	}
@@ -116,6 +130,7 @@ func (w *Watcher) handleEvent(event fsnotify.Event) error {
 	}
 
 	var evType EventType
+
 	switch {
 	case event.Has(fsnotify.Create):
 		evType = EventCreate
@@ -128,23 +143,29 @@ func (w *Watcher) handleEvent(event fsnotify.Event) error {
 	default:
 		return nil
 	}
+
 	w.debounceEvent(FileEvent{Type: evType, Path: relPath})
+
 	return nil
 }
 
 func (w *Watcher) debounceEvent(event FileEvent) {
 	w.pendingMu.Lock()
 	defer w.pendingMu.Unlock()
+
 	if w.stopped() {
 		return
 	}
+
 	existing, exists := w.pending[event.Path]
 	if !exists || existing.Type != EventDelete || event.Type == EventDelete {
 		w.pending[event.Path] = event
 	}
+
 	if w.timer != nil {
 		w.timer.Stop()
 	}
+
 	w.timer = time.AfterFunc(time.Duration(w.debounceMs)*time.Millisecond, w.flush)
 }
 
@@ -153,10 +174,12 @@ func (w *Watcher) flush() {
 	defer w.flushMu.Unlock()
 
 	w.pendingMu.Lock()
+
 	events := make([]FileEvent, 0, len(w.pending))
 	for _, event := range w.pending {
 		events = append(events, event)
 	}
+
 	w.pending = make(map[string]FileEvent)
 	w.pendingMu.Unlock()
 

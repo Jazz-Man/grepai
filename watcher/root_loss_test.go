@@ -18,6 +18,7 @@ func TestHandleEventReturnsFatalWhenWatchedRootIsLost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given
 			root := t.TempDir()
+
 			w := newTestWatcher(t, root)
 			defer w.Close()
 
@@ -29,9 +30,11 @@ func TestHandleEventReturnsFatalWhenWatchedRootIsLost(t *testing.T) {
 			if !errors.As(err, &fatalErr) {
 				t.Fatalf("handleEvent() error = %T %v, want FatalError for watched root loss", err, err)
 			}
+
 			if !errors.Is(err, errWatchRootLost) {
 				t.Fatalf("handleEvent() error = %v, want watched-root-loss cause", err)
 			}
+
 			if fatalErr.Path != root {
 				t.Fatalf("FatalError.Path = %q, want %q", fatalErr.Path, root)
 			}
