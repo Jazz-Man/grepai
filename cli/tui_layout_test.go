@@ -17,21 +17,23 @@ func stripANSI(s string) string {
 }
 
 func hasLineContainingBoth(s, a, b string) bool {
-	for _, line := range strings.Split(stripANSI(s), "\n") {
+	for line := range strings.SplitSeq(stripANSI(s), "\n") {
 		if strings.Contains(line, a) && strings.Contains(line, b) {
 			return true
 		}
 	}
+
 	return false
 }
 
 func maxLineLen(s string) int {
 	maxLen := 0
-	for _, line := range strings.Split(stripANSI(s), "\n") {
+	for line := range strings.SplitSeq(stripANSI(s), "\n") {
 		if width := lipgloss.Width(line); width > maxLen {
 			maxLen = width
 		}
 	}
+
 	return maxLen
 }
 
@@ -75,10 +77,12 @@ func TestTraceUIFallsBackToSingleColumnOnNarrowWidth(t *testing.T) {
 
 func TestWorkspaceStatusUIFallsBackToSingleColumnOnNarrowWidth(t *testing.T) {
 	cfg := config.DefaultWorkspaceConfig()
+
 	ws, err := buildWorkspaceFromFlags("demo", "qdrant", "ollama", "", "", "", "", 0, "", true)
 	if err != nil {
 		t.Fatalf("buildWorkspaceFromFlags() failed: %v", err)
 	}
+
 	if err := cfg.AddWorkspace(*ws); err != nil {
 		t.Fatalf("AddWorkspace() failed: %v", err)
 	}
