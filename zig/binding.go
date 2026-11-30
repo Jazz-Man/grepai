@@ -1,7 +1,9 @@
 package zig
 
-//#include "tree_sitter/parser.h"
-//TSLanguage *tree_sitter_zig();
+/*
+#include "tree_sitter/parser.h"
+TSLanguage *tree_sitter_zig();
+*/
 import "C"
 import (
 	"unsafe"
@@ -16,5 +18,6 @@ import (
 // past ABI 14 without also upgrading the runtime.
 func GetLanguage() *sitter.Language {
 	ptr := unsafe.Pointer(C.tree_sitter_zig())
+
 	return sitter.NewLanguage(ptr)
 }
