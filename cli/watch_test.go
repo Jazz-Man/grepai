@@ -16,6 +16,8 @@ import (
 )
 
 func skipIfWindows(t *testing.T) {
+	t.Helper()
+
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping on Windows: cannot delete locked files")
 	}
@@ -42,7 +44,11 @@ func TestShowWatchStatus_Running(t *testing.T) {
 	if err := daemon.WritePIDFile(logDir); err != nil {
 		t.Fatalf("WritePIDFile() failed: %v", err)
 	}
-	defer daemon.RemovePIDFile(logDir)
+	defer func() {
+		if err := daemon.RemovePIDFile(logDir); err != nil {
+			t.Errorf("RemovePIDFile() failed: %v", err)
+		}
+	}()
 
 	// Status with running process
 	err := showWatchStatus(logDir, "")
@@ -76,6 +82,7 @@ func TestShowWatchStatus_StalePID(t *testing.T) {
 
 func TestShowWatchStatus_WorktreeNotRunning(t *testing.T) {
 	logDir := t.TempDir()
+
 	err := showWatchStatus(logDir, "wt-1")
 	if err != nil {
 		t.Fatalf("showWatchStatus() failed: %v", err)
@@ -87,6 +94,7 @@ func TestShowWatchStatus_WorktreeRunning(t *testing.T) {
 	worktreeID := "wt-2"
 
 	pidPath := daemon.GetWorktreePIDFile(logDir, worktreeID)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write worktree PID file: %v", err)
@@ -133,6 +141,7 @@ func TestStopWatchDaemon_StalePID(t *testing.T) {
 
 func TestStopWatchDaemon_WorktreeNotRunning(t *testing.T) {
 	logDir := t.TempDir()
+
 	_, err := stopWatchDaemon(logDir, "wt-3")
 	if err != nil {
 		t.Fatalf("stopWatchDaemon() failed: %v", err)
@@ -147,7 +156,11 @@ func TestStartBackgroundWatch_AlreadyRunning(t *testing.T) {
 	if err := daemon.WritePIDFile(logDir); err != nil {
 		t.Fatalf("WritePIDFile() failed: %v", err)
 	}
-	defer daemon.RemovePIDFile(logDir)
+	defer func() {
+		if err := daemon.RemovePIDFile(logDir); err != nil {
+			t.Errorf("RemovePIDFile() failed: %v", err)
+		}
+	}()
 
 	// Try to start background watch (should fail)
 	err := startBackgroundWatch(logDir, "")
@@ -173,6 +186,7 @@ func TestStartBackgroundWatch_CleansStalePID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != 9999999 {
 		t.Fatalf("Expected PID 9999999, got %d", pid)
 	}
@@ -187,12 +201,14 @@ func TestStartBackgroundWatch_WorktreeAlreadyRunning(t *testing.T) {
 	worktreeID := "wt-4"
 
 	pidPath := daemon.GetWorktreePIDFile(logDir, worktreeID)
+
 	content := strconv.Itoa(os.Getpid()) + "\n"
 	if err := os.WriteFile(pidPath, []byte(content), 0644); err != nil {
 		t.Fatalf("failed to write worktree PID file: %v", err)
 	}
 
 	originalWatchLogDir := watchLogDir
+
 	watchLogDir = ""
 	defer func() { watchLogDir = originalWatchLogDir }()
 
@@ -200,6 +216,7 @@ func TestStartBackgroundWatch_WorktreeAlreadyRunning(t *testing.T) {
 	if err == nil {
 		t.Fatal("startBackgroundWatch() should have failed when worktree watcher already running")
 	}
+
 	if !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("startBackgroundWatch() error = %q, want message containing %q", err.Error(), "already running")
 	}
@@ -219,7 +236,11 @@ func TestRunWatch_CheckAlreadyRunning(t *testing.T) {
 	if err := daemon.WritePIDFile(logDir); err != nil {
 		t.Fatalf("WritePIDFile() failed: %v", err)
 	}
-	defer daemon.RemovePIDFile(logDir)
+	defer func() {
+		if err := daemon.RemovePIDFile(logDir); err != nil {
+			t.Errorf("RemovePIDFile() failed: %v", err)
+		}
+	}()
 
 	// Try to run watch in foreground (should detect already running)
 	err := runWatch(nil, nil)
@@ -232,16 +253,8 @@ func TestRunWatch_CheckAlreadyRunning(t *testing.T) {
 }
 
 func TestRunWatchStatus_OutsideProjectRoot(t *testing.T) {
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() { _ = os.Chdir(originalWD) }()
-
 	outside := t.TempDir()
-	if err := os.Chdir(outside); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(outside)
 
 	oldBackground := watchBackground
 	oldStatus := watchStatus
@@ -249,6 +262,7 @@ func TestRunWatchStatus_OutsideProjectRoot(t *testing.T) {
 	oldWorkspace := watchWorkspace
 	oldLogDir := watchLogDir
 	oldNoUI := watchNoUI
+
 	defer func() {
 		watchBackground = oldBackground
 		watchStatus = oldStatus
@@ -272,32 +286,29 @@ func TestRunWatchStatus_OutsideProjectRoot(t *testing.T) {
 
 func TestRunWatchStop_UsesHintedLogDirAndClearsHint(t *testing.T) {
 	tmpHome := t.TempDir()
-	cleanupHome := setTestHomeDirCLI(t, tmpHome)
-	defer cleanupHome()
+
+	setTestHomeDirCLI(t, tmpHome)
 
 	projectRoot := t.TempDir()
 	if err := config.DefaultConfig().Save(projectRoot); err != nil {
 		t.Fatalf("Save() failed: %v", err)
 	}
+
 	hintedLogDir := filepath.Join(projectRoot, "custom-logs")
 	if err := saveWatchLogDirHint(projectRoot, hintedLogDir); err != nil {
 		t.Fatalf("saveWatchLogDirHint() failed: %v", err)
 	}
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() { _ = os.Chdir(originalWD) }()
-	if err := os.Chdir(projectRoot); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(projectRoot)
 
 	oldStopRunner := watchStopDaemonRunner
 	defer func() { watchStopDaemonRunner = oldStopRunner }()
+
 	var called []string
+
 	watchStopDaemonRunner = func(logDir, worktreeID string) (bool, error) {
 		called = append(called, filepath.Clean(logDir))
+
 		return filepath.Clean(logDir) == filepath.Clean(hintedLogDir), nil
 	}
 
@@ -307,6 +318,7 @@ func TestRunWatchStop_UsesHintedLogDirAndClearsHint(t *testing.T) {
 	oldWorkspace := watchWorkspace
 	oldLogDir := watchLogDir
 	oldNoUI := watchNoUI
+
 	defer func() {
 		watchBackground = oldBackground
 		watchStatus = oldStatus
@@ -315,6 +327,7 @@ func TestRunWatchStop_UsesHintedLogDirAndClearsHint(t *testing.T) {
 		watchLogDir = oldLogDir
 		watchNoUI = oldNoUI
 	}()
+
 	watchBackground = false
 	watchStatus = false
 	watchStop = true
@@ -325,13 +338,16 @@ func TestRunWatchStop_UsesHintedLogDirAndClearsHint(t *testing.T) {
 	if err := runWatch(nil, nil); err != nil {
 		t.Fatalf("runWatch(--stop) failed: %v", err)
 	}
+
 	if len(called) == 0 || filepath.Clean(called[0]) != filepath.Clean(hintedLogDir) {
 		t.Fatalf("expected hinted log dir to be tried first, got %v", called)
 	}
+
 	hinted, err := readWatchLogDirHint(projectRoot)
 	if err != nil {
 		t.Fatalf("readWatchLogDirHint() failed: %v", err)
 	}
+
 	if hinted != "" {
 		t.Fatalf("expected hint to be cleared after successful stop, got %q", hinted)
 	}
@@ -339,29 +355,24 @@ func TestRunWatchStop_UsesHintedLogDirAndClearsHint(t *testing.T) {
 
 func TestRunWatchStop_DoesNotClearHintWhenNothingStopped(t *testing.T) {
 	tmpHome := t.TempDir()
-	cleanupHome := setTestHomeDirCLI(t, tmpHome)
-	defer cleanupHome()
+
+	setTestHomeDirCLI(t, tmpHome)
 
 	projectRoot := t.TempDir()
 	if err := config.DefaultConfig().Save(projectRoot); err != nil {
 		t.Fatalf("Save() failed: %v", err)
 	}
+
 	hintedLogDir := filepath.Join(projectRoot, "custom-logs")
 	if err := saveWatchLogDirHint(projectRoot, hintedLogDir); err != nil {
 		t.Fatalf("saveWatchLogDirHint() failed: %v", err)
 	}
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() { _ = os.Chdir(originalWD) }()
-	if err := os.Chdir(projectRoot); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(projectRoot)
 
 	oldStopRunner := watchStopDaemonRunner
 	defer func() { watchStopDaemonRunner = oldStopRunner }()
+
 	watchStopDaemonRunner = func(logDir, worktreeID string) (bool, error) {
 		return false, nil
 	}
@@ -372,6 +383,7 @@ func TestRunWatchStop_DoesNotClearHintWhenNothingStopped(t *testing.T) {
 	oldWorkspace := watchWorkspace
 	oldLogDir := watchLogDir
 	oldNoUI := watchNoUI
+
 	defer func() {
 		watchBackground = oldBackground
 		watchStatus = oldStatus
@@ -380,6 +392,7 @@ func TestRunWatchStop_DoesNotClearHintWhenNothingStopped(t *testing.T) {
 		watchLogDir = oldLogDir
 		watchNoUI = oldNoUI
 	}()
+
 	watchBackground = false
 	watchStatus = false
 	watchStop = true
@@ -390,10 +403,12 @@ func TestRunWatchStop_DoesNotClearHintWhenNothingStopped(t *testing.T) {
 	if err := runWatch(nil, nil); err != nil {
 		t.Fatalf("runWatch(--stop) failed: %v", err)
 	}
+
 	hinted, err := readWatchLogDirHint(projectRoot)
 	if err != nil {
 		t.Fatalf("readWatchLogDirHint() failed: %v", err)
 	}
+
 	if filepath.Clean(hinted) != filepath.Clean(hintedLogDir) {
 		t.Fatalf("expected hint to remain when no watcher stopped, got %q", hinted)
 	}
@@ -406,6 +421,7 @@ func TestRunWatch_MultiWorktreeUsesUIForeground(t *testing.T) {
 	oldWorkspace := watchWorkspace
 	oldLogDir := watchLogDir
 	oldNoUI := watchNoUI
+
 	defer func() {
 		watchBackground = oldBackground
 		watchStatus = oldStatus
@@ -419,6 +435,7 @@ func TestRunWatch_MultiWorktreeUsesUIForeground(t *testing.T) {
 	oldSelector := watchUseUISelector
 	oldForeground := watchForegroundRunner
 	oldForegroundUI := watchForegroundUIRunner
+
 	defer func() {
 		watchIsInteractiveTerminal = oldInteractive
 		watchUseUISelector = oldSelector
@@ -472,6 +489,7 @@ func TestPIDFileLifecycleInWatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Errorf("Expected no PID initially, got %d", pid)
 	}
@@ -486,6 +504,7 @@ func TestPIDFileLifecycleInWatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != os.Getpid() {
 		t.Errorf("Expected PID %d, got %d", os.Getpid(), pid)
 	}
@@ -500,6 +519,7 @@ func TestPIDFileLifecycleInWatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadPIDFile() failed: %v", err)
 	}
+
 	if pid != 0 {
 		t.Errorf("Expected no PID after removal, got %d", pid)
 	}
@@ -522,7 +542,11 @@ func TestCustomLogDirectory(t *testing.T) {
 	if err := daemon.WritePIDFile(customDir); err != nil {
 		t.Fatalf("WritePIDFile() to custom dir failed: %v", err)
 	}
-	defer daemon.RemovePIDFile(customDir)
+	defer func() {
+		if err := daemon.RemovePIDFile(customDir); err != nil {
+			t.Errorf("RemovePIDFile() failed: %v", err)
+		}
+	}()
 
 	// Verify PID file exists in custom directory
 	pidPath := filepath.Join(customDir, "grepai-watch.pid")
@@ -535,7 +559,6 @@ func TestStopWatchDaemon_WaitForShutdown(t *testing.T) {
 	// This test verifies the wait logic in stopWatchDaemon
 	// We can't easily test the actual process stopping in a unit test,
 	// but we can verify the logic with a stale PID
-
 	logDir := t.TempDir()
 	pidPath := filepath.Join(logDir, "grepai-watch.pid")
 
@@ -572,12 +595,15 @@ func TestIsTracedLanguage_should_match_known_extensions(t *testing.T) {
 	if !isTracedLanguage(".go", langs) {
 		t.Error("expected .go to be traced")
 	}
+
 	if !isTracedLanguage(".py", langs) {
 		t.Error("expected .py to be traced")
 	}
+
 	if isTracedLanguage(".rs", langs) {
 		t.Error("expected .rs to NOT be traced")
 	}
+
 	if isTracedLanguage("", langs) {
 		t.Error("expected empty string to NOT be traced")
 	}
@@ -587,6 +613,7 @@ func TestIsTracedLanguage_should_return_false_for_empty_list(t *testing.T) {
 	if isTracedLanguage(".go", nil) {
 		t.Error("expected false for nil languages list")
 	}
+
 	if isTracedLanguage(".go", []string{}) {
 		t.Error("expected false for empty languages list")
 	}
@@ -594,6 +621,7 @@ func TestIsTracedLanguage_should_return_false_for_empty_list(t *testing.T) {
 
 func TestStopWorkspaceWatchDaemon_should_handle_not_running(t *testing.T) {
 	logDir := t.TempDir()
+
 	err := stopWorkspaceWatchDaemon(logDir, "test-ws")
 	if err != nil {
 		t.Fatalf("stopWorkspaceWatchDaemon() failed: %v", err)
@@ -602,6 +630,7 @@ func TestStopWorkspaceWatchDaemon_should_handle_not_running(t *testing.T) {
 
 func TestStopWorkspaceWatchDaemon_should_handle_stale_pid(t *testing.T) {
 	logDir := t.TempDir()
+
 	pidPath := daemon.GetWorkspacePIDFile(logDir, "test-ws")
 	if err := os.WriteFile(pidPath, []byte("9999997\n"), 0644); err != nil {
 		t.Fatalf("failed to write PID file: %v", err)
@@ -614,6 +643,7 @@ func TestStopWorkspaceWatchDaemon_should_handle_stale_pid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stopWorkspaceWatchDaemon() failed: %v", err)
 	}
+
 	if elapsed > 5*time.Second {
 		t.Errorf("stopWorkspaceWatchDaemon() took too long: %v", elapsed)
 	}
@@ -631,9 +661,11 @@ func TestWorkspaceWatchEvent_should_carry_project_path(t *testing.T) {
 	if evt.event.Type != watcher.EventCreate {
 		t.Errorf("event type = %v, want EventCreate", evt.event.Type)
 	}
+
 	if evt.event.Path != "src/main.go" {
 		t.Errorf("event path = %q, want %q", evt.event.Path, "src/main.go")
 	}
+
 	if evt.projectPath != "/home/user/projects/myapp" {
 		t.Errorf("project path = %q, want %q", evt.projectPath, "/home/user/projects/myapp")
 	}
