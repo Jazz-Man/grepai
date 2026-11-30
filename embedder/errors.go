@@ -19,6 +19,7 @@ func (e *ContextLengthError) Error() string {
 		return fmt.Sprintf("chunk %d exceeds context limit: ~%d tokens (max %d): %s",
 			e.ChunkIndex, e.EstimatedTokens, e.MaxTokens, e.Message)
 	}
+
 	return fmt.Sprintf("chunk %d exceeds context limit: ~%d tokens: %s",
 		e.ChunkIndex, e.EstimatedTokens, e.Message)
 }
@@ -36,15 +37,16 @@ func NewContextLengthError(chunkIndex, estimatedTokens, maxTokens int, message s
 // IsContextLengthError checks if an error is or wraps a ContextLengthError.
 func IsContextLengthError(err error) bool {
 	var ctxErr *ContextLengthError
+
 	return errors.As(err, &ctxErr)
 }
 
 // AsContextLengthError extracts a ContextLengthError from an error chain.
 // Returns nil if the error is not a ContextLengthError.
 func AsContextLengthError(err error) *ContextLengthError {
-	var ctxErr *ContextLengthError
-	if errors.As(err, &ctxErr) {
+	if ctxErr, ok := errors.AsType[*ContextLengthError](err); ok {
 		return ctxErr
 	}
+
 	return nil
 }

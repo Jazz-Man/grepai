@@ -41,6 +41,7 @@ func parseRetryAfter(value string) time.Duration {
 		if seconds < 0 {
 			return 0
 		}
+
 		return time.Duration(seconds) * time.Second
 	}
 
@@ -51,6 +52,7 @@ func parseRetryAfter(value string) time.Duration {
 		if delay < 0 {
 			return 0
 		}
+
 		return delay
 	}
 
@@ -68,21 +70,21 @@ func parseRateLimitHeaders(header http.Header) RateLimitHeaders {
 	h.RetryAfter = parseRetryAfter(header.Get("Retry-After"))
 
 	// Parse x-ratelimit-remaining-tokens
-	if v := header.Get("x-ratelimit-remaining-tokens"); v != "" {
+	if v := header.Get("X-Ratelimit-Remaining-Tokens"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			h.RemainingTokens = n
 		}
 	}
 
 	// Parse x-ratelimit-remaining-requests
-	if v := header.Get("x-ratelimit-remaining-requests"); v != "" {
+	if v := header.Get("X-Ratelimit-Remaining-Requests"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			h.RemainingRequests = n
 		}
 	}
 
 	// Parse x-ratelimit-reset-tokens (format: "1s", "500ms", "1m30s")
-	if v := header.Get("x-ratelimit-reset-tokens"); v != "" {
+	if v := header.Get("X-Ratelimit-Reset-Tokens"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
 			h.ResetTokens = d
 		}
@@ -120,7 +122,7 @@ type AdaptiveRateLimiter struct {
 }
 
 // NewAdaptiveRateLimiter creates a new AdaptiveRateLimiter with the given maximum parallelism.
-// Default thresholds: reductionThreshold=3, restorationThreshold=10
+// Default thresholds: reductionThreshold=3, restorationThreshold=10.
 func NewAdaptiveRateLimiter(maxWorkers int) *AdaptiveRateLimiter {
 	if maxWorkers < 1 {
 		maxWorkers = 1
@@ -131,7 +133,7 @@ func NewAdaptiveRateLimiter(maxWorkers int) *AdaptiveRateLimiter {
 		reductionThreshold:   3,
 		restorationThreshold: 10,
 	}
-	arl.currentWorkers.Store(int32(maxWorkers)) //nolint:gosec // maxWorkers validated to be small positive int
+	arl.currentWorkers.Store(int32(maxWorkers))
 
 	return arl
 }
@@ -174,14 +176,12 @@ func (arl *AdaptiveRateLimiter) reduceParallelism() bool {
 	if current <= 1 {
 		// Already at minimum
 		arl.rateLimitHits.Store(0)
+
 		return false
 	}
 
 	// Halve parallelism
-	newLevel := current / 2
-	if newLevel < 1 {
-		newLevel = 1
-	}
+	newLevel := max(current/2, 1)
 
 	arl.currentWorkers.Store(int32(newLevel)) //nolint:gosec // newLevel is always small positive (>=1)
 	arl.rateLimitHits.Store(0)
@@ -220,14 +220,12 @@ func (arl *AdaptiveRateLimiter) restoreParallelism() bool {
 	if current >= arl.maxWorkers {
 		// Already at maximum
 		arl.successStreak.Store(0)
+
 		return false
 	}
 
 	// Increment by 1 for gradual restoration
-	newLevel := current + 1
-	if newLevel > arl.maxWorkers {
-		newLevel = arl.maxWorkers
-	}
+	newLevel := min(current+1, arl.maxWorkers)
 
 	arl.currentWorkers.Store(int32(newLevel)) //nolint:gosec // newLevel is always small positive (<=maxWorkers)
 	arl.successStreak.Store(0)
@@ -272,10 +270,12 @@ func NewTokenBucket(tokensPerMinute int64) *TokenBucket {
 func (tb *TokenBucket) TokensAvailable() int64 {
 	tb.maybeResetWindow()
 	used := tb.tokensUsed.Load()
+
 	available := tb.tokensPerMinute - used
 	if available < 0 {
 		return 0
 	}
+
 	return available
 }
 
@@ -283,6 +283,7 @@ func (tb *TokenBucket) TokensAvailable() int64 {
 func (tb *TokenBucket) AddTokens(tokens int64) bool {
 	tb.maybeResetWindow()
 	tb.tokensUsed.Add(tokens)
+
 	return true
 }
 

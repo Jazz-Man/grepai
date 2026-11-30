@@ -203,9 +203,11 @@ func TestNewFromConfig_RequestTimeoutAndMaxRetries(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected *OpenAIEmbedder, got %T", emb)
 	}
+
 	if got := oai.client.Timeout; got != 300*time.Second {
 		t.Errorf("expected HTTP client timeout 5m, got %v", got)
 	}
+
 	if got := oai.retryPolicy.MaxAttempts; got != 9 {
 		t.Errorf("expected MaxAttempts 9, got %d", got)
 	}
@@ -231,9 +233,11 @@ func TestNewFromConfig_TimeoutDefaultsPreserved(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected *OpenAIEmbedder, got %T", emb)
 	}
+
 	if got := oai.client.Timeout; got != 60*time.Second {
 		t.Errorf("expected default 60s timeout to be preserved, got %v", got)
 	}
+
 	if got := oai.retryPolicy.MaxAttempts; got != 5 {
 		t.Errorf("expected default MaxAttempts 5 to be preserved, got %d", got)
 	}
@@ -284,6 +288,7 @@ func TestNewFromConfig_OpenAIBatchLimits(t *testing.T) {
 				MaxBatchSize:   tt.size,
 				MaxBatchTokens: tt.tokens,
 			}}
+
 			emb, err := NewFromConfig(cfg)
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
@@ -294,6 +299,7 @@ func TestNewFromConfig_OpenAIBatchLimits(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected %T to implement BatchLimiter", emb)
 			}
+
 			got := limiter.BatchLimits()
 			if got.MaxSize != tt.wantSize || got.MaxTokens != tt.wantToken {
 				t.Errorf("BatchLimits() = %+v, want {%d %d}", got, tt.wantSize, tt.wantToken)

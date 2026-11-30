@@ -16,7 +16,9 @@ import (
 // TestOpenAIEmbedder_RetryAfterHeader tests that the Retry-After header is respected.
 func TestOpenAIEmbedder_RetryAfterHeader(t *testing.T) {
 	var requestCount atomic.Int32
+
 	startTime := time.Now()
+
 	var retryTime time.Time
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,12 +27,16 @@ func TestOpenAIEmbedder_RetryAfterHeader(t *testing.T) {
 			// First request: 429 with Retry-After header
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]any{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 		// Record when retry happened
@@ -38,7 +44,8 @@ func TestOpenAIEmbedder_RetryAfterHeader(t *testing.T) {
 
 		// Second request: success
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -46,7 +53,9 @@ func TestOpenAIEmbedder_RetryAfterHeader(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -95,18 +104,23 @@ func TestOpenAIEmbedder_RetryAfterFallback(t *testing.T) {
 		if count == 1 {
 			// First request: 429 without Retry-After header
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]any{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 
 		// Second request: success
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -114,7 +128,9 @@ func TestOpenAIEmbedder_RetryAfterFallback(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -158,18 +174,23 @@ func TestOpenAIEmbedder_InvalidRetryAfter(t *testing.T) {
 			// First request: 429 with invalid Retry-After header
 			w.Header().Set("Retry-After", "invalid-value")
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]any{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 
 		// Second request: success
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -177,7 +198,9 @@ func TestOpenAIEmbedder_InvalidRetryAfter(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -222,18 +245,23 @@ func TestOpenAIEmbedder_AdaptiveParallelismReduction(t *testing.T) {
 		if count <= 3 {
 			w.Header().Set("Retry-After", "0")
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]any{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 
 		// Subsequent requests: success
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -241,7 +269,9 @@ func TestOpenAIEmbedder_AdaptiveParallelismReduction(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -278,18 +308,22 @@ func TestOpenAIEmbedder_AdaptiveParallelismReduction(t *testing.T) {
 
 // TestOpenAIEmbedder_TokenPacing tests that token-based pacing delays requests when near limit.
 func TestOpenAIEmbedder_TokenPacing(t *testing.T) {
-	var requestCount atomic.Int32
-	var requestTimes []time.Time
-	var mu sync.Mutex
+	var (
+		requestCount atomic.Int32
+		requestTimes []time.Time
+		mu           sync.Mutex
+	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
+
 		requestTimes = append(requestTimes, time.Now())
 		mu.Unlock()
 
 		requestCount.Add(1)
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -297,7 +331,9 @@ func TestOpenAIEmbedder_TokenPacing(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -336,7 +372,8 @@ func TestOpenAIEmbedder_NoTokenPacingWhenDisabled(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -344,7 +381,9 @@ func TestOpenAIEmbedder_NoTokenPacingWhenDisabled(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -382,18 +421,23 @@ func TestOpenAIEmbedder_BatchProgressCallback(t *testing.T) {
 			// First request: 429
 			w.Header().Set("Retry-After", "0")
 			w.WriteHeader(http.StatusTooManyRequests)
-			json.NewEncoder(w).Encode(map[string]any{
+
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]string{
 					"message": "Rate limit exceeded",
 					"type":    "rate_limit_error",
 				},
-			})
+			}); err != nil {
+				t.Errorf("encode rate limit response: %v", err)
+			}
+
 			return
 		}
 
 		// Second request: success
 		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(map[string]any{
+
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
 				{"embedding": make([]float32, 10), "index": 0},
 			},
@@ -401,7 +445,9 @@ func TestOpenAIEmbedder_BatchProgressCallback(t *testing.T) {
 				"prompt_tokens": 10,
 				"total_tokens":  10,
 			},
-		})
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -414,8 +460,10 @@ func TestOpenAIEmbedder_BatchProgressCallback(t *testing.T) {
 		t.Fatalf("Failed to create embedder: %v", err)
 	}
 
-	var retryCallbackCalled bool
-	var receivedStatusCode int
+	var (
+		retryCallbackCalled bool
+		receivedStatusCode  int
+	)
 
 	progress := func(batchIndex, totalBatches, completedChunks, totalChunks int, retrying bool, attempt int, statusCode int) {
 		if retrying {

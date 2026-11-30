@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// Test OpenRouterEmbedder options
+// Test OpenRouterEmbedder options.
 func TestNewOpenRouterEmbedder_Defaults(t *testing.T) {
 	// Set API key for testing
 	t.Setenv("OPENROUTER_API_KEY", "test-key")
@@ -89,6 +89,7 @@ func TestNewOpenRouterEmbedder_UsesEnvAPIKey(t *testing.T) {
 func TestNewOpenRouterEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 	// Ensure OPENROUTER_API_KEY is not set
 	t.Setenv("OPENROUTER_API_KEY", "")
+
 	openAIKey := "sk-openai-key"
 	t.Setenv("OPENAI_API_KEY", openAIKey)
 
@@ -104,6 +105,7 @@ func TestNewOpenRouterEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 
 func TestNewOpenRouterEmbedder_ExplicitKeyOverridesEnv(t *testing.T) {
 	t.Setenv("OPENROUTER_API_KEY", "env-key")
+
 	explicitKey := "sk-explicit-key"
 
 	e, err := NewOpenRouterEmbedder(WithOpenRouterKey(explicitKey))
@@ -131,13 +133,16 @@ func TestOpenRouterEmbedder_Dimensions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var e *OpenRouterEmbedder
-			var err error
+			var (
+				e   *OpenRouterEmbedder
+				err error
+			)
 			if tt.dimensions == openRouterDimensions {
 				e, err = NewOpenRouterEmbedder()
 			} else {
 				e, err = NewOpenRouterEmbedder(WithOpenRouterDimensions(tt.dimensions))
 			}
+
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
@@ -156,6 +161,7 @@ func TestOpenRouterEmbedder_Close(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create embedder: %v", err)
 	}
+
 	if err := e.Close(); err != nil {
 		t.Errorf("Close() returned error: %v", err)
 	}
@@ -179,6 +185,7 @@ func TestOpenRouterEmbedder_EndpointVariants(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
+
 			if e.endpoint != tt.endpoint {
 				t.Errorf("expected endpoint %s, got %s", tt.endpoint, e.endpoint)
 			}

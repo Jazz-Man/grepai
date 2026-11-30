@@ -81,6 +81,7 @@ func TestFormBatches_SingleFileFewChunks(t *testing.T) {
 	if batch.Index != 0 {
 		t.Errorf("expected batch.Index = 0, got %d", batch.Index)
 	}
+
 	if len(batch.Entries) != 3 {
 		t.Fatalf("expected 3 entries, got %d", len(batch.Entries))
 	}
@@ -90,6 +91,7 @@ func TestFormBatches_SingleFileFewChunks(t *testing.T) {
 		if entry.FileIndex != 0 {
 			t.Errorf("entry[%d].FileIndex = %d, expected 0", i, entry.FileIndex)
 		}
+
 		if entry.ChunkIndex != i {
 			t.Errorf("entry[%d].ChunkIndex = %d, expected %d", i, entry.ChunkIndex, i)
 		}
@@ -117,6 +119,7 @@ func TestFormBatches_SingleFileManyChunks(t *testing.T) {
 	if len(batches[0].Entries) != MaxBatchSize {
 		t.Errorf("first batch should have %d entries, got %d", MaxBatchSize, len(batches[0].Entries))
 	}
+
 	if batches[0].Index != 0 {
 		t.Errorf("first batch.Index = %d, expected 0", batches[0].Index)
 	}
@@ -125,6 +128,7 @@ func TestFormBatches_SingleFileManyChunks(t *testing.T) {
 	if len(batches[1].Entries) != 500 {
 		t.Errorf("second batch should have 500 entries, got %d", len(batches[1].Entries))
 	}
+
 	if batches[1].Index != 1 {
 		t.Errorf("second batch.Index = %d, expected 1", batches[1].Index)
 	}
@@ -135,6 +139,7 @@ func TestFormBatches_SingleFileManyChunks(t *testing.T) {
 			t.Errorf("batch[0].entry[%d].ChunkIndex = %d, expected %d", i, entry.ChunkIndex, i)
 		}
 	}
+
 	for i, entry := range batches[1].Entries {
 		expectedIdx := MaxBatchSize + i
 		if entry.ChunkIndex != expectedIdx {
@@ -180,9 +185,11 @@ func TestFormBatches_MultipleFilesCombined(t *testing.T) {
 		if entry.FileIndex != exp.fileIdx {
 			t.Errorf("entry[%d].FileIndex = %d, expected %d", i, entry.FileIndex, exp.fileIdx)
 		}
+
 		if entry.ChunkIndex != exp.chunkIdx {
 			t.Errorf("entry[%d].ChunkIndex = %d, expected %d", i, entry.ChunkIndex, exp.chunkIdx)
 		}
+
 		if entry.Content != exp.content {
 			t.Errorf("entry[%d].Content = %q, expected %q", i, entry.Content, exp.content)
 		}
@@ -195,6 +202,7 @@ func TestFormBatches_MultipleFilesBatchBoundary(t *testing.T) {
 	for i := range file1Chunks {
 		file1Chunks[i] = "file1"
 	}
+
 	file2Chunks := make([]string, 200) // This will cross the boundary
 	for i := range file2Chunks {
 		file2Chunks[i] = "file2"
@@ -230,11 +238,13 @@ func TestFormBatches_MultipleFilesBatchBoundary(t *testing.T) {
 
 	// Verify chunk indices for file2 are preserved across batches
 	file2InBatch1 := 0
+
 	for _, entry := range batches[0].Entries {
 		if entry.FileIndex == 1 {
 			if entry.ChunkIndex != file2InBatch1 {
 				t.Errorf("file2 chunk in batch1: ChunkIndex = %d, expected %d", entry.ChunkIndex, file2InBatch1)
 			}
+
 			file2InBatch1++
 		}
 	}
@@ -262,6 +272,7 @@ func TestFormBatches_ExactlyMaxBatchSize(t *testing.T) {
 	if len(batches) != 1 {
 		t.Errorf("expected 1 batch for exactly %d chunks, got %d", MaxBatchSize, len(batches))
 	}
+
 	if len(batches[0].Entries) != MaxBatchSize {
 		t.Errorf("batch should have %d entries, got %d", MaxBatchSize, len(batches[0].Entries))
 	}
@@ -282,9 +293,11 @@ func TestFormBatches_ExactlyMaxBatchSizePlusOne(t *testing.T) {
 	if len(batches) != 2 {
 		t.Errorf("expected 2 batches for %d chunks, got %d", MaxBatchSize+1, len(batches))
 	}
+
 	if len(batches[0].Entries) != MaxBatchSize {
 		t.Errorf("first batch should have %d entries, got %d", MaxBatchSize, len(batches[0].Entries))
 	}
+
 	if len(batches[1].Entries) != 1 {
 		t.Errorf("second batch should have 1 entry, got %d", len(batches[1].Entries))
 	}
@@ -337,6 +350,7 @@ func TestMapResultsToFiles(t *testing.T) {
 	if len(fileEmbeddings[0]) != 2 {
 		t.Errorf("file 0 should have 2 chunks, got %d", len(fileEmbeddings[0]))
 	}
+
 	assertEmbedding(t, fileEmbeddings[0][0], []float32{0.1, 0.2}, "file0-chunk0")
 	assertEmbedding(t, fileEmbeddings[0][1], []float32{0.3, 0.4}, "file0-chunk1")
 
@@ -344,6 +358,7 @@ func TestMapResultsToFiles(t *testing.T) {
 	if len(fileEmbeddings[1]) != 2 {
 		t.Errorf("file 1 should have 2 chunks, got %d", len(fileEmbeddings[1]))
 	}
+
 	assertEmbedding(t, fileEmbeddings[1][0], []float32{0.5, 0.6}, "file1-chunk0")
 	assertEmbedding(t, fileEmbeddings[1][1], []float32{0.7, 0.8}, "file1-chunk1")
 
@@ -351,15 +366,19 @@ func TestMapResultsToFiles(t *testing.T) {
 	if len(fileEmbeddings[2]) != 1 {
 		t.Errorf("file 2 should have 1 chunk, got %d", len(fileEmbeddings[2]))
 	}
+
 	assertEmbedding(t, fileEmbeddings[2][0], []float32{0.9, 1.0}, "file2-chunk0")
 }
 
 func assertEmbedding(t *testing.T, got, expected []float32, desc string) {
 	t.Helper()
+
 	if len(got) != len(expected) {
 		t.Errorf("%s: expected embedding len %d, got %d", desc, len(expected), len(got))
+
 		return
 	}
+
 	for i := range expected {
 		if got[i] != expected[i] {
 			t.Errorf("%s: expected embedding[%d] = %f, got %f", desc, i, expected[i], got[i])
@@ -377,6 +396,7 @@ func TestMapResultsToFiles_EmptyInput(t *testing.T) {
 	if len(fileEmbeddings) != 3 {
 		t.Errorf("expected 3 files, got %d", len(fileEmbeddings))
 	}
+
 	for i, fe := range fileEmbeddings {
 		if fe != nil {
 			t.Errorf("file %d should have nil embeddings, got %v", i, fe)
@@ -435,6 +455,7 @@ func TestFormBatches_TokenLimit(t *testing.T) {
 	for _, batch := range batches {
 		totalChunks += len(batch.Entries)
 	}
+
 	if totalChunks != 200 {
 		t.Errorf("expected 200 total chunks across batches, got %d", totalChunks)
 	}
@@ -445,6 +466,7 @@ func TestFormBatches_TokenLimit(t *testing.T) {
 		for _, entry := range batch.Entries {
 			batchTokens += EstimateTokens(entry.Content)
 		}
+
 		if batchTokens > MaxBatchTokens {
 			t.Errorf("batch %d has %d tokens, exceeds MaxBatchTokens %d", i, batchTokens, MaxBatchTokens)
 		}
@@ -485,6 +507,7 @@ func TestFormBatchesWithLimits_DefaultsMatchFormBatches(t *testing.T) {
 
 	for _, limits := range []BatchLimits{{}, {MaxSize: -1, MaxTokens: -1}, DefaultBatchLimits()} {
 		got := FormBatchesWithLimits(files, limits)
+
 		want := FormBatches(files)
 		if len(got) != len(want) || got[0].Size() != want[0].Size() {
 			t.Errorf("limits %+v: got %d batches (first %d), want %d (first %d)",
@@ -505,6 +528,7 @@ func TestFormBatchesWithLimits_CustomLimits(t *testing.T) {
 		if len(batches) != 4 {
 			t.Fatalf("got %d batches, want 4", len(batches))
 		}
+
 		for _, b := range batches {
 			if b.Size() > 3 {
 				t.Errorf("batch %d has %d entries, want <= 3", b.Index, b.Size())
@@ -517,6 +541,7 @@ func TestFormBatchesWithLimits_CustomLimits(t *testing.T) {
 		if len(batches) != 5 {
 			t.Fatalf("got %d batches, want 5", len(batches))
 		}
+
 		for _, b := range batches {
 			if b.Size() != 2 {
 				t.Errorf("batch %d has %d entries, want 2", b.Index, b.Size())

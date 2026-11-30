@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// Test OllamaEmbedder options
+// Test OllamaEmbedder options.
 func TestNewOllamaEmbedder_Defaults(t *testing.T) {
 	e := NewOllamaEmbedder()
 
@@ -72,7 +72,7 @@ func TestOllamaEmbedder_Dimensions(t *testing.T) {
 	}
 }
 
-// Test LMStudioEmbedder options
+// Test LMStudioEmbedder options.
 func TestNewLMStudioEmbedder_Defaults(t *testing.T) {
 	e := NewLMStudioEmbedder()
 
@@ -139,7 +139,7 @@ func TestLMStudioEmbedder_Dimensions(t *testing.T) {
 	}
 }
 
-// Test OpenAIEmbedder options
+// Test OpenAIEmbedder options.
 func TestNewOpenAIEmbedder_Defaults(t *testing.T) {
 	// Set API key for testing
 	t.Setenv("OPENAI_API_KEY", "test-key")
@@ -222,6 +222,7 @@ func TestNewOpenAIEmbedder_UsesEnvAPIKey(t *testing.T) {
 
 func TestNewOpenAIEmbedder_ExplicitKeyOverridesEnv(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "env-key")
+
 	explicitKey := "sk-explicit-key"
 
 	e, err := NewOpenAIEmbedder(WithOpenAIKey(explicitKey))
@@ -249,13 +250,16 @@ func TestOpenAIEmbedder_Dimensions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var e *OpenAIEmbedder
-			var err error
+			var (
+				e   *OpenAIEmbedder
+				err error
+			)
 			if tt.dimensions == defaultOpenAI3SmallDimensions {
 				e, err = NewOpenAIEmbedder()
 			} else {
 				e, err = NewOpenAIEmbedder(WithOpenAIDimensions(tt.dimensions))
 			}
+
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
@@ -267,7 +271,7 @@ func TestOpenAIEmbedder_Dimensions(t *testing.T) {
 	}
 }
 
-// Test Close methods
+// Test Close methods.
 func TestEmbedder_Close(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test-key")
 
@@ -290,13 +294,14 @@ func TestEmbedder_Close(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to create embedder: %v", err)
 		}
+
 		if err := e.Close(); err != nil {
 			t.Errorf("Close() returned error: %v", err)
 		}
 	})
 }
 
-// Test endpoint option combinations
+// Test endpoint option combinations.
 func TestOllamaEmbedder_EndpointVariants(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -359,6 +364,7 @@ func TestOpenAIEmbedder_EndpointVariants(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
+
 			if e.endpoint != tt.endpoint {
 				t.Errorf("expected endpoint %s, got %s", tt.endpoint, e.endpoint)
 			}

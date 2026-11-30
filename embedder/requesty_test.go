@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// Test RequestyEmbedder options
+// Test RequestyEmbedder options.
 func TestNewRequestyEmbedder_Defaults(t *testing.T) {
 	// Set API key for testing
 	t.Setenv("REQUESTY_API_KEY", "test-key")
@@ -89,6 +89,7 @@ func TestNewRequestyEmbedder_UsesEnvAPIKey(t *testing.T) {
 func TestNewRequestyEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 	// Ensure REQUESTY_API_KEY is not set
 	t.Setenv("REQUESTY_API_KEY", "")
+
 	openAIKey := "***"
 	t.Setenv("OPENAI_API_KEY", openAIKey)
 
@@ -104,6 +105,7 @@ func TestNewRequestyEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 
 func TestNewRequestyEmbedder_ExplicitKeyOverridesEnv(t *testing.T) {
 	t.Setenv("REQUESTY_API_KEY", "env-key")
+
 	explicitKey := "***"
 
 	e, err := NewRequestyEmbedder(WithRequestyKey(explicitKey))
@@ -131,13 +133,16 @@ func TestRequestyEmbedder_Dimensions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var e *RequestyEmbedder
-			var err error
+			var (
+				e   *RequestyEmbedder
+				err error
+			)
 			if tt.dimensions == requestyDimensions {
 				e, err = NewRequestyEmbedder()
 			} else {
 				e, err = NewRequestyEmbedder(WithRequestyDimensions(tt.dimensions))
 			}
+
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
@@ -156,6 +161,7 @@ func TestRequestyEmbedder_Close(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create embedder: %v", err)
 	}
+
 	if err := e.Close(); err != nil {
 		t.Errorf("Close() returned error: %v", err)
 	}
@@ -179,6 +185,7 @@ func TestRequestyEmbedder_EndpointVariants(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
+
 			if e.endpoint != tt.endpoint {
 				t.Errorf("expected endpoint %s, got %s", tt.endpoint, e.endpoint)
 			}

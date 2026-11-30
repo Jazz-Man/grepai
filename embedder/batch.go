@@ -25,9 +25,11 @@ func (l BatchLimits) withDefaults() BatchLimits {
 	if l.MaxSize <= 0 {
 		l.MaxSize = MaxBatchSize
 	}
+
 	if l.MaxTokens <= 0 {
 		l.MaxTokens = MaxBatchTokens
 	}
+
 	return l
 }
 
@@ -75,6 +77,7 @@ func (b *Batch) Contents() []string {
 	for i, entry := range b.Entries {
 		contents[i] = entry.Content
 	}
+
 	return contents
 }
 
@@ -109,9 +112,11 @@ func (b *batchBuilder) isFull(additionalTokens int) bool {
 	if len(b.current.Entries) >= b.limits.MaxSize {
 		return true
 	}
+
 	if len(b.current.Entries) > 0 && b.currentTokens+additionalTokens > b.limits.MaxTokens {
 		return true
 	}
+
 	return false
 }
 
@@ -137,6 +142,7 @@ func (b *batchBuilder) build() []Batch {
 	if len(b.current.Entries) > 0 {
 		b.batches = append(b.batches, b.current)
 	}
+
 	return b.batches
 }
 
@@ -165,6 +171,7 @@ func FormBatchesWithLimits(files []FileChunks, limits BatchLimits) []Batch {
 			if builder.isFull(tokens) {
 				builder.finalizeCurrent()
 			}
+
 			builder.add(file.FileIndex, chunkIdx, chunk, tokens)
 		}
 	}
@@ -177,6 +184,7 @@ func countTotalChunks(files []FileChunks) int {
 	for _, f := range files {
 		total += len(f.Chunks)
 	}
+
 	return total
 }
 
@@ -194,11 +202,13 @@ func MapResultsToFiles(batches []Batch, results []BatchResult, numFiles int) [][
 	chunkCounts := countChunksPerFile(batches, numFiles)
 	fileEmbeddings := allocateFileEmbeddings(chunkCounts)
 	populateEmbeddings(fileEmbeddings, batches, results)
+
 	return fileEmbeddings
 }
 
 func countChunksPerFile(batches []Batch, numFiles int) []int {
 	counts := make([]int, numFiles)
+
 	for _, batch := range batches {
 		for _, entry := range batch.Entries {
 			if entry.ChunkIndex+1 > counts[entry.FileIndex] {
@@ -206,6 +216,7 @@ func countChunksPerFile(batches []Batch, numFiles int) []int {
 			}
 		}
 	}
+
 	return counts
 }
 
@@ -216,6 +227,7 @@ func allocateFileEmbeddings(chunkCounts []int) [][][]float32 {
 			embeddings[i] = make([][]float32, count)
 		}
 	}
+
 	return embeddings
 }
 

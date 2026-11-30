@@ -12,12 +12,15 @@ func TestDefaultRetryPolicy(t *testing.T) {
 	if policy.BaseDelay != 1*time.Second {
 		t.Errorf("expected BaseDelay 1s, got %v", policy.BaseDelay)
 	}
+
 	if policy.Multiplier != 2.0 {
 		t.Errorf("expected Multiplier 2.0, got %v", policy.Multiplier)
 	}
+
 	if policy.MaxDelay != 32*time.Second {
 		t.Errorf("expected MaxDelay 32s, got %v", policy.MaxDelay)
 	}
+
 	if policy.MaxAttempts != 5 {
 		t.Errorf("expected MaxAttempts 5, got %v", policy.MaxAttempts)
 	}
@@ -48,11 +51,12 @@ func TestRetryPolicyCalculate_ExponentialBackoff(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("", func(t *testing.T) {
 			// Run multiple times to check jitter is applied
-			for i := 0; i < 10; i++ {
+			for range 10 {
 				delay := policy.Calculate(tt.attempt)
 				if delay < tt.minBase {
 					t.Errorf("attempt %d: delay %v < min %v", tt.attempt, delay, tt.minBase)
 				}
+
 				if delay > tt.maxBase {
 					t.Errorf("attempt %d: delay %v > max %v", tt.attempt, delay, tt.maxBase)
 				}
@@ -71,7 +75,7 @@ func TestRetryPolicyCalculate_MaxDelayCap(t *testing.T) {
 
 	// At attempt 5: base would be 32s, at attempt 6: 64s, but should be capped
 	for attempt := 5; attempt < 10; attempt++ {
-		for i := 0; i < 10; i++ {
+		for range 10 {
 			delay := policy.Calculate(attempt)
 			// With jitter, max possible is 32s + 32s = 64s
 			if delay > 64*time.Second {
@@ -105,7 +109,8 @@ func TestRetryPolicyCalculate_JitterVariance(t *testing.T) {
 
 	// Run multiple calculations and verify we get some variance (jitter)
 	delays := make(map[time.Duration]bool)
-	for i := 0; i < 100; i++ {
+
+	for range 100 {
 		delay := policy.Calculate(0)
 		delays[delay] = true
 	}
@@ -208,12 +213,15 @@ func TestNewRetryableError(t *testing.T) {
 		if err.StatusCode != tt.statusCode {
 			t.Errorf("expected StatusCode %d, got %d", tt.statusCode, err.StatusCode)
 		}
+
 		if err.Message != tt.message {
 			t.Errorf("expected Message %q, got %q", tt.message, err.Message)
 		}
+
 		if err.Retryable != tt.retryable {
 			t.Errorf("expected Retryable %v for status %d, got %v", tt.retryable, tt.statusCode, err.Retryable)
 		}
+
 		if err.Error() != tt.message {
 			t.Errorf("expected Error() %q, got %q", tt.message, err.Error())
 		}

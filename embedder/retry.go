@@ -20,7 +20,7 @@ type RetryPolicy struct {
 }
 
 // DefaultRetryPolicy returns a RetryPolicy with sensible defaults for OpenAI API.
-// BaseDelay: 1s, Multiplier: 2x, MaxDelay: 32s, MaxAttempts: 5
+// BaseDelay: 1s, Multiplier: 2x, MaxDelay: 32s, MaxAttempts: 5.
 func DefaultRetryPolicy() RetryPolicy {
 	return RetryPolicy{
 		BaseDelay:   1 * time.Second,
@@ -61,7 +61,7 @@ func (p RetryPolicy) ShouldRetry(attempt int) bool {
 
 // IsRetryable returns true if the HTTP status code indicates a retryable error.
 // Retryable: 429 (rate limit), 5xx (server errors)
-// Non-retryable: 4xx client errors (except 429)
+// Non-retryable: 4xx client errors (except 429).
 func IsRetryable(statusCode int) bool {
 	// 429 Too Many Requests is retryable
 	if statusCode == http.StatusTooManyRequests {

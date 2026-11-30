@@ -94,6 +94,7 @@ func (e *LMStudioEmbedder) Embed(ctx context.Context, text string) ([]float32, e
 	if err != nil {
 		return nil, err
 	}
+
 	return embeddings[0], nil
 }
 
@@ -112,11 +113,13 @@ func (e *LMStudioEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/v1/embeddings", e.endpoint)
+	url := e.endpoint + "/v1/embeddings"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := e.client.Do(req)
@@ -132,6 +135,7 @@ func (e *LMStudioEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]
 
 	if resp.StatusCode != http.StatusOK {
 		var errResp lmStudioErrorResponse
+
 		msg := string(body)
 		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Message != "" {
 			msg = errResp.Error.Message
@@ -147,7 +151,9 @@ func (e *LMStudioEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]
 			for _, t := range texts {
 				totalChars += len(t)
 			}
+
 			estimatedTokens := totalChars / 4
+
 			return nil, NewContextLengthError(0, estimatedTokens, 0, msg)
 		}
 
@@ -180,7 +186,8 @@ func (e *LMStudioEmbedder) Close() error {
 }
 
 func (e *LMStudioEmbedder) Ping(ctx context.Context) error {
-	url := fmt.Sprintf("%s/v1/models", e.endpoint)
+	url := e.endpoint + "/v1/models"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)

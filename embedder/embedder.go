@@ -2,7 +2,7 @@ package embedder
 
 import "context"
 
-// Embedder defines the interface for text embedding providers
+// Embedder defines the interface for text embedding providers.
 type Embedder interface {
 	// Embed converts text into a vector embedding
 	Embed(ctx context.Context, text string) ([]float32, error)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -112,11 +113,12 @@ func NewOpenRouterEmbedder(opts ...OpenRouterOption) (*OpenRouterEmbedder, error
 		if err != nil {
 			return nil, err
 		}
+
 		e.apiKey = key
 	}
 
 	if e.apiKey == "" {
-		return nil, fmt.Errorf("openrouter API key not set: set embedder.api_key in the grepai config, or OPENROUTER_API_KEY or OPENAI_API_KEY when using the official endpoint")
+		return nil, errors.New("openrouter API key not set: set embedder.api_key in the grepai config, or OPENROUTER_API_KEY or OPENAI_API_KEY when using the official endpoint")
 	}
 
 	return e, nil
@@ -127,6 +129,7 @@ func (e *OpenRouterEmbedder) Embed(ctx context.Context, text string) ([]float32,
 	if err != nil {
 		return nil, err
 	}
+
 	return embeddings[0], nil
 }
 
@@ -146,14 +149,16 @@ func (e *OpenRouterEmbedder) EmbedBatch(ctx context.Context, texts []string) ([]
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
-	req.Header.Set("HTTP-Referer", "grepai")
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
+	req.Header.Set("Http-Referer", "grepai")
 	req.Header.Set("X-Title", "grepai")
 
 	resp, err := e.client.Do(req)
@@ -169,10 +174,12 @@ func (e *OpenRouterEmbedder) EmbedBatch(ctx context.Context, texts []string) ([]
 
 	if resp.StatusCode != http.StatusOK {
 		var errResp openRouterErrorResponse
+
 		msg := string(body)
 		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Message != "" {
 			msg = errResp.Error.Message
 		}
+
 		return nil, fmt.Errorf("openrouter API error (status %d): %s", resp.StatusCode, msg)
 	}
 
@@ -198,6 +205,7 @@ func (e *OpenRouterEmbedder) Dimensions() int {
 	if e.dimensions == nil {
 		return openRouterDimensions
 	}
+
 	return *e.dimensions
 }
 
@@ -205,24 +213,27 @@ func (e *OpenRouterEmbedder) Close() error {
 	return nil
 }
 
-// Ping checks if OpenRouter API is reachable
+// Ping checks if OpenRouter API is reachable.
 func (e *OpenRouterEmbedder) Ping(ctx context.Context) error {
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
 	pingReq := map[string]string{
 		"model": e.model,
 		"input": "test",
 	}
+
 	jsonData, err := json.Marshal(pingReq)
 	if err != nil {
 		return fmt.Errorf("failed to marshal ping request: %w", err)
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
-	req.Header.Set("HTTP-Referer", "grepai")
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
+	req.Header.Set("Http-Referer", "grepai")
 	req.Header.Set("X-Title", "grepai")
 
 	resp, err := e.client.Do(req)
@@ -233,6 +244,7 @@ func (e *OpenRouterEmbedder) Ping(ctx context.Context) error {
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
+
 		return fmt.Errorf("openrouter returned status %d: %s", resp.StatusCode, string(body))
 	}
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,11 +110,12 @@ func NewSyntheticEmbedder(opts ...SyntheticOption) (*SyntheticEmbedder, error) {
 		if err != nil {
 			return nil, err
 		}
+
 		e.apiKey = key
 	}
 
 	if e.apiKey == "" {
-		return nil, fmt.Errorf("synthetic API key not set: set embedder.api_key in the grepai config, or SYNTHETIC_API_KEY or OPENAI_API_KEY when using the official endpoint")
+		return nil, errors.New("synthetic API key not set: set embedder.api_key in the grepai config, or SYNTHETIC_API_KEY or OPENAI_API_KEY when using the official endpoint")
 	}
 
 	return e, nil
@@ -124,6 +126,7 @@ func (e *SyntheticEmbedder) Embed(ctx context.Context, text string) ([]float32, 
 	if err != nil {
 		return nil, err
 	}
+
 	return embeddings[0], nil
 }
 
@@ -143,13 +146,15 @@ func (e *SyntheticEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
 
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -164,10 +169,12 @@ func (e *SyntheticEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][
 
 	if resp.StatusCode != http.StatusOK {
 		var errResp syntheticErrorResponse
+
 		msg := string(body)
 		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Message != "" {
 			msg = errResp.Error.Message
 		}
+
 		return nil, fmt.Errorf("synthetic API error (status %d): %s", resp.StatusCode, msg)
 	}
 
@@ -197,23 +204,26 @@ func (e *SyntheticEmbedder) Close() error {
 	return nil
 }
 
-// Ping checks if Synthetic API is reachable
+// Ping checks if Synthetic API is reachable.
 func (e *SyntheticEmbedder) Ping(ctx context.Context) error {
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
 	pingReq := map[string]string{
 		"model": e.model,
 		"input": "test",
 	}
+
 	jsonData, err := json.Marshal(pingReq)
 	if err != nil {
 		return fmt.Errorf("failed to marshal ping request: %w", err)
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
 
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -223,6 +233,7 @@ func (e *SyntheticEmbedder) Ping(ctx context.Context) error {
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
+
 		return fmt.Errorf("synthetic returned status %d: %s", resp.StatusCode, string(body))
 	}
 

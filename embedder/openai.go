@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -164,11 +165,12 @@ func NewOpenAIEmbedder(opts ...OpenAIOption) (*OpenAIEmbedder, error) {
 		if err != nil {
 			return nil, err
 		}
+
 		e.apiKey = key
 	}
 
 	if e.apiKey == "" {
-		return nil, fmt.Errorf("OpenAI API key not set: set embedder.api_key in the grepai config, or OPENAI_API_KEY when using the official endpoint")
+		return nil, errors.New("OpenAI API key not set: set embedder.api_key in the grepai config, or OPENAI_API_KEY when using the official endpoint")
 	}
 
 	// Initialize adaptive rate limiter with configured parallelism
@@ -187,6 +189,7 @@ func (e *OpenAIEmbedder) Embed(ctx context.Context, text string) ([]float32, err
 	if err != nil {
 		return nil, err
 	}
+
 	return embeddings[0], nil
 }
 
@@ -201,13 +204,16 @@ func (e *OpenAIEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]fl
 	}
 
 	embeddings := make([][]float32, 0, len(texts))
+
 	for _, batch := range batches {
 		vectors, err := e.embedRequest(ctx, batch.Contents())
 		if err != nil {
 			return nil, err
 		}
+
 		embeddings = append(embeddings, vectors...)
 	}
+
 	return embeddings, nil
 }
 
@@ -229,13 +235,15 @@ func (e *OpenAIEmbedder) embedRequest(ctx context.Context, texts []string) ([][]
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
 
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -253,6 +261,7 @@ func (e *OpenAIEmbedder) embedRequest(ctx context.Context, texts []string) ([][]
 		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Message != "" {
 			return nil, fmt.Errorf("OpenAI API error: %s", errResp.Error.Message)
 		}
+
 		return nil, fmt.Errorf("OpenAI returned status %d: %s", resp.StatusCode, string(body))
 	}
 
@@ -278,6 +287,7 @@ func (e *OpenAIEmbedder) Dimensions() int {
 	if e.dimensions == nil {
 		return defaultOpenAI3SmallDimensions
 	}
+
 	return *e.dimensions
 }
 
@@ -309,15 +319,18 @@ func (e *OpenAIEmbedder) EmbedBatches(ctx context.Context, batches []Batch, prog
 
 	for i := range batches {
 		batch := batches[i]
+
 		g.Go(func() error {
 			embeddings, err := e.embedBatchWithRetry(ctx, batch, len(batches), totalChunks, &completedChunks, progress)
 			if err != nil {
 				return err
 			}
+
 			results[batch.Index] = BatchResult{
 				BatchIndex: batch.Index,
 				Embeddings: embeddings,
 			}
+
 			return nil
 		})
 	}
@@ -336,10 +349,12 @@ func (e *OpenAIEmbedder) waitForTokenBucket(ctx context.Context, tokens int64) e
 	if e.tokenBucket == nil {
 		return nil
 	}
+
 	wait := e.tokenBucket.WaitForTokens(tokens)
 	if wait <= 0 {
 		return nil
 	}
+
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -352,12 +367,11 @@ func (e *OpenAIEmbedder) waitForTokenBucket(ctx context.Context, tokens int64) e
 // Uses Retry-After header if available, otherwise falls back to exponential backoff.
 func (e *OpenAIEmbedder) calculateRetryDelay(attempt int, retryErr *RetryableError) time.Duration {
 	if retryErr.RateLimitHeaders != nil && retryErr.RateLimitHeaders.RetryAfter > 0 {
-		delay := retryErr.RateLimitHeaders.RetryAfter
-		if delay > 60*time.Second {
-			delay = 60 * time.Second
-		}
+		delay := min(retryErr.RateLimitHeaders.RetryAfter, 60*time.Second)
+
 		return delay
 	}
+
 	return e.retryPolicy.Calculate(attempt)
 }
 
@@ -388,10 +402,12 @@ func (e *OpenAIEmbedder) estimateBatchTokens(contents []string) int64 {
 	if e.tokenBucket == nil {
 		return 0
 	}
+
 	var total int64
 	for _, content := range contents {
 		total += int64(EstimateTokens(content))
 	}
+
 	return total
 }
 
@@ -414,15 +430,18 @@ func (e *OpenAIEmbedder) embedBatchWithRetry(
 		embeddings, err := e.embedTexts(ctx, contents)
 		if err == nil {
 			e.reportBatchSuccess(batch, totalBatches, totalChunks, completedChunks, estimatedTokens, progress)
+
 			return embeddings, nil
 		}
 
-		retryErr, isRetryable := err.(*RetryableError)
+		retryErr := &RetryableError{}
+
+		isRetryable := errors.As(err, &retryErr)
 		if !isRetryable || !retryErr.Retryable {
 			return nil, err
 		}
 
-		if retryErr.StatusCode == 429 {
+		if retryErr.StatusCode == http.StatusTooManyRequests {
 			e.rateLimiter.OnRateLimitHit()
 		}
 
@@ -455,13 +474,15 @@ func (e *OpenAIEmbedder) buildEmbedHTTPRequest(ctx context.Context, texts []stri
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("%s/embeddings", e.endpoint)
+	url := e.endpoint + "/embeddings"
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", e.apiKey))
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
 
 	return req, nil
 }
@@ -470,6 +491,7 @@ func (e *OpenAIEmbedder) buildEmbedHTTPRequest(ctx context.Context, texts []stri
 // Returns a ContextLengthError for context limit exceeded, or a RetryableError for other cases.
 func handleEmbedErrorResponse(resp *http.Response, body []byte) error {
 	var errResp openAIErrorResponse
+
 	msg := string(body)
 	if json.Unmarshal(body, &errResp) == nil && errResp.Error.Message != "" {
 		msg = errResp.Error.Message
@@ -490,6 +512,7 @@ func handleEmbedErrorResponse(resp *http.Response, body []byte) error {
 	if resp.StatusCode == http.StatusBadRequest && strings.Contains(msg, "maximum request size") {
 		retryErr := NewRetryableError(resp.StatusCode, fmt.Sprintf("OpenAI API error (status %d): %s", resp.StatusCode, msg))
 		retryErr.BatchTooLarge = true
+
 		return retryErr
 	}
 
@@ -529,19 +552,26 @@ func (e *OpenAIEmbedder) embedTexts(ctx context.Context, texts []string) ([][]fl
 	if err == nil {
 		return embeddings, nil
 	}
-	retryErr, ok := err.(*RetryableError)
+
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if ok && retryErr.BatchTooLarge && len(texts) > 1 {
 		mid := len(texts) / 2
+
 		left, err := e.embedTexts(ctx, texts[:mid])
 		if err != nil {
 			return nil, err
 		}
+
 		right, err := e.embedTexts(ctx, texts[mid:])
 		if err != nil {
 			return nil, err
 		}
+
 		return append(left, right...), nil
 	}
+
 	return nil, err
 }
 

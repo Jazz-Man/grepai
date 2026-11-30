@@ -14,6 +14,7 @@ func requestTimeout(cfg *config.Config) time.Duration {
 	if cfg.Embedder.RequestTimeoutSeconds <= 0 {
 		return 0
 	}
+
 	return time.Duration(cfg.Embedder.RequestTimeoutSeconds) * time.Second
 }
 
@@ -32,9 +33,11 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithOllamaDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		if timeout > 0 {
 			opts = append(opts, WithOllamaTimeout(timeout))
 		}
+
 		return NewOllamaEmbedder(opts...), nil
 
 	case "openai":
@@ -47,16 +50,20 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithOpenAIDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		if timeout > 0 {
 			opts = append(opts, WithOpenAITimeout(timeout))
 		}
+
 		if cfg.Embedder.MaxRetries > 0 {
 			opts = append(opts, WithOpenAIMaxRetries(cfg.Embedder.MaxRetries))
 		}
+
 		opts = append(opts, WithOpenAIBatchLimits(BatchLimits{
 			MaxSize:   cfg.Embedder.MaxBatchSize,
 			MaxTokens: cfg.Embedder.MaxBatchTokens,
 		}))
+
 		return NewOpenAIEmbedder(opts...)
 
 	case "lmstudio":
@@ -67,9 +74,11 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithLMStudioDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		if timeout > 0 {
 			opts = append(opts, WithLMStudioTimeout(timeout))
 		}
+
 		return NewLMStudioEmbedder(opts...), nil
 
 	case "synthetic":
@@ -81,9 +90,11 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithSyntheticDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		if timeout > 0 {
 			opts = append(opts, WithSyntheticTimeout(timeout))
 		}
+
 		return NewSyntheticEmbedder(opts...)
 
 	case "openrouter":
@@ -95,9 +106,11 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithOpenRouterDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		if timeout > 0 {
 			opts = append(opts, WithOpenRouterTimeout(timeout))
 		}
+
 		return NewOpenRouterEmbedder(opts...)
 
 	case "requesty":
@@ -109,6 +122,7 @@ func NewFromConfig(cfg *config.Config) (Embedder, error) {
 		if cfg.Embedder.Dimensions != nil {
 			opts = append(opts, WithRequestyDimensions(*cfg.Embedder.Dimensions))
 		}
+
 		return NewRequestyEmbedder(opts...)
 
 	default:
@@ -123,5 +137,6 @@ func NewFromWorkspaceConfig(ws *config.Workspace) (Embedder, error) {
 	cfg := &config.Config{
 		Embedder: ws.Embedder,
 	}
+
 	return NewFromConfig(cfg)
 }

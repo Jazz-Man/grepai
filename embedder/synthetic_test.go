@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// Test SyntheticEmbedder options
+// Test SyntheticEmbedder options.
 func TestNewSyntheticEmbedder_Defaults(t *testing.T) {
 	// Set API key for testing
 	t.Setenv("SYNTHETIC_API_KEY", "test-key")
@@ -88,6 +88,7 @@ func TestNewSyntheticEmbedder_UsesEnvAPIKey(t *testing.T) {
 func TestNewSyntheticEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 	// Ensure SYNTHETIC_API_KEY is not set
 	t.Setenv("SYNTHETIC_API_KEY", "")
+
 	openAIKey := "sk-openai-key"
 	t.Setenv("OPENAI_API_KEY", openAIKey)
 
@@ -103,6 +104,7 @@ func TestNewSyntheticEmbedder_FallsBackToOpenAIKey(t *testing.T) {
 
 func TestNewSyntheticEmbedder_ExplicitKeyOverridesEnv(t *testing.T) {
 	t.Setenv("SYNTHETIC_API_KEY", "env-key")
+
 	explicitKey := "sk-explicit-key"
 
 	e, err := NewSyntheticEmbedder(WithSyntheticKey(explicitKey))
@@ -130,13 +132,16 @@ func TestSyntheticEmbedder_Dimensions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var e *SyntheticEmbedder
-			var err error
+			var (
+				e   *SyntheticEmbedder
+				err error
+			)
 			if tt.dimensions == syntheticEmbedDimensions {
 				e, err = NewSyntheticEmbedder()
 			} else {
 				e, err = NewSyntheticEmbedder(WithSyntheticDimensions(tt.dimensions))
 			}
+
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
@@ -155,6 +160,7 @@ func TestSyntheticEmbedder_Close(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create embedder: %v", err)
 	}
+
 	if err := e.Close(); err != nil {
 		t.Errorf("Close() returned error: %v", err)
 	}
@@ -178,6 +184,7 @@ func TestSyntheticEmbedder_EndpointVariants(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create embedder: %v", err)
 			}
+
 			if e.endpoint != tt.endpoint {
 				t.Errorf("expected endpoint %s, got %s", tt.endpoint, e.endpoint)
 			}

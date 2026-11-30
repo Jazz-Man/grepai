@@ -52,12 +52,15 @@ func TestNewContextLengthError(t *testing.T) {
 	if err.ChunkIndex != 1 {
 		t.Errorf("ChunkIndex = %d, expected 1", err.ChunkIndex)
 	}
+
 	if err.EstimatedTokens != 9000 {
 		t.Errorf("EstimatedTokens = %d, expected 9000", err.EstimatedTokens)
 	}
+
 	if err.MaxTokens != 8192 {
 		t.Errorf("MaxTokens = %d, expected 8192", err.MaxTokens)
 	}
+
 	if err.Message != "too long" {
 		t.Errorf("Message = %q, expected %q", err.Message, "too long")
 	}
@@ -150,6 +153,7 @@ func TestAsContextLengthError(t *testing.T) {
 				if result == nil {
 					t.Fatal("expected non-nil, got nil")
 				}
+
 				if result.ChunkIndex != tt.expectedIndex {
 					t.Errorf("ChunkIndex = %d, expected %d", result.ChunkIndex, tt.expectedIndex)
 				}
@@ -158,7 +162,7 @@ func TestAsContextLengthError(t *testing.T) {
 	}
 }
 
-// containsString is a helper to check if a string contains a substring
+// containsString is a helper to check if a string contains a substring.
 func containsString(s, substr string) bool {
 	return len(s) >= len(substr) && (s == substr || len(s) > 0 && containsSubstring(s, substr))
 }
@@ -169,5 +173,6 @@ func containsSubstring(s, substr string) bool {
 			return true
 		}
 	}
+
 	return false
 }

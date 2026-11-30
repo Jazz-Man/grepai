@@ -3,6 +3,7 @@ package embedder
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 func TestWaitForTokenBucket_NilBucket(t *testing.T) {
 	e := &OpenAIEmbedder{tokenBucket: nil}
+
 	err := e.waitForTokenBucket(context.Background(), 1000)
 	if err != nil {
 		t.Errorf("expected nil error for nil bucket, got %v", err)
@@ -28,6 +30,7 @@ func TestWaitForTokenBucket_NoWaitNeeded(t *testing.T) {
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
+
 	if elapsed > 50*time.Millisecond {
 		t.Errorf("expected no wait, but waited %v", elapsed)
 	}
@@ -42,7 +45,7 @@ func TestWaitForTokenBucket_ContextCanceled(t *testing.T) {
 	cancel() // Cancel immediately
 
 	err := e.waitForTokenBucket(ctx, 1000)
-	if err != context.Canceled {
+	if !errors.Is(err, context.Canceled) {
 		t.Errorf("expected context.Canceled, got %v", err)
 	}
 }
@@ -101,6 +104,7 @@ func TestCalculateRetryDelay_ZeroRetryAfterFallsBack(t *testing.T) {
 	}
 
 	delay := e.calculateRetryDelay(0, retryErr)
+
 	expected := policy.Calculate(0)
 	if delay != expected {
 		t.Errorf("expected %v from exponential backoff, got %v", expected, delay)
@@ -108,9 +112,11 @@ func TestCalculateRetryDelay_ZeroRetryAfterFallsBack(t *testing.T) {
 }
 
 func TestReportBatchSuccess_UpdatesAll(t *testing.T) {
-	var completed atomic.Int64
-	var progressCalled bool
-	var progressBatchIndex, progressTotalBatches, progressCompleted, progressTotal int
+	var (
+		completed                                                                  atomic.Int64
+		progressCalled                                                             bool
+		progressBatchIndex, progressTotalBatches, progressCompleted, progressTotal int
+	)
 
 	bucket := NewTokenBucket(100000)
 	limiter := NewAdaptiveRateLimiter(4)
@@ -141,18 +147,23 @@ func TestReportBatchSuccess_UpdatesAll(t *testing.T) {
 	if !progressCalled {
 		t.Error("expected progress callback to be called")
 	}
+
 	if progressBatchIndex != 2 {
 		t.Errorf("expected batchIndex 2, got %d", progressBatchIndex)
 	}
+
 	if progressTotalBatches != 5 {
 		t.Errorf("expected totalBatches 5, got %d", progressTotalBatches)
 	}
+
 	if progressCompleted != 2 {
 		t.Errorf("expected completedChunks 2, got %d", progressCompleted)
 	}
+
 	if progressTotal != 100 {
 		t.Errorf("expected totalChunks 100, got %d", progressTotal)
 	}
+
 	if completed.Load() != 2 {
 		t.Errorf("expected completed counter 2, got %d", completed.Load())
 	}
@@ -160,6 +171,7 @@ func TestReportBatchSuccess_UpdatesAll(t *testing.T) {
 
 func TestReportBatchSuccess_NilProgress(t *testing.T) {
 	var completed atomic.Int64
+
 	limiter := NewAdaptiveRateLimiter(4)
 
 	e := &OpenAIEmbedder{
@@ -182,6 +194,7 @@ func TestReportBatchSuccess_NilProgress(t *testing.T) {
 
 func TestEstimateBatchTokens_NilBucket(t *testing.T) {
 	e := &OpenAIEmbedder{tokenBucket: nil}
+
 	tokens := e.estimateBatchTokens([]string{"hello world", "foo bar"})
 	if tokens != 0 {
 		t.Errorf("expected 0 tokens when bucket is nil, got %d", tokens)
@@ -212,6 +225,7 @@ func TestBuildEmbedHTTPRequest(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	req, err := e.buildEmbedHTTPRequest(ctx, []string{"hello", "world"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -232,6 +246,7 @@ func TestBuildEmbedHTTPRequest(t *testing.T) {
 	if req.Header.Get("Content-Type") != "application/json" {
 		t.Errorf("expected Content-Type application/json, got %s", req.Header.Get("Content-Type"))
 	}
+
 	if req.Header.Get("Authorization") != "Bearer test-api-key" {
 		t.Errorf("expected Authorization header, got %s", req.Header.Get("Authorization"))
 	}
@@ -241,12 +256,15 @@ func TestBuildEmbedHTTPRequest(t *testing.T) {
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		t.Fatalf("failed to decode request body: %v", err)
 	}
+
 	if body.Model != "text-embedding-3-small" {
 		t.Errorf("expected model text-embedding-3-small, got %s", body.Model)
 	}
+
 	if len(body.Input) != 2 {
 		t.Errorf("expected 2 inputs, got %d", len(body.Input))
 	}
+
 	if body.Dimensions == nil || *body.Dimensions != 512 {
 		t.Errorf("expected dimensions 512, got %v", body.Dimensions)
 	}
@@ -261,16 +279,21 @@ func TestHandleEmbedErrorResponse_Basic(t *testing.T) {
 
 	err := handleEmbedErrorResponse(resp, body)
 
-	retryErr, ok := err.(*RetryableError)
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if !ok {
 		t.Fatalf("expected *RetryableError, got %T", err)
 	}
-	if retryErr.StatusCode != 400 {
+
+	if retryErr.StatusCode != http.StatusBadRequest {
 		t.Errorf("expected status 400, got %d", retryErr.StatusCode)
 	}
+
 	if retryErr.Retryable {
 		t.Error("expected 400 to not be retryable")
 	}
+
 	if retryErr.RateLimitHeaders != nil {
 		t.Error("expected no rate limit headers for 400")
 	}
@@ -279,8 +302,8 @@ func TestHandleEmbedErrorResponse_Basic(t *testing.T) {
 func TestHandleEmbedErrorResponse_RateLimit(t *testing.T) {
 	header := http.Header{}
 	header.Set("Retry-After", "5")
-	header.Set("X-RateLimit-Limit-Requests", "100")
-	header.Set("X-RateLimit-Remaining-Requests", "0")
+	header.Set("X-Ratelimit-Limit-Requests", "100")
+	header.Set("X-Ratelimit-Remaining-Requests", "0")
 
 	resp := &http.Response{
 		StatusCode: http.StatusTooManyRequests,
@@ -290,19 +313,25 @@ func TestHandleEmbedErrorResponse_RateLimit(t *testing.T) {
 
 	err := handleEmbedErrorResponse(resp, body)
 
-	retryErr, ok := err.(*RetryableError)
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if !ok {
 		t.Fatalf("expected *RetryableError, got %T", err)
 	}
-	if retryErr.StatusCode != 429 {
+
+	if retryErr.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("expected status 429, got %d", retryErr.StatusCode)
 	}
+
 	if !retryErr.Retryable {
 		t.Error("expected 429 to be retryable")
 	}
+
 	if retryErr.RateLimitHeaders == nil {
 		t.Fatal("expected rate limit headers to be parsed")
 	}
+
 	if retryErr.RateLimitHeaders.RetryAfter != 5*time.Second {
 		t.Errorf("expected RetryAfter 5s, got %v", retryErr.RateLimitHeaders.RetryAfter)
 	}
@@ -317,14 +346,17 @@ func TestHandleEmbedErrorResponse_InvalidJSON(t *testing.T) {
 
 	err := handleEmbedErrorResponse(resp, body)
 
-	retryErr, ok := err.(*RetryableError)
+	retryErr := &RetryableError{}
+
+	ok := errors.As(err, &retryErr)
 	if !ok {
 		t.Fatalf("expected *RetryableError, got %T", err)
 	}
 	// Should fall back to raw body as message
-	if retryErr.StatusCode != 500 {
+	if retryErr.StatusCode != http.StatusInternalServerError {
 		t.Errorf("expected status 500, got %d", retryErr.StatusCode)
 	}
+
 	if retryErr.RateLimitHeaders != nil {
 		t.Error("expected no rate limit headers for 500")
 	}
@@ -339,10 +371,13 @@ func TestHandleEmbedErrorResponse_ContextLengthError(t *testing.T) {
 
 	err := handleEmbedErrorResponse(resp, body)
 
-	ctxErr, ok := err.(*ContextLengthError)
+	ctxErr := &ContextLengthError{}
+
+	ok := errors.As(err, &ctxErr)
 	if !ok {
 		t.Fatalf("expected *ContextLengthError for context limit exceeded, got %T", err)
 	}
+
 	if ctxErr.MaxTokens != 8191 {
 		t.Errorf("expected MaxTokens 8191, got %d", ctxErr.MaxTokens)
 	}
@@ -368,9 +403,11 @@ func TestParseEmbeddingsResponse_Success(t *testing.T) {
 	if len(embeddings) != 2 {
 		t.Errorf("expected 2 embeddings, got %d", len(embeddings))
 	}
+
 	if embeddings[0][0] != 0.1 {
 		t.Errorf("expected first embedding[0] = 0.1, got %f", embeddings[0][0])
 	}
+
 	if embeddings[1][0] != 0.4 {
 		t.Errorf("expected second embedding[0] = 0.4, got %f", embeddings[1][0])
 	}
@@ -398,6 +435,7 @@ func TestParseEmbeddingsResponse_OutOfOrderIndex(t *testing.T) {
 	if embeddings[0][0] != 0.1 {
 		t.Errorf("expected embeddings[0][0] = 0.1 (reordered), got %f", embeddings[0][0])
 	}
+
 	if embeddings[1][0] != 0.4 {
 		t.Errorf("expected embeddings[1][0] = 0.4 (reordered), got %f", embeddings[1][0])
 	}
@@ -444,7 +482,7 @@ func TestOpenAIEmbedRequest_OmitsNilDimensions(t *testing.T) {
 	}
 
 	// Verify "dimensions" key is not present in JSON
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(jsonBytes, &result); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -470,7 +508,7 @@ func TestOpenAIEmbedRequest_IncludesExplicitDimensions(t *testing.T) {
 	}
 
 	// Verify "dimensions" key is present with correct value
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(jsonBytes, &result); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -499,12 +537,12 @@ func TestOpenAIEmbedder_DimensionsMethod(t *testing.T) {
 		},
 		{
 			name:       "explicit 512 returns 512",
-			dimensions: intPtr(512),
+			dimensions: new(512),
 			expected:   512,
 		},
 		{
 			name:       "explicit 3072 returns 3072",
-			dimensions: intPtr(3072),
+			dimensions: new(3072),
 			expected:   3072,
 		},
 	}
@@ -533,6 +571,7 @@ func TestBuildEmbedHTTPRequest_NilDimensions(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	req, err := e.buildEmbedHTTPRequest(ctx, []string{"hello"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -546,8 +585,4 @@ func TestBuildEmbedHTTPRequest_NilDimensions(t *testing.T) {
 	if body.Dimensions != nil {
 		t.Errorf("expected nil dimensions, got %v", body.Dimensions)
 	}
-}
-
-func intPtr(v int) *int {
-	return &v
 }

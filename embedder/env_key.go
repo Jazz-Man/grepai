@@ -17,23 +17,29 @@ import (
 // environment key to a host the user did not choose.
 func apiKeyFromEnv(endpoint, defaultEndpoint string, names ...string) (string, error) {
 	key := ""
+
 	var set []string
+
 	for _, name := range names {
 		if value := os.Getenv(name); value != "" {
 			if key == "" {
 				key = value
 			}
+
 			set = append(set, name)
 		}
 	}
+
 	if key == "" {
 		return "", nil
 	}
+
 	if !isOfficialEndpoint(endpoint, defaultEndpoint) {
 		return "", fmt.Errorf(
 			"API keys from the environment (%s) are only sent to the official endpoint %s, not to the custom endpoint %s: set embedder.api_key in the grepai config to use a key with this endpoint",
 			strings.Join(set, ", "), defaultEndpoint, RedactEndpoint(endpoint))
 	}
+
 	return key, nil
 }
 
@@ -43,6 +49,7 @@ func apiKeyFromEnv(endpoint, defaultEndpoint string, names ...string) (string, e
 // It returns false for providers that take no API key.
 func UsesOfficialEndpoint(provider, endpoint string) bool {
 	var official string
+
 	switch provider {
 	case "openai":
 		official = defaultOpenAIEndpoint
@@ -55,6 +62,7 @@ func UsesOfficialEndpoint(provider, endpoint string) bool {
 	default:
 		return false
 	}
+
 	return endpoint == "" || isOfficialEndpoint(endpoint, official)
 }
 
@@ -66,17 +74,22 @@ func isOfficialEndpoint(endpoint, defaultEndpoint string) bool {
 	if err != nil || official.Hostname() == "" {
 		return false
 	}
+
 	target, err := url.Parse(endpoint + "/embeddings")
 	if err != nil {
 		return false
 	}
+
 	if target.Scheme != "https" || target.User != nil || target.Opaque != "" {
 		return false
 	}
+
 	if port := target.Port(); port != "" && port != "443" {
 		return false
 	}
+
 	host := normalizeHost(target.Hostname())
+
 	return host != "" && host == normalizeHost(official.Hostname())
 }
 
@@ -89,6 +102,7 @@ func normalizeHost(host string) string {
 			return ""
 		}
 	}
+
 	return strings.TrimSuffix(strings.ToLower(host), ".")
 }
 
@@ -99,5 +113,6 @@ func RedactEndpoint(endpoint string) string {
 	if err != nil || u.Host == "" {
 		return "(invalid URL)"
 	}
+
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 }
