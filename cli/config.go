@@ -36,9 +36,12 @@ func runConfigValidate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
 	if _, err := config.Load(projectRoot); err != nil {
 		return err
 	}
+
 	fmt.Printf("Configuration is valid: %s\n", config.GetConfigPath(projectRoot))
+
 	return nil
 }
