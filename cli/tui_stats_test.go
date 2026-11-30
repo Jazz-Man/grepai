@@ -23,6 +23,7 @@ func TestStatsUIModelInit(t *testing.T) {
 	if m.view != statsViewSummary {
 		t.Errorf("view: got %v, want statsViewSummary", m.view)
 	}
+
 	if m.selected != 0 {
 		t.Errorf("selected: got %d, want 0", m.selected)
 	}
@@ -41,6 +42,7 @@ func TestStatsViewSummaryEmpty(t *testing.T) {
 	if !strings.Contains(out, "0") {
 		t.Errorf("expected '0' queries in empty summary, got:\n%s", out)
 	}
+
 	if !strings.Contains(out, "0.0%") {
 		t.Errorf("expected '0.0%%' savings in empty summary, got:\n%s", out)
 	}
@@ -77,6 +79,7 @@ func TestStatsViewSummaryBreakdown(t *testing.T) {
 	if !strings.Contains(out, "search") {
 		t.Errorf("expected 'search' in command breakdown, got:\n%s", out)
 	}
+
 	if !strings.Contains(out, "compact") {
 		t.Errorf("expected 'compact' in mode breakdown, got:\n%s", out)
 	}
@@ -104,6 +107,7 @@ func TestStatsViewHistoryLines(t *testing.T) {
 	if !strings.Contains(out, "2026-01-16") {
 		t.Errorf("expected date '2026-01-16', got:\n%s", out)
 	}
+
 	if !strings.Contains(out, "2026-01-15") {
 		t.Errorf("expected date '2026-01-15', got:\n%s", out)
 	}
@@ -119,12 +123,15 @@ func TestStatsViewHistorySelectedMarker(t *testing.T) {
 
 	// La première ligne de données doit avoir ">"
 	found := false
-	for _, line := range strings.Split(out, "\n") {
+
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.Contains(line, ">") && strings.Contains(line, "2026-01") {
 			found = true
+
 			break
 		}
 	}
+
 	if !found {
 		t.Errorf("expected '>' marker on selected row, got:\n%s", out)
 	}
@@ -144,6 +151,7 @@ func TestStatsViewHistoryPagination(t *testing.T) {
 			GrepTokens:   200,
 		})
 	}
+
 	summary := stats.Summarize(manyEntries, "ollama")
 	m := newStatsUIModel(summary, manyEntries, "ollama")
 	m.view = statsViewHistory
@@ -153,6 +161,7 @@ func TestStatsViewHistoryPagination(t *testing.T) {
 	if !strings.Contains(out, "showing") {
 		t.Errorf("expected pagination message with 'showing', got:\n%s", out)
 	}
+
 	if !strings.Contains(out, "of 20 days") {
 		t.Errorf("expected 'of 20 days' in pagination, got:\n%s", out)
 	}
@@ -173,6 +182,7 @@ func TestStatsUpdateTabToHistory(t *testing.T) {
 	if m2.view != statsViewHistory {
 		t.Errorf("expected statsViewHistory after 'h', got %v", m2.view)
 	}
+
 	if m2.selected != 0 {
 		t.Errorf("expected selected=0 after switch to history, got %d", m2.selected)
 	}
@@ -245,6 +255,7 @@ func TestStatsUpdateNavigationBounds(t *testing.T) {
 
 	// Ne peut pas aller en dessous de 0
 	newModel, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+
 	m2 := newModel.(statsUIModel)
 	if m2.selected != 0 {
 		t.Errorf("expected selected=0 at lower bound, got %d", m2.selected)
@@ -253,6 +264,7 @@ func TestStatsUpdateNavigationBounds(t *testing.T) {
 	// Ne peut pas dépasser len(days)-1
 	m.selected = len(m.days) - 1
 	newModel, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+
 	m3 := newModel.(statsUIModel)
 	if m3.selected != len(m.days)-1 {
 		t.Errorf("expected selected=%d at upper bound, got %d", len(m.days)-1, m3.selected)
@@ -268,6 +280,7 @@ func TestStatsUpdateQuit(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("expected a command after 'q', got nil")
 	}
+
 	msg := cmd()
 	if _, ok := msg.(tea.QuitMsg); !ok {
 		t.Errorf("expected tea.QuitMsg, got %T", msg)
@@ -285,6 +298,7 @@ func TestStatsUpdateWindowSize(t *testing.T) {
 	if m2.width != 120 {
 		t.Errorf("expected width=120, got %d", m2.width)
 	}
+
 	if m2.height != 40 {
 		t.Errorf("expected height=40, got %d", m2.height)
 	}
