@@ -10,8 +10,8 @@ import (
 
 func TestResolveWatcherRuntimeStatus_UsesHintedLogDir(t *testing.T) {
 	tmpHome := t.TempDir()
-	cleanupHome := setTestHomeDirCLI(t, tmpHome)
-	defer cleanupHome()
+
+	setTestHomeDirCLI(t, tmpHome)
 
 	projectRoot := t.TempDir()
 	customLogDir := t.TempDir()
@@ -25,24 +25,17 @@ func TestResolveWatcherRuntimeStatus_UsesHintedLogDir(t *testing.T) {
 		t.Fatalf("failed to write pid file: %v", err)
 	}
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() {
-		_ = os.Chdir(originalWD)
-	}()
-	if err := os.Chdir(projectRoot); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(projectRoot)
 
 	status := resolveWatcherRuntimeStatus(projectRoot)
 	if !status.running {
 		t.Fatalf("expected running status, got %+v", status)
 	}
+
 	if status.pid != os.Getpid() {
 		t.Fatalf("pid = %d, want %d", status.pid, os.Getpid())
 	}
+
 	if filepath.Clean(status.logDir) != filepath.Clean(customLogDir) {
 		t.Fatalf("logDir = %q, want %q", status.logDir, customLogDir)
 	}
@@ -52,16 +45,8 @@ func TestSaveWatchLogDirHint_StoresAbsolutePath(t *testing.T) {
 	projectRoot := t.TempDir()
 	baseDir := t.TempDir()
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() {
-		_ = os.Chdir(originalWD)
-	}()
-	if err := os.Chdir(baseDir); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(baseDir)
+
 	if err := os.MkdirAll(filepath.Join(baseDir, "logs"), 0755); err != nil {
 		t.Fatalf("MkdirAll() failed: %v", err)
 	}
@@ -79,6 +64,7 @@ func TestSaveWatchLogDirHint_StoresAbsolutePath(t *testing.T) {
 	if canonicalPath(hinted) != canonicalPath(expected) {
 		t.Fatalf("hinted log dir = %q, want %q", hinted, expected)
 	}
+
 	if !filepath.IsAbs(hinted) {
 		t.Fatalf("hinted log dir should be absolute: %q", hinted)
 	}
@@ -86,8 +72,8 @@ func TestSaveWatchLogDirHint_StoresAbsolutePath(t *testing.T) {
 
 func TestResolveWatcherRuntimeStatus_WorktreeFallsBackToLegacyPID(t *testing.T) {
 	tmpHome := t.TempDir()
-	cleanupHome := setTestHomeDirCLI(t, tmpHome)
-	defer cleanupHome()
+
+	setTestHomeDirCLI(t, tmpHome)
 
 	projectRoot := t.TempDir()
 	customLogDir := t.TempDir()
@@ -106,24 +92,17 @@ func TestResolveWatcherRuntimeStatus_WorktreeFallsBackToLegacyPID(t *testing.T) 
 		t.Fatalf("failed to write legacy pid file: %v", err)
 	}
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() failed: %v", err)
-	}
-	defer func() {
-		_ = os.Chdir(originalWD)
-	}()
-	if err := os.Chdir(projectRoot); err != nil {
-		t.Fatalf("Chdir() failed: %v", err)
-	}
+	t.Chdir(projectRoot)
 
 	status := resolveWatcherRuntimeStatus(projectRoot)
 	if !status.running {
 		t.Fatalf("expected running status from legacy pid fallback, got %+v", status)
 	}
+
 	if status.pid != os.Getpid() {
 		t.Fatalf("pid = %d, want %d", status.pid, os.Getpid())
 	}
+
 	if filepath.Clean(status.logFile) != filepath.Join(filepath.Clean(customLogDir), "grepai-watch.log") {
 		t.Fatalf("logFile = %q, want %q", status.logFile, filepath.Join(customLogDir, "grepai-watch.log"))
 	}
