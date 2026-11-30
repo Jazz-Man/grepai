@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -102,6 +103,7 @@ func init() {
 		cmd.Flags().StringVar(&traceWorkspace, "workspace", "", "Workspace name for cross-project trace")
 		cmd.Flags().StringVar(&traceProject, "project", "", "Project name within workspace (requires --workspace)")
 	}
+
 	traceGraphCmd.Flags().IntVarP(&traceDepth, "depth", "d", 2, "Maximum depth for graph traversal")
 
 	traceCmd.AddCommand(traceCallersCmd)
@@ -113,8 +115,9 @@ func init() {
 
 func validateTraceOutputFlags() error {
 	if traceCompact && !traceJSON && !traceTOON {
-		return fmt.Errorf("--compact flag requires --json or --toon flag")
+		return errors.New("--compact flag requires --json or --toon flag")
 	}
+
 	return nil
 }
 
@@ -127,7 +130,7 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 	}
 
 	if traceProject != "" && traceWorkspace == "" {
-		return fmt.Errorf("--project requires --workspace")
+		return errors.New("--project requires --workspace")
 	}
 
 	// Workspace mode: aggregate across projects
@@ -144,13 +147,16 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				log.Printf("Warning: failed to lookup callers of %q: %v", symbolName, err)
 			}
+
 			symbols, err := ss.LookupSymbol(ctx, symbolName)
 			if err != nil {
 				log.Printf("Warning: failed to lookup symbol %q: %v", symbolName, err)
 			}
+
 			if len(symbols) > 0 && result.Symbol == nil {
 				result.Symbol = trace.PickTargetSymbol(symbols, refs)
 			}
+
 			for _, ref := range refs {
 				callerSym := trace.ResolveCallerSymbol(ctx, ss, ref)
 				result.Callers = append(result.Callers, trace.CallerInfo{
@@ -187,6 +193,7 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 				"Run `grepai watch` first to build the index",
 			)
 		}
+
 		return fmt.Errorf("failed to load symbol index: %w", err)
 	}
 	defer symbolStore.Close()
@@ -196,13 +203,14 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 	if err != nil || stats.TotalSymbols == 0 {
 		if traceUI {
 			return showTraceActionCardUIError(
-				fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index"),
+				errors.New("symbol index is empty. Run 'grepai watch' first to build the index"),
 				"Symbol index is empty",
 				"Trace requires symbols extracted by the watcher.",
 				"Run `grepai watch`",
 			)
 		}
-		return fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index")
+
+		return errors.New("symbol index is empty. Run 'grepai watch' first to build the index")
 	}
 
 	// Lookup symbol
@@ -213,6 +221,7 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 
 	if len(symbols) == 0 {
 		emptyResult := trace.TraceResult{Query: symbolName, Mode: traceExtractionMode}
+
 		return outputTraceResult(emptyResult, traceViewCallers)
 	}
 
@@ -248,6 +257,7 @@ func runTraceCallers(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		log.Printf("Warning: failed to load config for RPG enrichment: %v", err)
 	}
+
 	if cfg != nil {
 		enrichTraceWithRPG(projectRoot, cfg, &result)
 	}
@@ -264,7 +274,7 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 	}
 
 	if traceProject != "" && traceWorkspace == "" {
-		return fmt.Errorf("--project requires --workspace")
+		return errors.New("--project requires --workspace")
 	}
 
 	// Workspace mode: aggregate across projects
@@ -281,25 +291,30 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				log.Printf("Warning: failed to lookup symbol %q: %v", symbolName, err)
 			}
+
 			if len(symbols) > 0 && result.Symbol == nil {
 				result.Symbol = &symbols[0]
 			}
+
 			if len(symbols) > 0 {
 				refs, err := ss.LookupCallees(ctx, symbolName, symbols[0].File)
 				if err != nil {
 					log.Printf("Warning: failed to lookup callees of %q: %v", symbolName, err)
 				}
+
 				for _, ref := range refs {
 					calleeSyms, err := ss.LookupSymbol(ctx, ref.SymbolName)
 					if err != nil {
 						log.Printf("Warning: failed to lookup callee symbol %q: %v", ref.SymbolName, err)
 					}
+
 					var calleeSym trace.Symbol
 					if len(calleeSyms) > 0 {
 						calleeSym = calleeSyms[0]
 					} else {
 						calleeSym = trace.Symbol{Name: ref.SymbolName}
 					}
+
 					result.Callees = append(result.Callees, trace.CalleeInfo{
 						Symbol: calleeSym,
 						CallSite: trace.CallSite{
@@ -334,6 +349,7 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 				"Run `grepai watch` first to build the index",
 			)
 		}
+
 		return fmt.Errorf("failed to load symbol index: %w", err)
 	}
 	defer symbolStore.Close()
@@ -343,13 +359,14 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 	if err != nil || stats.TotalSymbols == 0 {
 		if traceUI {
 			return showTraceActionCardUIError(
-				fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index"),
+				errors.New("symbol index is empty. Run 'grepai watch' first to build the index"),
 				"Symbol index is empty",
 				"Trace requires symbols extracted by the watcher.",
 				"Run `grepai watch`",
 			)
 		}
-		return fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index")
+
+		return errors.New("symbol index is empty. Run 'grepai watch' first to build the index")
 	}
 
 	// Lookup symbol
@@ -360,6 +377,7 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 
 	if len(symbols) == 0 {
 		emptyResult := trace.TraceResult{Query: symbolName, Mode: traceExtractionMode}
+
 		return outputTraceResult(emptyResult, traceViewCallees)
 	}
 
@@ -380,12 +398,14 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			log.Printf("Warning: failed to lookup callee symbol %q: %v", ref.SymbolName, err)
 		}
+
 		var calleeSym trace.Symbol
 		if len(calleeSyms) > 0 {
 			calleeSym = calleeSyms[0]
 		} else {
 			calleeSym = trace.Symbol{Name: ref.SymbolName}
 		}
+
 		result.Callees = append(result.Callees, trace.CalleeInfo{
 			Symbol: calleeSym,
 			CallSite: trace.CallSite{
@@ -401,6 +421,7 @@ func runTraceCallees(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		log.Printf("Warning: failed to load config for RPG enrichment: %v", err)
 	}
+
 	if cfg != nil {
 		enrichTraceWithRPG(projectRoot, cfg, &result)
 	}
@@ -417,7 +438,7 @@ func runTraceGraph(cmd *cobra.Command, args []string) error {
 	}
 
 	if traceProject != "" && traceWorkspace == "" {
-		return fmt.Errorf("--project requires --workspace")
+		return errors.New("--project requires --workspace")
 	}
 
 	// Workspace mode: aggregate call graphs across projects
@@ -442,11 +463,13 @@ func runTraceGraph(cmd *cobra.Command, args []string) error {
 			if graphErr != nil {
 				continue
 			}
+
 			for name, sym := range graph.Nodes {
 				if _, exists := merged.Nodes[name]; !exists {
 					merged.Nodes[name] = sym
 				}
 			}
+
 			for _, edge := range graph.Edges {
 				key := edge.Caller + "->" + edge.Callee
 				if !edgeSeen[key] {
@@ -480,6 +503,7 @@ func runTraceGraph(cmd *cobra.Command, args []string) error {
 				"Run `grepai watch` first to build the index",
 			)
 		}
+
 		return fmt.Errorf("failed to load symbol index: %w", err)
 	}
 	defer symbolStore.Close()
@@ -489,13 +513,14 @@ func runTraceGraph(cmd *cobra.Command, args []string) error {
 	if err != nil || stats.TotalSymbols == 0 {
 		if traceUI {
 			return showTraceActionCardUIError(
-				fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index"),
+				errors.New("symbol index is empty. Run 'grepai watch' first to build the index"),
 				"Symbol index is empty",
 				"Call graph data is not available yet.",
 				"Run `grepai watch`",
 			)
 		}
-		return fmt.Errorf("symbol index is empty. Run 'grepai watch' first to build the index")
+
+		return errors.New("symbol index is empty. Run 'grepai watch' first to build the index")
 	}
 
 	graph, err := symbolStore.GetCallGraph(ctx, symbolName, traceDepth)
@@ -514,6 +539,7 @@ func runTraceGraph(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		log.Printf("Warning: failed to load config for RPG enrichment: %v", err)
 	}
+
 	if cfg != nil {
 		enrichTraceWithRPG(projectRoot, cfg, &result)
 	}
@@ -532,29 +558,40 @@ func outputAndRecord(result trace.TraceResult, view traceViewKind, projectRoot, 
 		if traceCompact {
 			outputStr = captureTraceCompactJSON(result)
 		}
+
 		fmt.Print(outputStr)
 		recordTraceStats(projectRoot, commandType, resultCount, outputStr)
+
 		return nil
 	}
+
 	if traceTOON {
-		var outputStr string
-		var err error
+		var (
+			outputStr string
+			err       error
+		)
 		if traceCompact {
 			outputStr, err = captureTraceCompactTOON(result)
 		} else {
 			outputStr, err = captureTOON(result)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		fmt.Print(outputStr)
 		recordTraceStats(projectRoot, commandType, resultCount, outputStr)
+
 		return nil
 	}
+
 	if err := outputTraceResult(result, view); err != nil {
 		return err
 	}
+
 	recordTraceStats(projectRoot, commandType, resultCount, "")
+
 	return nil
 }
 
@@ -565,6 +602,7 @@ func enrichTraceWithRPG(projectRoot string, cfg *config.Config, result *trace.Tr
 	}
 
 	ctx := context.Background()
+
 	rpgStore := rpg.NewGOBRPGStore(config.GetRPGIndexPath(projectRoot))
 	if err := rpgStore.Load(ctx); err != nil {
 		return // best-effort
@@ -578,6 +616,7 @@ func enrichTraceWithRPG(projectRoot string, cfg *config.Config, result *trace.Tr
 		if sym == nil || sym.File == "" {
 			return
 		}
+
 		nodes := graph.GetNodesByFile(sym.File)
 		for _, n := range nodes {
 			if n.Kind == rpg.KindSymbol && n.SymbolName == sym.Name {
@@ -585,6 +624,7 @@ func enrichTraceWithRPG(projectRoot string, cfg *config.Config, result *trace.Tr
 				if err == nil && fetchResult != nil {
 					sym.FeaturePath = fetchResult.FeaturePath
 				}
+
 				return
 			}
 		}
@@ -626,27 +666,35 @@ func outputTraceResult(result trace.TraceResult, view traceViewKind) error {
 	if traceJSON {
 		if traceCompact {
 			fmt.Print(captureTraceCompactJSON(result))
+
 			return nil
 		}
+
 		return outputJSON(result)
 	}
+
 	if traceTOON {
 		if traceCompact {
 			output, err := captureTraceCompactTOON(result)
 			if err != nil {
 				return err
 			}
+
 			fmt.Print(output)
+
 			return nil
 		}
+
 		return outputTOON(result)
 	}
+
 	if traceUI {
 		return runTraceResultUI(result, view)
 	}
 
 	if result.Symbol == nil && view != traceViewGraph {
 		fmt.Printf("No symbol found: %s\n", result.Query)
+
 		return nil
 	}
 
@@ -664,8 +712,9 @@ func outputTraceResult(result trace.TraceResult, view traceViewKind) error {
 
 func showTraceActionCardUIError(displayErr error, title, why, action string) error {
 	if uiErr := runTraceActionCardUIRunner(title, why, action); uiErr != nil {
-		return fmt.Errorf("%w (failed to render trace UI card: %v)", displayErr, uiErr)
+		return fmt.Errorf("%w (failed to render trace UI card: %w)", displayErr, uiErr)
 	}
+
 	return displayErr
 }
 
@@ -712,6 +761,7 @@ func compactTraceResult(result trace.TraceResult) traceResultCompact {
 			})
 		}
 	}
+
 	if len(result.Callees) > 0 {
 		compact.Callees = make([]traceCalleeInfoCompact, 0, len(result.Callees))
 		for _, callee := range result.Callees {
@@ -724,14 +774,17 @@ func compactTraceResult(result trace.TraceResult) traceResultCompact {
 			})
 		}
 	}
+
 	return compact
 }
 
 func captureTraceCompactJSON(result trace.TraceResult) string {
 	var buf bytes.Buffer
+
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(compactTraceResult(result))
+
 	return buf.String()
 }
 
@@ -740,20 +793,24 @@ func captureTraceCompactTOON(result trace.TraceResult) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to encode TOON: %w", err)
 	}
+
 	return output + "\n", nil
 }
 
 // captureJSON serializes a TraceResult to a JSON string without writing to stdout.
 func captureJSON(result trace.TraceResult) string {
 	var buf bytes.Buffer
+
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(result)
+
 	return buf.String()
 }
 
 func outputJSON(result trace.TraceResult) error {
 	fmt.Print(captureJSON(result))
+
 	return nil
 }
 
@@ -762,7 +819,9 @@ func outputTOON(result trace.TraceResult) error {
 	if err != nil {
 		return err
 	}
+
 	fmt.Print(s)
+
 	return nil
 }
 
@@ -772,6 +831,7 @@ func captureTOON(result trace.TraceResult) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to encode TOON: %w", err)
 	}
+
 	return output + "\n", nil
 }
 
@@ -791,26 +851,33 @@ func recordTraceStats(projectRoot, commandType string, resultCount int, outputSt
 func displayCallersResult(result trace.TraceResult) error {
 	fmt.Printf("Symbol: %s (%s)\n", result.Symbol.Name, result.Symbol.Kind)
 	fmt.Printf("File: %s:%d\n", result.Symbol.File, result.Symbol.Line)
+
 	if result.Symbol.FeaturePath != "" {
 		fmt.Printf("Feature: %s\n", result.Symbol.FeaturePath)
 	}
+
 	fmt.Printf("\nCallers (%d):\n", len(result.Callers))
 	fmt.Println(strings.Repeat("-", 60))
 
 	if len(result.Callers) == 0 {
 		fmt.Println("No callers found.")
+
 		return nil
 	}
 
 	for i, caller := range result.Callers {
 		fmt.Printf("\n%d. %s\n", i+1, caller.Symbol.Name)
+
 		if caller.Symbol.File != "" {
 			fmt.Printf("   Defined: %s:%d\n", caller.Symbol.File, caller.Symbol.Line)
 		}
+
 		if caller.Symbol.FeaturePath != "" {
 			fmt.Printf("   Feature: %s\n", caller.Symbol.FeaturePath)
 		}
+
 		fmt.Printf("   Calls at: %s:%d\n", caller.CallSite.File, caller.CallSite.Line)
+
 		if caller.CallSite.Context != "" {
 			fmt.Printf("   Context: %s\n", truncate(caller.CallSite.Context, 80))
 		}
@@ -822,25 +889,31 @@ func displayCallersResult(result trace.TraceResult) error {
 func displayCalleesResult(result trace.TraceResult) error {
 	fmt.Printf("Symbol: %s (%s)\n", result.Symbol.Name, result.Symbol.Kind)
 	fmt.Printf("File: %s:%d\n", result.Symbol.File, result.Symbol.Line)
+
 	if result.Symbol.FeaturePath != "" {
 		fmt.Printf("Feature: %s\n", result.Symbol.FeaturePath)
 	}
+
 	fmt.Printf("\nCallees (%d):\n", len(result.Callees))
 	fmt.Println(strings.Repeat("-", 60))
 
 	if len(result.Callees) == 0 {
 		fmt.Println("No callees found.")
+
 		return nil
 	}
 
 	for i, callee := range result.Callees {
 		fmt.Printf("\n%d. %s\n", i+1, callee.Symbol.Name)
+
 		if callee.Symbol.File != "" {
 			fmt.Printf("   Defined: %s:%d\n", callee.Symbol.File, callee.Symbol.Line)
 		}
+
 		if callee.Symbol.FeaturePath != "" {
 			fmt.Printf("   Feature: %s\n", callee.Symbol.FeaturePath)
 		}
+
 		fmt.Printf("   Called at: %s:%d\n", callee.CallSite.File, callee.CallSite.Line)
 	}
 
@@ -852,6 +925,7 @@ func displayGraphResult(result trace.TraceResult) error {
 	fmt.Println(strings.Repeat("=", 60))
 
 	fmt.Printf("\nNodes (%d):\n", len(result.Graph.Nodes))
+
 	for name, sym := range result.Graph.Nodes {
 		if sym.FeaturePath != "" {
 			fmt.Printf("  - %s (%s) @ %s:%d [%s]\n", name, sym.Kind, sym.File, sym.Line, sym.FeaturePath)
@@ -861,6 +935,7 @@ func displayGraphResult(result trace.TraceResult) error {
 	}
 
 	fmt.Printf("\nEdges (%d):\n", len(result.Graph.Edges))
+
 	for _, edge := range result.Graph.Edges {
 		fmt.Printf("  %s -> %s [%s:%d]\n", edge.Caller, edge.Callee, edge.File, edge.Line)
 	}
@@ -873,5 +948,6 @@ func truncate(s string, maxLen int) string {
 	if len(s) <= maxLen {
 		return s
 	}
+
 	return s[:maxLen-3] + "..."
 }
