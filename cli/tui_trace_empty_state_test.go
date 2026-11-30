@@ -13,9 +13,11 @@ func TestTraceEmptyState_NoSymbolMatch(t *testing.T) {
 	if title != "No symbol match" {
 		t.Fatalf("title = %q, want %q", title, "No symbol match")
 	}
+
 	if !strings.Contains(strings.ToLower(why), "no symbol matched") {
 		t.Fatalf("unexpected why message: %q", why)
 	}
+
 	if !strings.Contains(strings.ToLower(action), "different symbol") {
 		t.Fatalf("unexpected action message: %q", action)
 	}
@@ -34,9 +36,11 @@ func TestTraceEmptyState_NoGraphData(t *testing.T) {
 	if title != "No graph data" {
 		t.Fatalf("title = %q, want %q", title, "No graph data")
 	}
+
 	if !strings.Contains(strings.ToLower(why), "no call graph nodes or edges") {
 		t.Fatalf("unexpected why message: %q", why)
 	}
+
 	if !strings.Contains(action, "--depth") {
 		t.Fatalf("unexpected action message: %q", action)
 	}
@@ -58,9 +62,11 @@ func TestBuildTraceRows_GraphWithEdgesWithoutNodes(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("rows length = %d, want 1", len(rows))
 	}
+
 	if rows[0].title != "A -> B" {
 		t.Fatalf("row title = %q, want %q", rows[0].title, "A -> B")
 	}
+
 	if !strings.Contains(strings.Join(rows[0].detail, "\n"), "callsite: main.go:12") {
 		t.Fatalf("expected callsite detail in row: %+v", rows[0].detail)
 	}
