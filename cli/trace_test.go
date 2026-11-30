@@ -51,6 +51,7 @@ func TestLoadWorkspaceSymbolStores_should_return_error_when_project_requires_wor
 	// Save original values and restore after test
 	origProject := traceProject
 	origWorkspace := traceWorkspace
+
 	defer func() {
 		traceProject = origProject
 		traceWorkspace = origWorkspace
@@ -63,6 +64,7 @@ func TestLoadWorkspaceSymbolStores_should_return_error_when_project_requires_wor
 	if err == nil {
 		t.Fatal("expected error when --project is set without --workspace, got nil")
 	}
+
 	if !strings.Contains(err.Error(), "--project requires --workspace") {
 		t.Fatalf("expected error to contain '--project requires --workspace', got: %s", err.Error())
 	}
@@ -101,6 +103,7 @@ func TestWorkspaceTraceCallers_should_aggregate_results_from_multiple_stores(t *
 	// Aggregate callers from both stores (mirrors workspace mode logic in runTraceCallers)
 	stores := []trace.SymbolStore{store1, store2}
 	symbolName := "Login"
+
 	var result trace.TraceResult
 
 	for _, ss := range stores {
@@ -108,15 +111,18 @@ func TestWorkspaceTraceCallers_should_aggregate_results_from_multiple_stores(t *
 		if len(symbols) > 0 && result.Symbol == nil {
 			result.Symbol = &symbols[0]
 		}
+
 		refs, _ := ss.LookupCallers(ctx, symbolName)
 		for _, ref := range refs {
 			callerSyms, _ := ss.LookupSymbol(ctx, ref.CallerName)
+
 			var callerSym trace.Symbol
 			if len(callerSyms) > 0 {
 				callerSym = callerSyms[0]
 			} else {
 				callerSym = trace.Symbol{Name: ref.CallerName, File: ref.CallerFile, Line: ref.CallerLine}
 			}
+
 			result.Callers = append(result.Callers, trace.CallerInfo{
 				Symbol: callerSym,
 				CallSite: trace.CallSite{
@@ -132,6 +138,7 @@ func TestWorkspaceTraceCallers_should_aggregate_results_from_multiple_stores(t *
 	if result.Symbol == nil {
 		t.Fatal("expected symbol to be found, got nil")
 	}
+
 	if result.Symbol.Name != "Login" {
 		t.Fatalf("expected symbol name 'Login', got %q", result.Symbol.Name)
 	}
@@ -146,9 +153,11 @@ func TestWorkspaceTraceCallers_should_aggregate_results_from_multiple_stores(t *
 	for _, c := range result.Callers {
 		callerNames[c.Symbol.Name] = true
 	}
+
 	if !callerNames["HandleAuth"] {
 		t.Error("expected 'HandleAuth' in callers")
 	}
+
 	if !callerNames["ProcessRequest"] {
 		t.Error("expected 'ProcessRequest' in callers")
 	}
@@ -166,10 +175,12 @@ func TestTruncate_should_return_short_string_unchanged(t *testing.T) {
 
 func TestTruncate_should_trim_long_string(t *testing.T) {
 	long := strings.Repeat("a", 100)
+
 	got := truncate(long, 80)
 	if len(got) != 80 {
 		t.Errorf("truncate() length = %d, want 80", len(got))
 	}
+
 	if !strings.HasSuffix(got, "...") {
 		t.Errorf("truncate() should end with '...', got %q", got)
 	}
@@ -180,6 +191,7 @@ func TestTruncate_should_replace_newlines(t *testing.T) {
 	if strings.Contains(got, "\n") {
 		t.Errorf("truncate() should replace newlines, got %q", got)
 	}
+
 	if got != "line1 line2 line3" {
 		t.Errorf("truncate() = %q, want %q", got, "line1 line2 line3")
 	}
@@ -210,9 +222,11 @@ func TestOutputJSON_should_produce_valid_json(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &decoded); err != nil {
 		t.Fatalf("captureJSON() produced invalid JSON: %v\nOutput: %s", err, output)
 	}
+
 	if decoded.Query != "TestSymbol" {
 		t.Errorf("decoded query = %q, want %q", decoded.Query, "TestSymbol")
 	}
+
 	if len(decoded.Callers) != 1 {
 		t.Errorf("decoded callers count = %d, want 1", len(decoded.Callers))
 	}
@@ -230,6 +244,7 @@ func TestDisplayCallersResult_should_handle_empty_callers(t *testing.T) {
 	err := displayCallersResult(result)
 
 	w.Close()
+
 	os.Stdout = old
 
 	if err != nil {
@@ -237,7 +252,10 @@ func TestDisplayCallersResult_should_handle_empty_callers(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	buf.ReadFrom(r)
+	if _, err := buf.ReadFrom(r); err != nil {
+		t.Fatalf("read output pipe: %v", err)
+	}
+
 	output := buf.String()
 
 	if !strings.Contains(output, "No callers found") {
@@ -263,6 +281,7 @@ func TestDisplayCallersResult_should_list_callers(t *testing.T) {
 	err := displayCallersResult(result)
 
 	w.Close()
+
 	os.Stdout = old
 
 	if err != nil {
@@ -270,12 +289,16 @@ func TestDisplayCallersResult_should_list_callers(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	buf.ReadFrom(r)
+	if _, err := buf.ReadFrom(r); err != nil {
+		t.Fatalf("read output pipe: %v", err)
+	}
+
 	output := buf.String()
 
 	if !strings.Contains(output, "Bar") {
 		t.Errorf("expected caller 'Bar' in output, got: %s", output)
 	}
+
 	if !strings.Contains(output, "Callers (1)") {
 		t.Errorf("expected 'Callers (1)' in output, got: %s", output)
 	}
@@ -293,6 +316,7 @@ func TestDisplayCalleesResult_should_handle_empty_callees(t *testing.T) {
 	err := displayCalleesResult(result)
 
 	w.Close()
+
 	os.Stdout = old
 
 	if err != nil {
@@ -300,7 +324,10 @@ func TestDisplayCalleesResult_should_handle_empty_callees(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	buf.ReadFrom(r)
+	if _, err := buf.ReadFrom(r); err != nil {
+		t.Fatalf("read output pipe: %v", err)
+	}
+
 	output := buf.String()
 
 	if !strings.Contains(output, "No callees found") {
@@ -326,6 +353,7 @@ func TestDisplayCalleesResult_should_list_callees(t *testing.T) {
 	err := displayCalleesResult(result)
 
 	w.Close()
+
 	os.Stdout = old
 
 	if err != nil {
@@ -333,12 +361,16 @@ func TestDisplayCalleesResult_should_list_callees(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	buf.ReadFrom(r)
+	if _, err := buf.ReadFrom(r); err != nil {
+		t.Fatalf("read output pipe: %v", err)
+	}
+
 	output := buf.String()
 
 	if !strings.Contains(output, "Baz") {
 		t.Errorf("expected callee 'Baz' in output, got: %s", output)
 	}
+
 	if !strings.Contains(output, "Callees (1)") {
 		t.Errorf("expected 'Callees (1)' in output, got: %s", output)
 	}
@@ -367,6 +399,7 @@ func TestDisplayGraphResult_should_show_nodes_and_edges(t *testing.T) {
 	err := displayGraphResult(result)
 
 	w.Close()
+
 	os.Stdout = old
 
 	if err != nil {
@@ -374,18 +407,24 @@ func TestDisplayGraphResult_should_show_nodes_and_edges(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	buf.ReadFrom(r)
+	if _, err := buf.ReadFrom(r); err != nil {
+		t.Fatalf("read output pipe: %v", err)
+	}
+
 	output := buf.String()
 
 	if !strings.Contains(output, "Call Graph for: Main") {
 		t.Errorf("expected graph header in output, got: %s", output)
 	}
+
 	if !strings.Contains(output, "Nodes (2)") {
 		t.Errorf("expected 'Nodes (2)' in output, got: %s", output)
 	}
+
 	if !strings.Contains(output, "Edges (1)") {
 		t.Errorf("expected 'Edges (1)' in output, got: %s", output)
 	}
+
 	if !strings.Contains(output, "Main -> Helper") {
 		t.Errorf("expected 'Main -> Helper' edge in output, got: %s", output)
 	}
@@ -394,6 +433,7 @@ func TestDisplayGraphResult_should_show_nodes_and_edges(t *testing.T) {
 func TestRunTraceCallees_should_require_workspace_with_project(t *testing.T) {
 	origProject := traceProject
 	origWorkspace := traceWorkspace
+
 	defer func() {
 		traceProject = origProject
 		traceWorkspace = origWorkspace
@@ -406,6 +446,7 @@ func TestRunTraceCallees_should_require_workspace_with_project(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --project without --workspace")
 	}
+
 	if !strings.Contains(err.Error(), "--project requires --workspace") {
 		t.Fatalf("expected '--project requires --workspace', got: %s", err.Error())
 	}
@@ -414,6 +455,7 @@ func TestRunTraceCallees_should_require_workspace_with_project(t *testing.T) {
 func TestRunTraceGraph_should_require_workspace_with_project(t *testing.T) {
 	origProject := traceProject
 	origWorkspace := traceWorkspace
+
 	defer func() {
 		traceProject = origProject
 		traceWorkspace = origWorkspace
@@ -426,6 +468,7 @@ func TestRunTraceGraph_should_require_workspace_with_project(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --project without --workspace")
 	}
+
 	if !strings.Contains(err.Error(), "--project requires --workspace") {
 		t.Fatalf("expected '--project requires --workspace', got: %s", err.Error())
 	}
@@ -435,33 +478,51 @@ func TestLoadWorkspaceSymbolStores_should_load_stores_for_valid_workspace(t *tes
 	ctx := context.Background()
 
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDirCLI(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDirCLI(t, tmpDir)
 
 	// Create project directories with symbol stores
 	projectDir1 := filepath.Join(tmpDir, "proj1")
+
 	projectDir2 := filepath.Join(tmpDir, "proj2")
-	os.MkdirAll(filepath.Join(projectDir1, ".grepai"), 0755)
-	os.MkdirAll(filepath.Join(projectDir2, ".grepai"), 0755)
+	if err := os.MkdirAll(filepath.Join(projectDir1, ".grepai"), 0755); err != nil {
+		t.Fatalf("create proj1 config dir: %v", err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(projectDir2, ".grepai"), 0755); err != nil {
+		t.Fatalf("create proj2 config dir: %v", err)
+	}
 
 	// Create symbol stores with data
 	store1 := trace.NewGOBSymbolStore(filepath.Join(projectDir1, ".grepai", "symbols.gob"))
-	store1.SaveFile(ctx, "main.go", []trace.Symbol{
+	if err := store1.SaveFile(ctx, "main.go", []trace.Symbol{
 		{Name: "Main", Kind: trace.KindFunction, File: "main.go", Line: 1, Language: "go"},
-	}, nil)
-	store1.Persist(ctx)
+	}, nil); err != nil {
+		t.Fatalf("save main.go symbols: %v", err)
+	}
+
+	if err := store1.Persist(ctx); err != nil {
+		t.Fatalf("persist store1: %v", err)
+	}
+
 	store1.Close()
 
 	store2 := trace.NewGOBSymbolStore(filepath.Join(projectDir2, ".grepai", "symbols.gob"))
-	store2.SaveFile(ctx, "util.go", []trace.Symbol{
+	if err := store2.SaveFile(ctx, "util.go", []trace.Symbol{
 		{Name: "Helper", Kind: trace.KindFunction, File: "util.go", Line: 1, Language: "go"},
-	}, nil)
-	store2.Persist(ctx)
+	}, nil); err != nil {
+		t.Fatalf("save util.go symbols: %v", err)
+	}
+
+	if err := store2.Persist(ctx); err != nil {
+		t.Fatalf("persist store2: %v", err)
+	}
+
 	store2.Close()
 
 	// Create workspace config
 	wsCfg := config.DefaultWorkspaceConfig()
-	wsCfg.AddWorkspace(config.Workspace{
+	if err := wsCfg.AddWorkspace(config.Workspace{
 		Name:  "test-load",
 		Store: config.StoreConfig{Backend: "qdrant"},
 		Embedder: config.EmbedderConfig{
@@ -472,8 +533,13 @@ func TestLoadWorkspaceSymbolStores_should_load_stores_for_valid_workspace(t *tes
 			{Name: "proj1", Path: projectDir1},
 			{Name: "proj2", Path: projectDir2},
 		},
-	})
-	config.SaveWorkspaceConfig(wsCfg)
+	}); err != nil {
+		t.Fatalf("add workspace test-load: %v", err)
+	}
+
+	if err := config.SaveWorkspaceConfig(wsCfg); err != nil {
+		t.Fatalf("save workspace config: %v", err)
+	}
 
 	// Load all stores
 	stores, err := trace.LoadWorkspaceSymbolStores(ctx, "test-load", "")
@@ -491,24 +557,37 @@ func TestLoadWorkspaceSymbolStores_should_filter_by_project(t *testing.T) {
 	ctx := context.Background()
 
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDirCLI(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDirCLI(t, tmpDir)
 
 	projectDir1 := filepath.Join(tmpDir, "proj1")
+
 	projectDir2 := filepath.Join(tmpDir, "proj2")
-	os.MkdirAll(filepath.Join(projectDir1, ".grepai"), 0755)
-	os.MkdirAll(filepath.Join(projectDir2, ".grepai"), 0755)
+	if err := os.MkdirAll(filepath.Join(projectDir1, ".grepai"), 0755); err != nil {
+		t.Fatalf("create proj1 config dir: %v", err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(projectDir2, ".grepai"), 0755); err != nil {
+		t.Fatalf("create proj2 config dir: %v", err)
+	}
 
 	// Create empty symbol stores
 	s1 := trace.NewGOBSymbolStore(filepath.Join(projectDir1, ".grepai", "symbols.gob"))
-	s1.Persist(ctx)
+	if err := s1.Persist(ctx); err != nil {
+		t.Fatalf("persist store1: %v", err)
+	}
+
 	s1.Close()
+
 	s2 := trace.NewGOBSymbolStore(filepath.Join(projectDir2, ".grepai", "symbols.gob"))
-	s2.Persist(ctx)
+	if err := s2.Persist(ctx); err != nil {
+		t.Fatalf("persist store2: %v", err)
+	}
+
 	s2.Close()
 
 	wsCfg := config.DefaultWorkspaceConfig()
-	wsCfg.AddWorkspace(config.Workspace{
+	if err := wsCfg.AddWorkspace(config.Workspace{
 		Name:  "test-filter",
 		Store: config.StoreConfig{Backend: "qdrant"},
 		Embedder: config.EmbedderConfig{
@@ -519,8 +598,13 @@ func TestLoadWorkspaceSymbolStores_should_filter_by_project(t *testing.T) {
 			{Name: "proj1", Path: projectDir1},
 			{Name: "proj2", Path: projectDir2},
 		},
-	})
-	config.SaveWorkspaceConfig(wsCfg)
+	}); err != nil {
+		t.Fatalf("add workspace test-filter: %v", err)
+	}
+
+	if err := config.SaveWorkspaceConfig(wsCfg); err != nil {
+		t.Fatalf("save workspace config: %v", err)
+	}
 
 	// Filter to just proj1
 	stores, err := trace.LoadWorkspaceSymbolStores(ctx, "test-filter", "proj1")
@@ -538,11 +622,11 @@ func TestLoadWorkspaceSymbolStores_should_error_on_unknown_project(t *testing.T)
 	ctx := context.Background()
 
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDirCLI(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDirCLI(t, tmpDir)
 
 	wsCfg := config.DefaultWorkspaceConfig()
-	wsCfg.AddWorkspace(config.Workspace{
+	if err := wsCfg.AddWorkspace(config.Workspace{
 		Name:  "test-unknown",
 		Store: config.StoreConfig{Backend: "qdrant"},
 		Embedder: config.EmbedderConfig{
@@ -552,13 +636,19 @@ func TestLoadWorkspaceSymbolStores_should_error_on_unknown_project(t *testing.T)
 		Projects: []config.ProjectEntry{
 			{Name: "proj1", Path: "/tmp/nonexistent"},
 		},
-	})
-	config.SaveWorkspaceConfig(wsCfg)
+	}); err != nil {
+		t.Fatalf("add workspace test-unknown: %v", err)
+	}
+
+	if err := config.SaveWorkspaceConfig(wsCfg); err != nil {
+		t.Fatalf("save workspace config: %v", err)
+	}
 
 	_, err := trace.LoadWorkspaceSymbolStores(ctx, "test-unknown", "nonexistent-project")
 	if err == nil {
 		t.Fatal("expected error for unknown project")
 	}
+
 	if !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("expected 'not found' in error, got: %s", err.Error())
 	}
@@ -583,6 +673,7 @@ func TestCaptureTraceCompactJSON_should_omit_call_site_context(t *testing.T) {
 	if strings.Contains(output, "Login()") || strings.Contains(output, "Validate()") || strings.Contains(output, "context") {
 		t.Fatalf("compact trace JSON should omit call-site context, got:\n%s", output)
 	}
+
 	if !strings.Contains(output, "handler.go") || !strings.Contains(output, "\"line\": 25") {
 		t.Fatalf("compact trace JSON should keep call-site file and line, got:\n%s", output)
 	}
@@ -592,6 +683,7 @@ func TestValidateTraceOutputFlags_should_require_structured_output_for_compact(t
 	oldJSON := traceJSON
 	oldTOON := traceTOON
 	oldCompact := traceCompact
+
 	defer func() {
 		traceJSON = oldJSON
 		traceTOON = oldTOON
@@ -606,6 +698,7 @@ func TestValidateTraceOutputFlags_should_require_structured_output_for_compact(t
 	if err == nil {
 		t.Fatal("expected --compact without --json or --toon to fail")
 	}
+
 	if !strings.Contains(err.Error(), "--compact flag requires --json or --toon flag") {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -615,6 +708,7 @@ func TestValidateTraceOutputFlags_should_allow_compact_json(t *testing.T) {
 	oldJSON := traceJSON
 	oldTOON := traceTOON
 	oldCompact := traceCompact
+
 	defer func() {
 		traceJSON = oldJSON
 		traceTOON = oldTOON
