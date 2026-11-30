@@ -245,18 +245,21 @@ func runAgentSetup(cmd *cobra.Command, args []string) error {
 		}
 
 		found = true
+
 		fmt.Printf("Found: %s\n", file)
 
 		// Read existing content
 		content, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Printf("  Warning: could not read %s: %v\n", file, err)
+
 			continue
 		}
 
 		// Check if already configured
 		if strings.Contains(string(content), agentMarker) {
-			fmt.Printf("  Already configured, skipping\n")
+			fmt.Print("  Already configured, skipping\n")
+
 			continue
 		}
 
@@ -264,6 +267,7 @@ func runAgentSetup(cmd *cobra.Command, args []string) error {
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
 		if err != nil {
 			fmt.Printf("  Warning: could not open %s for writing: %v\n", file, err)
+
 			continue
 		}
 
@@ -272,20 +276,25 @@ func runAgentSetup(cmd *cobra.Command, args []string) error {
 		if len(content) > 0 && content[len(content)-1] != '\n' {
 			_, writeErr = f.WriteString("\n")
 		}
+
 		if writeErr == nil {
 			_, writeErr = f.WriteString("\n")
 		}
+
 		if writeErr == nil {
 			_, writeErr = f.WriteString(agentInstructions)
 		}
+
 		f.Close()
 
 		if writeErr != nil {
 			fmt.Printf("  Warning: failed to write to %s: %v\n", file, writeErr)
+
 			continue
 		}
 
-		fmt.Printf("  Added grepai instructions\n")
+		fmt.Print("  Added grepai instructions\n")
+
 		modified++
 	}
 
@@ -297,9 +306,11 @@ func runAgentSetup(cmd *cobra.Command, args []string) error {
 		// Only show "no files found" message if not creating subagent
 		fmt.Println("No agent configuration files found.")
 		fmt.Println("\nSupported files:")
+
 		for _, file := range agentFiles {
 			fmt.Printf("  - %s\n", file)
 		}
+
 		fmt.Println("\nCreate one of these files and run 'grepai agent-setup' again,")
 		fmt.Println("or manually add instructions for using 'grepai search'.")
 	}
@@ -323,6 +334,7 @@ func createSubagent(cwd string) error {
 	if content, err := os.ReadFile(subagentPath); err == nil {
 		if strings.Contains(string(content), subagentMarker) {
 			fmt.Printf("Subagent already exists: %s\n", subagentPath)
+
 			return nil
 		}
 	}
@@ -338,5 +350,6 @@ func createSubagent(cwd string) error {
 	}
 
 	fmt.Printf("Created subagent: %s\n", subagentPath)
+
 	return nil
 }
