@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -83,7 +83,9 @@ func parseRPGNodeKinds(kindsStr string) ([]rpg.NodeKind, error) {
 	if strings.TrimSpace(kindsStr) == "" {
 		return nil, nil
 	}
+
 	parts := strings.Split(kindsStr, ",")
+
 	kinds := make([]rpg.NodeKind, 0, len(parts))
 	for _, part := range parts {
 		kind := strings.TrimSpace(part)
@@ -106,6 +108,7 @@ func parseRPGNodeKinds(kindsStr string) ([]rpg.NodeKind, error) {
 			return nil, fmt.Errorf("invalid kind: %s", kind)
 		}
 	}
+
 	return kinds, nil
 }
 
@@ -113,7 +116,9 @@ func parseRPGEdgeTypes(edgeTypesStr string) ([]rpg.EdgeType, error) {
 	if strings.TrimSpace(edgeTypesStr) == "" {
 		return nil, nil
 	}
+
 	parts := strings.Split(edgeTypesStr, ",")
+
 	edgeTypes := make([]rpg.EdgeType, 0, len(parts))
 	for _, part := range parts {
 		edgeType := strings.TrimSpace(part)
@@ -136,13 +141,15 @@ func parseRPGEdgeTypes(edgeTypesStr string) ([]rpg.EdgeType, error) {
 			return nil, fmt.Errorf("invalid edge type: %s", edgeType)
 		}
 	}
+
 	return edgeTypes, nil
 }
 
 func validateRPGDirection(direction string) error {
 	if direction != "forward" && direction != "reverse" && direction != "both" {
-		return fmt.Errorf("direction must be 'forward', 'reverse', or 'both'")
+		return errors.New("direction must be 'forward', 'reverse', or 'both'")
 	}
+
 	return nil
 }
 
@@ -151,28 +158,34 @@ func loadLocalRPG(ctx context.Context) (*rpg.GOBRPGStore, *rpg.QueryEngine, erro
 	if err != nil {
 		return nil, nil, err
 	}
+
 	cfg, err := config.Load(projectRoot)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
+
 	if !cfg.RPG.Enabled {
-		return nil, nil, fmt.Errorf("RPG is not enabled or index is empty")
+		return nil, nil, errors.New("RPG is not enabled or index is empty")
 	}
 
 	store := rpg.NewGOBRPGStore(config.GetRPGIndexPath(projectRoot))
 	if err := store.Load(ctx); errors.Is(err, rpg.ErrRPGIndexOutdated) {
-		return nil, nil, fmt.Errorf("RPG index is outdated; run 'grepai watch' to rebuild")
+		return nil, nil, errors.New("RPG index is outdated; run 'grepai watch' to rebuild")
 	} else if err != nil {
 		return nil, nil, fmt.Errorf("failed to load RPG: %w", err)
 	}
+
 	stats, err := store.GetStats(ctx)
 	if err != nil {
 		_ = store.Close()
+
 		return nil, nil, fmt.Errorf("failed to read RPG stats: %w", err)
 	}
+
 	if stats.TotalNodes == 0 {
 		_ = store.Close()
-		return nil, nil, fmt.Errorf("RPG is not enabled or index is empty")
+
+		return nil, nil, errors.New("RPG is not enabled or index is empty")
 	}
 
 	return store, rpg.NewQueryEngine(store.GetGraph()), nil
@@ -182,24 +195,30 @@ func outputRPGStructured(data any) error {
 	if rpgJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
+
 		return enc.Encode(data)
 	}
+
 	if rpgTOON {
 		output, err := toon.Encode(data)
 		if err != nil {
 			return fmt.Errorf("failed to encode TOON: %w", err)
 		}
+
 		fmt.Println(output)
 	}
+
 	return nil
 }
 
 func runRPGSearch(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
+
 	kinds, err := parseRPGNodeKinds(rpgSearchKinds)
 	if err != nil {
 		return err
 	}
+
 	store, qe, err := loadLocalRPG(ctx)
 	if err != nil {
 		return err
@@ -215,14 +234,17 @@ func runRPGSearch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("search failed: %w", err)
 	}
+
 	if rpgJSON || rpgTOON {
 		return outputRPGStructured(results)
 	}
+
 	return displayRPGSearchResults(results)
 }
 
 func runRPGFetch(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
+
 	store, qe, err := loadLocalRPG(ctx)
 	if err != nil {
 		return err
@@ -233,12 +255,15 @@ func runRPGFetch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("fetch failed: %w", err)
 	}
+
 	if result == nil {
 		return fmt.Errorf("node not found: %s", args[0])
 	}
+
 	if rpgJSON || rpgTOON {
 		return outputRPGStructured(result)
 	}
+
 	return displayRPGFetchResult(result)
 }
 
@@ -246,42 +271,54 @@ func displayRPGFetchResult(result *rpg.FetchNodeResult) error {
 	node := result.Node
 	fmt.Printf("Node: %s\n", node.ID)
 	fmt.Printf("Kind: %s\n", node.Kind)
+
 	if node.SymbolName != "" {
 		fmt.Printf("Symbol: %s\n", node.SymbolName)
 	}
+
 	if node.Feature != "" {
 		fmt.Printf("Feature: %s\n", node.Feature)
 	}
+
 	if result.FeaturePath != "" {
 		fmt.Printf("Feature path: %s\n", result.FeaturePath)
 	}
+
 	if node.Path != "" {
 		fmt.Printf("Path: %s", node.Path)
+
 		if node.StartLine > 0 {
 			fmt.Printf(":%d", node.StartLine)
 		}
+
 		fmt.Println()
 	}
+
 	fmt.Printf("Parents: %d\n", len(result.Parents))
 	fmt.Printf("Children: %d\n", len(result.Children))
 	fmt.Printf("Incoming edges: %d\n", len(result.Incoming))
 	fmt.Printf("Outgoing edges: %d\n", len(result.Outgoing))
+
 	if result.CodePreview != "" {
 		fmt.Println("\nCode preview:")
 		fmt.Println(result.CodePreview)
 	}
+
 	return nil
 }
 
 func runRPGExplore(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
+
 	if err := validateRPGDirection(rpgExploreDirection); err != nil {
 		return err
 	}
+
 	edgeTypes, err := parseRPGEdgeTypes(rpgExploreEdgeTypes)
 	if err != nil {
 		return err
 	}
+
 	store, qe, err := loadLocalRPG(ctx)
 	if err != nil {
 		return err
@@ -298,12 +335,15 @@ func runRPGExplore(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("explore failed: %w", err)
 	}
+
 	if result == nil {
 		return fmt.Errorf("start node not found: %s", args[0])
 	}
+
 	if rpgJSON || rpgTOON {
 		return outputRPGStructured(result)
 	}
+
 	return displayRPGExploreResult(result)
 }
 
@@ -318,43 +358,58 @@ func displayRPGExploreResult(result *rpg.ExploreResult) error {
 	for id := range result.Nodes {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+
+	slices.Sort(ids)
+
 	for _, id := range ids {
 		node := result.Nodes[id]
+
 		label := node.Feature
 		if node.SymbolName != "" {
 			label = node.SymbolName
 		}
+
 		fmt.Printf("%s (%s) %s\n", node.ID, node.Kind, label)
 	}
+
 	return nil
 }
 
 func displayRPGSearchResults(results []rpg.SearchNodeResult) error {
 	fmt.Printf("RPG Results (%d):\n", len(results))
 	fmt.Println(strings.Repeat("-", 60))
+
 	if len(results) == 0 {
 		fmt.Println("No RPG nodes found.")
+
 		return nil
 	}
+
 	for i, result := range results {
 		node := result.Node
+
 		name := node.Feature
 		if node.SymbolName != "" {
 			name = node.SymbolName
 		}
+
 		fmt.Printf("\n%d. %s (%s) score %.3f\n", i+1, name, node.Kind, result.Score)
 		fmt.Printf("   Node: %s\n", node.ID)
+
 		if result.FeaturePath != "" {
 			fmt.Printf("   Feature path: %s\n", result.FeaturePath)
 		}
+
 		if node.Path != "" {
 			fmt.Printf("   Path: %s", node.Path)
+
 			if node.StartLine > 0 {
 				fmt.Printf(":%d", node.StartLine)
 			}
+
 			fmt.Println()
 		}
 	}
+
 	return nil
 }
