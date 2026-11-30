@@ -19,14 +19,7 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 		t.Fatalf("failed to save config: %v", err)
 	}
 
-	origWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get cwd: %v", err)
-	}
-	defer func() { _ = os.Chdir(origWD) }()
-	if err := os.Chdir(projectRoot); err != nil {
-		t.Fatalf("failed to chdir to project root: %v", err)
-	}
+	t.Chdir(projectRoot)
 
 	ctx := context.Background()
 	symbolStore := trace.NewGOBSymbolStore(config.GetSymbolIndexPath(projectRoot))
@@ -52,6 +45,7 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 			CallerLine: 99,
 		},
 	}
+
 	symbols := []trace.Symbol{
 		{Name: "loggedIn", Kind: trace.KindMethod, File: "src/views/Home.vue", Line: 20, Language: "typescript"},
 		{Name: "user_details", Kind: trace.KindMethod, File: "src/store/index.ts", Line: 99, Language: "typescript"},
@@ -59,16 +53,19 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 	if err := symbolStore.SaveFile(ctx, filepath.ToSlash("src/mix.ts"), symbols, refs); err != nil {
 		t.Fatalf("failed to save symbols/refs: %v", err)
 	}
+
 	if err := symbolStore.Persist(ctx); err != nil {
 		t.Fatalf("failed to persist symbol store: %v", err)
 	}
 
 	origWorkspace := refsWorkspace
 	origProject := refsProject
+
 	defer func() {
 		refsWorkspace = origWorkspace
 		refsProject = origProject
 	}()
+
 	refsWorkspace = ""
 	refsProject = ""
 
@@ -76,12 +73,15 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runRefs readers failed: %v", err)
 	}
+
 	if readers.Query != "uid" || readers.Kind != "property" {
 		t.Fatalf("unexpected readers header: %+v", readers)
 	}
+
 	if len(readers.Readers) != 1 {
 		t.Fatalf("expected 1 reader, got %d", len(readers.Readers))
 	}
+
 	if readers.Readers[0].Symbol.Name != "loggedIn" {
 		t.Fatalf("expected reader symbol loggedIn, got %q", readers.Readers[0].Symbol.Name)
 	}
@@ -90,9 +90,11 @@ func TestRunRefs_should_return_readers_and_writers_from_index(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runRefs writers failed: %v", err)
 	}
+
 	if len(writers.Writers) != 1 {
 		t.Fatalf("expected 1 writer, got %d", len(writers.Writers))
 	}
+
 	if writers.Writers[0].Symbol.Name != "user_details" {
 		t.Fatalf("expected writer symbol user_details, got %q", writers.Writers[0].Symbol.Name)
 	}
@@ -103,18 +105,22 @@ func TestRunRefs_rejects_invalid_project_config(t *testing.T) {
 	if err := os.MkdirAll(config.GetConfigDir(projectRoot), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	invalid := "watch:\n  debounce_ms: 500\n  rpg_persist_interval_ms: 5\n"
 	if err := os.WriteFile(config.GetConfigPath(projectRoot), []byte(invalid), 0o644); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
+
 	chdirProject(t, projectRoot)
 
 	origWorkspace := refsWorkspace
 	origProject := refsProject
+
 	defer func() {
 		refsWorkspace = origWorkspace
 		refsProject = origProject
 	}()
+
 	refsWorkspace = ""
 	refsProject = ""
 
@@ -128,6 +134,7 @@ func TestOutputRefsGraphResult_should_output_valid_json(t *testing.T) {
 	oldTOON := refsTOON
 	refsJSON = true
 	refsTOON = false
+
 	defer func() {
 		refsJSON = oldJSON
 		refsTOON = oldTOON
@@ -163,19 +170,24 @@ func TestOutputRefsGraphResult_should_output_valid_json(t *testing.T) {
 	err := outputRefsGraphResult(graph)
 	_ = w.Close()
 	os.Stdout = oldStdout
+
 	if err != nil {
 		t.Fatalf("outputRefsGraphResult failed: %v", err)
 	}
 
 	var buf bytes.Buffer
+
 	_, _ = buf.ReadFrom(r)
+
 	var decoded refsGraphResult
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatalf("invalid JSON output: %v", err)
 	}
+
 	if decoded.Query != "uid" {
 		t.Fatalf("decoded query = %q, want uid", decoded.Query)
 	}
+
 	if len(decoded.Readers) != 1 || len(decoded.Writers) != 1 {
 		t.Fatalf("expected one reader and one writer, got %d/%d", len(decoded.Readers), len(decoded.Writers))
 	}
@@ -188,6 +200,7 @@ func TestOutputRefsResult_compact_json_should_omit_access_context(t *testing.T) 
 	refsJSON = true
 	refsTOON = false
 	refsCompact = true
+
 	defer func() {
 		refsJSON = oldJSON
 		refsTOON = oldTOON
@@ -211,16 +224,20 @@ func TestOutputRefsResult_compact_json_should_omit_access_context(t *testing.T) 
 	err := outputRefsResult(result, true)
 	_ = w.Close()
 	os.Stdout = oldStdout
+
 	if err != nil {
 		t.Fatalf("outputRefsResult failed: %v", err)
 	}
 
 	var buf bytes.Buffer
+
 	_, _ = buf.ReadFrom(r)
+
 	out := buf.String()
 	if strings.Contains(out, "return store.uid") || strings.Contains(out, "context") {
 		t.Fatalf("compact refs JSON should omit context, got:\n%s", out)
 	}
+
 	if !strings.Contains(out, "src/Home.vue") || !strings.Contains(out, "\"line\": 12") {
 		t.Fatalf("compact refs JSON should keep access file and line, got:\n%s", out)
 	}
@@ -230,6 +247,7 @@ func TestValidateRefsOutputFlags_should_require_structured_output_for_compact(t 
 	oldJSON := refsJSON
 	oldTOON := refsTOON
 	oldCompact := refsCompact
+
 	defer func() {
 		refsJSON = oldJSON
 		refsTOON = oldTOON
@@ -244,6 +262,7 @@ func TestValidateRefsOutputFlags_should_require_structured_output_for_compact(t 
 	if err == nil {
 		t.Fatal("expected --compact without --json or --toon to fail")
 	}
+
 	if !strings.Contains(err.Error(), "--compact flag requires --json or --toon flag") {
 		t.Fatalf("unexpected error: %v", err)
 	}
