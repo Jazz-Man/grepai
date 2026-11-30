@@ -79,6 +79,8 @@ module Nested =
 			foundClasses[sym.Name] = true
 		case KindInterface:
 			foundInterfaces[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -140,6 +142,7 @@ let main () =
 	}
 
 	type callerCallee struct{ caller, callee string }
+
 	found := make(map[callerCallee]bool)
 	for _, ref := range refs {
 		found[callerCallee{ref.CallerName, ref.SymbolName}] = true

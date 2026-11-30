@@ -58,6 +58,7 @@ type (
 		got, ok := found[name]
 		if !ok {
 			t.Errorf("Symbol %s not found", name)
+
 			continue
 		}
 

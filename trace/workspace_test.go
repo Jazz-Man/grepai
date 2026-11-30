@@ -12,29 +12,33 @@ import (
 )
 
 // setTestHomeDir sets the home directory for testing in a cross-platform way.
-func setTestHomeDir(t *testing.T, dir string) func() {
+// t.Setenv restores the previous value when the test finishes.
+func setTestHomeDir(t *testing.T, dir string) {
 	t.Helper()
+
 	if runtime.GOOS == "windows" {
-		original := os.Getenv("USERPROFILE")
-		os.Setenv("USERPROFILE", dir)
-		return func() { os.Setenv("USERPROFILE", original) }
+		t.Setenv("USERPROFILE", dir)
+
+		return
 	}
-	original := os.Getenv("HOME")
-	os.Setenv("HOME", dir)
-	return func() { os.Setenv("HOME", original) }
+
+	t.Setenv("HOME", dir)
 }
 
 // writeWorkspaceConfig writes a workspace config YAML to the test home dir.
 func writeWorkspaceConfig(t *testing.T, homeDir string, wsCfg *config.WorkspaceConfig) {
 	t.Helper()
+
 	configDir := filepath.Join(homeDir, ".grepai")
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		t.Fatalf("failed to create config dir: %v", err)
 	}
+
 	data, err := yaml.Marshal(wsCfg)
 	if err != nil {
 		t.Fatalf("failed to marshal workspace config: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(configDir, "workspace.yaml"), data, 0o644); err != nil {
 		t.Fatalf("failed to write workspace config: %v", err)
 	}
@@ -42,10 +46,11 @@ func writeWorkspaceConfig(t *testing.T, homeDir string, wsCfg *config.WorkspaceC
 
 func TestLoadWorkspaceSymbolStores_should_fail_when_no_config_exists(t *testing.T) {
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDir(t, tmpDir)
 
 	ctx := context.Background()
+
 	_, err := LoadWorkspaceSymbolStores(ctx, "nonexistent", "")
 	if err == nil {
 		t.Fatal("expected error when no workspace config exists")
@@ -54,8 +59,8 @@ func TestLoadWorkspaceSymbolStores_should_fail_when_no_config_exists(t *testing.
 
 func TestLoadWorkspaceSymbolStores_should_fail_when_workspace_not_found(t *testing.T) {
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDir(t, tmpDir)
 
 	wsCfg := &config.WorkspaceConfig{
 		Version:    1,
@@ -64,6 +69,7 @@ func TestLoadWorkspaceSymbolStores_should_fail_when_workspace_not_found(t *testi
 	writeWorkspaceConfig(t, tmpDir, wsCfg)
 
 	ctx := context.Background()
+
 	_, err := LoadWorkspaceSymbolStores(ctx, "nonexistent", "")
 	if err == nil {
 		t.Fatal("expected error when workspace not found")
@@ -72,8 +78,8 @@ func TestLoadWorkspaceSymbolStores_should_fail_when_workspace_not_found(t *testi
 
 func TestLoadWorkspaceSymbolStores_should_fail_when_project_not_found(t *testing.T) {
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDir(t, tmpDir)
 
 	wsCfg := &config.WorkspaceConfig{
 		Version: 1,
@@ -87,6 +93,7 @@ func TestLoadWorkspaceSymbolStores_should_fail_when_project_not_found(t *testing
 	writeWorkspaceConfig(t, tmpDir, wsCfg)
 
 	ctx := context.Background()
+
 	_, err := LoadWorkspaceSymbolStores(ctx, "test-ws", "nonexistent-project")
 	if err == nil {
 		t.Fatal("expected error when project not found in workspace")
@@ -95,11 +102,12 @@ func TestLoadWorkspaceSymbolStores_should_fail_when_project_not_found(t *testing
 
 func TestLoadWorkspaceSymbolStores_should_load_stores_for_all_projects(t *testing.T) {
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDir(t, tmpDir)
 
 	// Create project dirs with empty symbol stores
 	projA := filepath.Join(tmpDir, "project-a")
+
 	projB := filepath.Join(tmpDir, "project-b")
 	for _, dir := range []string{projA, projB} {
 		symbolDir := filepath.Join(dir, ".grepai")
@@ -123,6 +131,7 @@ func TestLoadWorkspaceSymbolStores_should_load_stores_for_all_projects(t *testin
 	writeWorkspaceConfig(t, tmpDir, wsCfg)
 
 	ctx := context.Background()
+
 	stores, err := LoadWorkspaceSymbolStores(ctx, "test-ws", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -136,10 +145,11 @@ func TestLoadWorkspaceSymbolStores_should_load_stores_for_all_projects(t *testin
 
 func TestLoadWorkspaceSymbolStores_should_filter_by_project_name(t *testing.T) {
 	tmpDir := t.TempDir()
-	cleanup := setTestHomeDir(t, tmpDir)
-	defer cleanup()
+
+	setTestHomeDir(t, tmpDir)
 
 	projA := filepath.Join(tmpDir, "project-a")
+
 	projB := filepath.Join(tmpDir, "project-b")
 	for _, dir := range []string{projA, projB} {
 		symbolDir := filepath.Join(dir, ".grepai")
@@ -163,6 +173,7 @@ func TestLoadWorkspaceSymbolStores_should_filter_by_project_name(t *testing.T) {
 	writeWorkspaceConfig(t, tmpDir, wsCfg)
 
 	ctx := context.Background()
+
 	stores, err := LoadWorkspaceSymbolStores(ctx, "test-ws", "proj-a")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

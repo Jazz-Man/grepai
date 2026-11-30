@@ -28,29 +28,35 @@ def helper(x)
 end
 `
 	ext := NewRegexExtractor()
+
 	symbols, refs, err := ext.ExtractAll(context.Background(), "app/models/invoice.rb", content)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	names := map[string]SymbolKind{}
 	for _, s := range symbols {
 		names[s.Name] = s.Kind
 	}
+
 	for _, want := range []string{"Billing", "Invoice", "build", "paid?", "total=", "helper"} {
 		if _, ok := names[want]; !ok {
 			t.Errorf("missing symbol %s; got %v", want, names)
 		}
 	}
+
 	calls := map[string]bool{}
 	for _, r := range refs {
 		calls[r.SymbolName] = true
 	}
+
 	for _, want := range []string{"compute_total", "build", "any?", "tap"} {
 		if !calls[want] {
 			t.Errorf("missing call %s; got %v", want, calls)
 		}
 	}
+
 	if calls["charge"] {
-		t.Errorf("text in a comment was extracted as a call")
+		t.Error("text in a comment was extracted as a call")
 	}
 }

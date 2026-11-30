@@ -12,16 +12,19 @@ func hasEdge(edges []CallEdge, caller, callee string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
 func countEdge(edges []CallEdge, caller, callee string) int {
 	count := 0
+
 	for _, e := range edges {
 		if e.Caller == caller && e.Callee == callee {
 			count++
 		}
 	}
+
 	return count
 }
 
@@ -31,6 +34,7 @@ func edgeLine(edges []CallEdge, caller, callee string) int {
 			return e.Line
 		}
 	}
+
 	return -1
 }
 
@@ -71,10 +75,11 @@ func TestGetCallGraph_DoesNotTraverseUnknownIntermediateSymbol(t *testing.T) {
 	}
 
 	if !hasEdge(graph.Edges, "RootFn", "ExternalCall") {
-		t.Fatalf("expected direct edge RootFn -> ExternalCall to be present")
+		t.Fatal("expected direct edge RootFn -> ExternalCall to be present")
 	}
+
 	if hasEdge(graph.Edges, "OtherA", "ExternalCall") || hasEdge(graph.Edges, "OtherB", "ExternalCall") {
-		t.Fatalf("unexpected expansion through unknown symbol ExternalCall")
+		t.Fatal("unexpected expansion through unknown symbol ExternalCall")
 	}
 }
 
@@ -98,6 +103,7 @@ func TestGetCallGraph_DoesNotTraverseAmbiguousIntermediateSymbol(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveFile(loader_a) failed: %v", err)
 	}
+
 	err = store.SaveFile(ctx, "loader_b.go", []Symbol{
 		{Name: "Load", Kind: KindFunction, File: "loader_b.go", Line: 1, Language: "go"},
 	}, nil)
@@ -120,10 +126,11 @@ func TestGetCallGraph_DoesNotTraverseAmbiguousIntermediateSymbol(t *testing.T) {
 	}
 
 	if !hasEdge(graph.Edges, "RootFn", "Load") {
-		t.Fatalf("expected direct edge RootFn -> Load to be present")
+		t.Fatal("expected direct edge RootFn -> Load to be present")
 	}
+
 	if hasEdge(graph.Edges, "OtherCaller", "Load") {
-		t.Fatalf("unexpected expansion through ambiguous symbol Load")
+		t.Fatal("unexpected expansion through ambiguous symbol Load")
 	}
 }
 
@@ -158,6 +165,7 @@ func TestGetCallGraph_DeduplicatesEdgesAcrossTraversal(t *testing.T) {
 	if got := countEdge(graph.Edges, "A", "B"); got != 1 {
 		t.Fatalf("expected edge A->B exactly once, got %d", got)
 	}
+
 	if got := countEdge(graph.Edges, "B", "C"); got != 1 {
 		t.Fatalf("expected edge B->C exactly once, got %d", got)
 	}
@@ -187,6 +195,7 @@ func TestGetCallGraph_SkipsDeclarationSelfEdgeArtifacts(t *testing.T) {
 	if got := countEdge(graph.Edges, "Loop", "Loop"); got != 1 {
 		t.Fatalf("expected one Loop->Loop edge, got %d", got)
 	}
+
 	if gotLine := edgeLine(graph.Edges, "Loop", "Loop"); gotLine != 3 {
 		t.Fatalf("expected runtime recursive edge at line 3, got line %d", gotLine)
 	}
@@ -230,9 +239,10 @@ func TestGetCallGraph_DoesNotPullUnrelatedIncomingForIntermediateNode(t *testing
 	}
 
 	if !hasEdge(graph.Edges, "A", "B") || !hasEdge(graph.Edges, "B", "C") {
-		t.Fatalf("expected forward path A->B->C to be present")
+		t.Fatal("expected forward path A->B->C to be present")
 	}
+
 	if hasEdge(graph.Edges, "X", "B") {
-		t.Fatalf("unexpected unrelated incoming edge X->B for intermediate node B")
+		t.Fatal("unexpected unrelated incoming edge X->B for intermediate node B")
 	}
 }

@@ -2,6 +2,7 @@ package trace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/yoanbernabeu/grepai/config"
@@ -14,8 +15,9 @@ func LoadWorkspaceSymbolStores(ctx context.Context, workspaceName, projectName s
 	if err != nil {
 		return nil, fmt.Errorf("failed to load workspace config: %w", err)
 	}
+
 	if wsCfg == nil {
-		return nil, fmt.Errorf("no workspaces configured; create one with: grepai workspace create <name>")
+		return nil, errors.New("no workspaces configured; create one with: grepai workspace create <name>")
 	}
 
 	ws, err := wsCfg.GetWorkspace(workspaceName)
@@ -24,15 +26,19 @@ func LoadWorkspaceSymbolStores(ctx context.Context, workspaceName, projectName s
 	}
 
 	var projects []config.ProjectEntry
+
 	if projectName != "" {
 		found := false
+
 		for _, p := range ws.Projects {
 			if p.Name == projectName {
 				projects = []config.ProjectEntry{p}
 				found = true
+
 				break
 			}
 		}
+
 		if !found {
 			return nil, fmt.Errorf("project %q not found in workspace %q", projectName, workspaceName)
 		}
@@ -46,10 +52,13 @@ func LoadWorkspaceSymbolStores(ctx context.Context, workspaceName, projectName s
 		if err := ss.Load(ctx); err != nil {
 			ss.Close()
 			CloseSymbolStores(stores)
+
 			return nil, fmt.Errorf("failed to load symbol index for project %s: %w", p.Name, err)
 		}
+
 		stores = append(stores, ss)
 	}
+
 	return stores, nil
 }
 

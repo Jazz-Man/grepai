@@ -2,7 +2,7 @@ package trace
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"testing"
 )
 
@@ -43,6 +43,7 @@ func TestRegexExtractor_SupportedLanguages(t *testing.T) {
 		if !expected[lang] {
 			t.Errorf("unexpected language extension: %s", lang)
 		}
+
 		delete(expected, lang)
 	}
 
@@ -90,6 +91,8 @@ void print_result(int value) {
 			foundFunctions[sym.Name] = true
 		case KindType:
 			foundTypes[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -183,6 +186,8 @@ pub fn main() void {
 			foundMethods[sym.Name] = true
 		case KindType:
 			foundTypes[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -257,6 +262,8 @@ pub fn main() {
 			foundTypes[sym.Name] = true
 		case KindInterface:
 			foundTraits[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -357,6 +364,8 @@ void print_result(int value) {
 			foundClasses[sym.Name] = true
 		case KindType:
 			foundTypes[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -536,6 +545,8 @@ public class Container<T> {
 			foundInterfaces[sym.Name] = true
 		case KindType:
 			foundTypes[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -665,6 +676,8 @@ public readonly struct Result<T>
 			foundClasses[sym.Name] = true
 		case KindInterface:
 			foundInterfaces[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -751,15 +764,19 @@ func run() {
 	if !foundRefs["helper"] {
 		t.Error("missing reference to helper")
 	}
+
 	if foundRefs["enabled"] {
 		t.Error("unexpected string artifact reference: enabled")
 	}
+
 	if foundRefs["s"] {
 		t.Error("unexpected format placeholder artifact reference: s")
 	}
+
 	if foundRefs["fakeCall"] {
 		t.Error("unexpected string artifact reference: fakeCall")
 	}
+
 	if foundRefs["commentCall"] {
 		t.Error("unexpected comment artifact reference: commentCall")
 	}
@@ -792,6 +809,7 @@ func run() {
 	if !foundRefs["helper"] {
 		t.Error("missing reference to helper")
 	}
+
 	if foundRefs["func"] {
 		t.Error("unexpected anonymous function declaration artifact: func")
 	}
@@ -841,12 +859,15 @@ end
 
 	foundFunctions := make(map[string]bool)
 	foundMethods := make(map[string]bool)
+
 	for _, sym := range symbols {
 		switch sym.Kind {
 		case KindFunction:
 			foundFunctions[sym.Name] = true
 		case KindMethod:
 			foundMethods[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -855,6 +876,7 @@ end
 			t.Errorf("missing function: %s", name)
 		}
 	}
+
 	for _, name := range []string{"foo", "bar", "qux", "zip", "zap"} {
 		if !foundMethods[name] {
 			t.Errorf("missing method: %s", name)
@@ -898,6 +920,7 @@ asdf["f"] --[[asdf ]] ()
 		if callers[ref.CallerName] == nil {
 			callers[ref.CallerName] = make(map[string]bool)
 		}
+
 		callers[ref.CallerName][ref.SymbolName] = true
 	}
 
@@ -910,12 +933,15 @@ asdf["f"] --[[asdf ]] ()
 	if callers["process"]["commentCall"] {
 		t.Error("unexpected inline-comment artifact: commentCall")
 	}
+
 	if callers["<top-level>"] == nil || !callers["<top-level>"]["foo"] {
 		t.Error("missing top-level bracket-call reference to foo")
 	}
+
 	if callers["<top-level>"] == nil || !callers["<top-level>"]["bar"] {
 		t.Error("missing top-level bracket-call reference to bar")
 	}
+
 	if callers["<top-level>"] == nil || !callers["<top-level>"]["f"] {
 		t.Error("missing top-level comment-separated bracket-call reference to f")
 	}
@@ -936,9 +962,11 @@ func TestRegexExtractor_ExtractReferences_Lua_SkipCallResultKeyAccess(t *testing
 	for _, ref := range refs {
 		found[ref.SymbolName] = true
 	}
+
 	if !found["bar"] {
 		t.Error("missing reference to bar")
 	}
+
 	if found["foo"] {
 		t.Error("unexpected reference to foo from call-result key access")
 	}
@@ -966,9 +994,11 @@ end`
 	for _, ref := range refs {
 		found[ref.SymbolName] = true
 	}
+
 	if !found["realCall"] {
 		t.Error("missing realCall reference")
 	}
+
 	for _, unexpected := range []string{"hiddenCall", "longHiddenCall", "eqHiddenCall", "stringCall", "anotherStringCall"} {
 		if found[unexpected] {
 			t.Errorf("unexpected Lua artifact reference: %s", unexpected)
@@ -1003,10 +1033,12 @@ end`
 	}
 
 	seen := make(map[string]bool)
+
 	for _, ref := range refs {
 		if ref.CallerName != "process" {
 			t.Fatalf("unexpected caller %q for ref %q", ref.CallerName, ref.SymbolName)
 		}
+
 		seen[ref.SymbolName] = true
 	}
 
@@ -1037,23 +1069,29 @@ func TestRegexExtractor_ExtractReferences_TypeScriptSkipsDeclarationArtifacts(t 
 	}
 
 	var selfCall bool
+
 	callers := make(map[string]bool)
+
 	for _, ref := range refs {
 		if ref.SymbolName != "formatUserName" {
 			continue
 		}
+
 		if ref.CallerName == "formatUserName" {
 			selfCall = true
 		}
+
 		callers[ref.CallerName] = true
 	}
 
 	if selfCall {
 		t.Fatal("unexpected self-call artifact for function declaration")
 	}
+
 	if !callers["getGreeting"] {
 		t.Fatal("expected getGreeting -> formatUserName reference")
 	}
+
 	if !callers["buildActivityLabel"] {
 		t.Fatal("expected buildActivityLabel -> formatUserName reference")
 	}
@@ -1166,6 +1204,8 @@ module Nested =
 			foundInterfaces[sym.Name] = true
 		case KindMethod:
 			foundMethods[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -1232,6 +1272,7 @@ let main () =
 		if callers[ref.CallerName] == nil {
 			callers[ref.CallerName] = make(map[string]bool)
 		}
+
 		callers[ref.CallerName][ref.SymbolName] = true
 	}
 
@@ -1273,12 +1314,15 @@ func TestRegexExtractor_ExtractReferences_FSharp_IgnoresCommentsAndStrings(t *te
 	if !foundRefs["actualCall"] {
 		t.Error("missing reference to actualCall")
 	}
+
 	if foundRefs["notAFunction"] {
 		t.Error("unexpected line comment artifact: notAFunction")
 	}
+
 	if foundRefs["alsoNotAFunction"] {
 		t.Error("unexpected block comment artifact: alsoNotAFunction")
 	}
+
 	if foundRefs["fakeCall"] {
 		t.Error("unexpected string artifact: fakeCall")
 	}
@@ -1288,20 +1332,25 @@ func TestRegexExtractor_ExtractReferences_FSharp_IgnoresCommentsAndStrings(t *te
   (* outer (* nestedHidden(x) *) stillHidden(x) *)
   realCall(x)
 `
+
 	nestedRefs, err := extractor.ExtractReferences(ctx, "nested.fs", nestedContent)
 	if err != nil {
 		t.Fatalf("ExtractReferences (nested comments) failed: %v", err)
 	}
+
 	nestedFound := make(map[string]bool)
 	for _, ref := range nestedRefs {
 		nestedFound[ref.SymbolName] = true
 	}
+
 	if !nestedFound["realCall"] {
 		t.Error("missing reference to realCall in nested comment test")
 	}
+
 	if nestedFound["nestedHidden"] {
 		t.Error("nested block comment artifact: nestedHidden")
 	}
+
 	if nestedFound["stillHidden"] {
 		t.Error("nested block comment not fully masked: stillHidden leaked")
 	}
@@ -1324,13 +1373,16 @@ func TestRegexExtractor_ExtractReferences_JSTypeScriptPropertyReadWrite(t *testi
 
 	foundRead := false
 	foundWrite := false
+
 	for _, ref := range refs {
 		if ref.SymbolName != "uid" {
 			continue
 		}
+
 		if ref.Kind == RefKindRead {
 			foundRead = true
 		}
+
 		if ref.Kind == RefKindWrite {
 			foundWrite = true
 		}
@@ -1339,6 +1391,7 @@ func TestRegexExtractor_ExtractReferences_JSTypeScriptPropertyReadWrite(t *testi
 	if !foundRead {
 		t.Fatal("expected at least one read reference for uid")
 	}
+
 	if !foundWrite {
 		t.Fatal("expected at least one write reference for uid")
 	}
@@ -1364,13 +1417,16 @@ func TestRegexExtractor_ExtractReferences_CompositionAPIAliases(t *testing.T) {
 	readUID := false
 	writeUID := false
 	readRole := false
+
 	for _, ref := range refs {
 		if ref.SymbolName == "uid" && ref.Kind == RefKindRead {
 			readUID = true
 		}
+
 		if ref.SymbolName == "uid" && ref.Kind == RefKindWrite {
 			writeUID = true
 		}
+
 		if ref.SymbolName == "role" && ref.Kind == RefKindRead {
 			readRole = true
 		}
@@ -1379,9 +1435,11 @@ func TestRegexExtractor_ExtractReferences_CompositionAPIAliases(t *testing.T) {
 	if !readUID {
 		t.Fatal("expected uid read via uidRef.value")
 	}
+
 	if !writeUID {
 		t.Fatal("expected uid write via uidRef.value assignment")
 	}
+
 	if !readRole {
 		t.Fatal("expected role read via simple alias")
 	}
@@ -1404,10 +1462,12 @@ func TestRegexExtractor_ExtractReferences_BracketPropertyAccess(t *testing.T) {
 
 	readUID := false
 	writeRole := false
+
 	for _, ref := range refs {
 		if ref.SymbolName == "uid" && ref.Kind == RefKindRead {
 			readUID = true
 		}
+
 		if ref.SymbolName == "role" && ref.Kind == RefKindWrite {
 			writeRole = true
 		}
@@ -1416,6 +1476,7 @@ func TestRegexExtractor_ExtractReferences_BracketPropertyAccess(t *testing.T) {
 	if !readUID {
 		t.Fatal("expected uid read via bracket access")
 	}
+
 	if !writeRole {
 		t.Fatal("expected role write via bracket access")
 	}
@@ -1449,6 +1510,7 @@ func TestRegexExtractor_ExtractReferences_FiltersBuiltinAndVueInternalNoise(t *t
 		if ref.Kind == RefKindCall {
 			continue
 		}
+
 		switch ref.SymbolName {
 		case "uid":
 			if ref.Kind == RefKindRead {
@@ -1468,6 +1530,7 @@ func TestRegexExtractor_ExtractReferences_FiltersBuiltinAndVueInternalNoise(t *t
 	if !hasUID {
 		t.Fatal("expected store uid read to remain after filtering")
 	}
+
 	if hasMax || hasLog || hasKeys || hasRefs {
 		t.Fatalf("expected builtins/vue internals filtered, got max=%v log=%v keys=%v $refs=%v", hasMax, hasLog, hasKeys, hasRefs)
 	}
@@ -1520,6 +1583,7 @@ class InnerHelper extends RefCounted:
 			kinds = make(map[string]bool)
 			seen[sym.Name] = kinds
 		}
+
 		switch sym.Kind {
 		case KindFunction:
 			kinds["function"] = true
@@ -1527,7 +1591,10 @@ class InnerHelper extends RefCounted:
 			kinds["method"] = true
 		case KindClass:
 			kinds["class"] = true
+		default:
+			// The other kinds are not checked here.
 		}
+
 		if sym.Exported {
 			kinds["exported"] = true
 		}
@@ -1535,11 +1602,14 @@ class InnerHelper extends RefCounted:
 
 	assertSeen := func(name, kind string, wantExported bool) {
 		t.Helper()
+
 		entry, ok := seen[name]
 		if !ok || !entry[kind] {
 			t.Errorf("missing %s symbol: %s (seen: %v)", kind, name, seenKeys(seen))
+
 			return
 		}
+
 		if entry["exported"] != wantExported {
 			t.Errorf("%s exported = %v, want %v", name, entry["exported"], wantExported)
 		}
@@ -1560,7 +1630,9 @@ func seenKeys(m map[string]map[string]bool) []string {
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+
+	slices.Sort(keys)
+
 	return keys
 }
 
@@ -1583,15 +1655,18 @@ func refresh():
 
 	counts := make(map[string]int)
 	callers := make(map[string]bool)
+
 	for _, ref := range refs {
 		counts[ref.SymbolName]++
 		if ref.SymbolName == "update_hud" {
 			callers[ref.CallerName] = true
 		}
 	}
+
 	if counts["activate_node"] != 2 {
 		t.Errorf("expected 2 activate_node references, got %d", counts["activate_node"])
 	}
+
 	if !callers["_ready"] {
 		t.Errorf("expected update_hud called from _ready, got callers %v", callers)
 	}

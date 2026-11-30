@@ -19,6 +19,7 @@ func TestExtractReferences_PythonCommentsAndStringsDoNotHideCalls(t *testing.T) 
     '''It's a docstring with an apostrophe.'''
     return save_items(third)
 `
+
 	refs, err := NewRegexExtractor().ExtractReferences(context.Background(), "app/handler.py", content)
 	if err != nil {
 		t.Fatalf("ExtractReferences: %v", err)
@@ -28,11 +29,13 @@ func TestExtractReferences_PythonCommentsAndStringsDoNotHideCalls(t *testing.T) 
 	for _, r := range refs {
 		found[r.SymbolName] = true
 	}
+
 	for _, want := range []string{"load_items", "split_items", "merge_items", "save_items"} {
 		if !found[want] {
 			t.Errorf("missing call to %s; got %v", want, found)
 		}
 	}
+
 	if found["call"] {
 		t.Errorf("text inside a comment was extracted as a call: %v", found)
 	}
@@ -45,14 +48,17 @@ func TestExtractReferences_GDScriptCommentsDoNotHideCalls(t *testing.T) {
 	var player = spawn_player()
 	connect_signals(player)
 `
+
 	refs, err := NewRegexExtractor().ExtractReferences(context.Background(), "scenes/main.gd", content)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	found := map[string]bool{}
 	for _, r := range refs {
 		found[r.SymbolName] = true
 	}
+
 	for _, want := range []string{"spawn_player", "connect_signals"} {
 		if !found[want] {
 			t.Errorf("missing call to %s; got %v", want, found)

@@ -75,12 +75,14 @@ func (e *TreeSitterExtractor) SupportedLanguages() []string {
 	for ext := range e.parsers {
 		langs = append(langs, ext)
 	}
+
 	return langs
 }
 
 // ExtractSymbols extracts all symbol definitions from a file using tree-sitter.
 func (e *TreeSitterExtractor) ExtractSymbols(ctx context.Context, filePath string, content string) ([]Symbol, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
+
 	parser, ok := e.parsers[ext]
 	if !ok {
 		return nil, nil
@@ -93,6 +95,7 @@ func (e *TreeSitterExtractor) ExtractSymbols(ctx context.Context, filePath strin
 	defer tree.Close()
 
 	var symbols []Symbol
+
 	root := tree.RootNode()
 
 	e.walkNodeForSymbols(root, []byte(content), filePath, ext, &symbols)
@@ -148,18 +151,23 @@ func (e *TreeSitterExtractor) extractGoSymbol(node *sitter.Node, nodeType string
 	case "method_declaration":
 		nameNode := node.ChildByFieldName("name")
 		receiverNode := node.ChildByFieldName("receiver")
+
 		if nameNode != nil {
 			name := nameNode.Content(content)
+
 			var receiver string
+
 			if receiverNode != nil {
 				for i := 0; i < int(receiverNode.ChildCount()); i++ {
 					child := receiverNode.Child(i)
 					if child.Type() == "type_identifier" || child.Type() == "pointer_type" {
 						receiver = child.Content(content)
+
 						break
 					}
 				}
 			}
+
 			*symbols = append(*symbols, Symbol{
 				Name:      name,
 				Kind:      KindMethod,
@@ -184,7 +192,6 @@ func (e *TreeSitterExtractor) extractGoSymbol(node *sitter.Node, nodeType string
 		// Actually, let's just look at the spec node. If it has no docstring, look at parent?
 		// For now, let's just stick to the spec node or simple implementation.
 		// The current loop iterates children of type_declaration.
-
 		declDoc := extractDocstring(node, content)
 
 		for i := 0; i < int(node.ChildCount()); i++ {
@@ -192,9 +199,11 @@ func (e *TreeSitterExtractor) extractGoSymbol(node *sitter.Node, nodeType string
 			if spec.Type() == "type_spec" {
 				nameNode := spec.ChildByFieldName("name")
 				typeNode := spec.ChildByFieldName("type")
+
 				if nameNode != nil {
 					name := nameNode.Content(content)
 					kind := KindType
+
 					if typeNode != nil {
 						switch typeNode.Type() {
 						case "interface_type":
@@ -213,6 +222,7 @@ func (e *TreeSitterExtractor) extractGoSymbol(node *sitter.Node, nodeType string
 					//    Y struct {}
 					// ) -> Doc on Y
 					specDoc := extractDocstring(spec, content)
+
 					finalDoc := specDoc
 					if finalDoc == "" {
 						finalDoc = declDoc
@@ -236,6 +246,7 @@ func (e *TreeSitterExtractor) extractGoSymbol(node *sitter.Node, nodeType string
 // extractDocstring looks for comment nodes immediately preceding the given node.
 func extractDocstring(node *sitter.Node, content []byte) string {
 	var comments []string
+
 	prev := node.PrevSibling()
 	for prev != nil {
 		if prev.Type() == "comment" {
@@ -255,6 +266,7 @@ func extractDocstring(node *sitter.Node, content []byte) string {
 			break
 		}
 	}
+
 	return strings.Join(comments, "\n")
 }
 
@@ -306,6 +318,7 @@ func (e *TreeSitterExtractor) extractJSSymbol(node *sitter.Node, nodeType string
 			decl := node.Child(i)
 			if decl.Type() == "variable_declarator" {
 				nameNode := decl.ChildByFieldName("name")
+
 				valueNode := decl.ChildByFieldName("value")
 				if nameNode != nil && valueNode != nil {
 					valueType := valueNode.Type()
@@ -340,6 +353,7 @@ func (e *TreeSitterExtractor) extractPythonSymbol(node *sitter.Node, nodeType st
 					kind = KindMethod
 				}
 			}
+
 			*symbols = append(*symbols, Symbol{
 				Name:     name,
 				Kind:     kind,
@@ -495,6 +509,7 @@ func (e *TreeSitterExtractor) extractFSharpSymbol(node *sitter.Node, nodeType st
 								Language: "fsharp",
 							})
 						}
+
 						return
 					}
 				}
@@ -535,6 +550,7 @@ func (e *TreeSitterExtractor) extractFSharpSymbol(node *sitter.Node, nodeType st
 						if hasOnlyAbstractMembers(child) && findChildByType(child, "primary_constr_args") == nil {
 							kind = KindInterface
 						}
+
 						*symbols = append(*symbols, Symbol{
 							Name:     name,
 							Kind:     kind,
@@ -558,12 +574,14 @@ func (e *TreeSitterExtractor) extractFSharpSymbol(node *sitter.Node, nodeType st
 				if propIdent != nil {
 					// Last identifier is the method name (first might be "this")
 					var lastName string
+
 					for j := 0; j < int(propIdent.ChildCount()); j++ {
 						gc := propIdent.Child(j)
 						if gc.Type() == "identifier" {
 							lastName = gc.Content(content)
 						}
 					}
+
 					if lastName != "" {
 						*symbols = append(*symbols, Symbol{
 							Name:     lastName,
@@ -575,6 +593,7 @@ func (e *TreeSitterExtractor) extractFSharpSymbol(node *sitter.Node, nodeType st
 						})
 					}
 				}
+
 				return
 			case "member_signature":
 				// abstract member Log: string -> unit
@@ -589,6 +608,7 @@ func (e *TreeSitterExtractor) extractFSharpSymbol(node *sitter.Node, nodeType st
 						Language: "fsharp",
 					})
 				}
+
 				return
 			}
 		}
@@ -615,11 +635,13 @@ func findChildByType(node *sitter.Node, typeName string) *sitter.Node {
 			return child
 		}
 	}
+
 	return nil
 }
 
 func hasOnlyAbstractMembers(node *sitter.Node) bool {
 	hasMembers := false
+
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(i)
 		if child.Type() == "type_extension_elements" {
@@ -628,12 +650,15 @@ func hasOnlyAbstractMembers(node *sitter.Node) bool {
 				if gc.Type() == "member_defn" {
 					hasMembers = true
 					hasAbstract := false
+
 					for k := 0; k < int(gc.ChildCount()); k++ {
 						if gc.Child(k).Type() == "abstract" {
 							hasAbstract = true
+
 							break
 						}
 					}
+
 					if !hasAbstract {
 						return false
 					}
@@ -641,12 +666,14 @@ func hasOnlyAbstractMembers(node *sitter.Node) bool {
 			}
 		}
 	}
+
 	return hasMembers
 }
 
 // ExtractReferences extracts all symbol references from a file.
 func (e *TreeSitterExtractor) ExtractReferences(ctx context.Context, filePath string, content string) ([]Reference, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
+
 	parser, ok := e.parsers[ext]
 	if !ok {
 		return nil, nil
@@ -659,6 +686,7 @@ func (e *TreeSitterExtractor) ExtractReferences(ctx context.Context, filePath st
 	defer tree.Close()
 
 	var refs []Reference
+
 	root := tree.RootNode()
 
 	e.walkNodeForReferences(root, []byte(content), filePath, ext, &refs)
@@ -678,6 +706,7 @@ func (e *TreeSitterExtractor) walkNodeForReferences(node *sitter.Node, content [
 			if funcNode == nil {
 				funcNode = node.ChildByFieldName("expression")
 			}
+
 			if funcNode != nil {
 				name := funcNode.Content(content)
 				if idx := strings.LastIndex(name, "."); idx >= 0 {
@@ -698,6 +727,7 @@ func (e *TreeSitterExtractor) walkNodeForReferences(node *sitter.Node, content [
 				})
 			}
 		}
+
 		if isJSLikeExt(ext) && nodeType == "member_expression" {
 			if ref, ok := e.extractMemberAccessReference(node, content, filePath, ext); ok {
 				*refs = append(*refs, ref)
@@ -770,9 +800,11 @@ func (e *TreeSitterExtractor) extractMemberAccessReference(node *sitter.Node, co
 	if name == "" {
 		return Reference{}, false
 	}
+
 	if strings.HasPrefix(name, "_") || jsVueRuntimeInternalProps[name] {
 		return Reference{}, false
 	}
+
 	objectNode := node.ChildByFieldName("object")
 	if objectNode != nil {
 		root := extractJSRootFromNodeContent(objectNode.Content(content))
@@ -782,6 +814,7 @@ func (e *TreeSitterExtractor) extractMemberAccessReference(node *sitter.Node, co
 	}
 
 	kind := RefKindRead
+
 	parent := node.Parent()
 	if parent != nil {
 		switch parent.Type() {
@@ -799,6 +832,7 @@ func (e *TreeSitterExtractor) extractMemberAccessReference(node *sitter.Node, co
 	}
 
 	caller := e.findContainingFunction(node, content, ext)
+
 	return Reference{
 		SymbolName: name,
 		Kind:       kind,
@@ -816,17 +850,19 @@ func extractJSRootFromNodeContent(objExpr string) string {
 	if objExpr == "" {
 		return ""
 	}
-	if strings.HasPrefix(objExpr, "this.") {
-		objExpr = objExpr[len("this."):]
-	}
+
+	objExpr = strings.TrimPrefix(objExpr, "this.")
+
 	for i, r := range objExpr {
 		if r == '.' || r == '[' || r == '(' || r == ' ' || r == '\t' || r == '\n' {
 			if i == 0 {
 				return ""
 			}
+
 			return objExpr[:i]
 		}
 	}
+
 	return objExpr
 }
 
@@ -847,7 +883,7 @@ func normalizeJSPropertyName(raw string) string {
 	}
 
 	for _, r := range name {
-		if !(r == '$' || r == '_' || (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
+		if r != '$' && r != '_' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') {
 			return ""
 		}
 	}
@@ -858,9 +894,10 @@ func normalizeJSPropertyName(raw string) string {
 func extractFSharpCallName(node *sitter.Node, content []byte) string {
 	text := node.Content(content)
 	// For dotted access like "String.Format" or "Logger.log", take the last part
-	if idx := strings.LastIndex(text, "."); idx >= 0 {
-		return text[idx+1:]
+	if _, after, ok := strings.CutLast(text, "."); ok {
+		return after
 	}
+
 	return text
 }
 
@@ -874,6 +911,7 @@ func isFSharpKeyword(name string) bool {
 		"async", "task", "use", "failwith", "failwithf", "sprintf", "printfn", "printf":
 		return true
 	}
+
 	return false
 }
 
@@ -898,12 +936,14 @@ func (e *TreeSitterExtractor) findContainingFunction(node *sitter.Node, content 
 				propIdent := findChildByType(parent, "property_or_ident")
 				if propIdent != nil {
 					var lastName string
+
 					for i := 0; i < int(propIdent.ChildCount()); i++ {
 						gc := propIdent.Child(i)
 						if gc.Type() == "identifier" {
 							lastName = gc.Content(content)
 						}
 					}
+
 					if lastName != "" {
 						return lastName
 					}
@@ -918,8 +958,10 @@ func (e *TreeSitterExtractor) findContainingFunction(node *sitter.Node, content 
 				}
 			}
 		}
+
 		parent = parent.Parent()
 	}
+
 	return "<top-level>"
 }
 
@@ -929,10 +971,12 @@ func (e *TreeSitterExtractor) ExtractAll(ctx context.Context, filePath string, c
 	if err != nil {
 		return nil, nil, err
 	}
+
 	refs, err := e.ExtractReferences(ctx, filePath, content)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return symbols, refs, nil
 }
 
@@ -940,9 +984,11 @@ func truncateSignature(s string) string {
 	if idx := strings.Index(s, "{"); idx > 0 {
 		s = strings.TrimSpace(s[:idx])
 	}
+
 	if len(s) > 150 {
 		s = s[:150] + "..."
 	}
+
 	return s
 }
 
@@ -951,5 +997,6 @@ func truncateContext(s string) string {
 	if len(s) > 100 {
 		s = s[:100] + "..."
 	}
+
 	return s
 }

@@ -27,6 +27,7 @@ func SupportedExtensions() []string {
 	for ext := range languagePatterns {
 		exts = append(exts, ext)
 	}
+
 	return exts
 }
 
@@ -59,7 +60,7 @@ var languagePatterns = map[string]*LanguagePatterns{
 	".rb":   rubyPatterns,
 }
 
-// Go patterns
+// Go patterns.
 var goPatterns = &LanguagePatterns{
 	Extension: ".go",
 	Language:  "go",
@@ -85,7 +86,7 @@ var goPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// JavaScript patterns
+// JavaScript patterns.
 var jsPatterns = &LanguagePatterns{
 	Extension: ".js",
 	Language:  "javascript",
@@ -113,7 +114,7 @@ var jsPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(`),
 }
 
-// TypeScript patterns (extends JS patterns)
+// TypeScript patterns (extends JS patterns).
 var tsPatterns = &LanguagePatterns{
 	Extension: ".ts",
 	Language:  "typescript",
@@ -135,7 +136,7 @@ var tsPatterns = &LanguagePatterns{
 	MethodCall:   jsPatterns.MethodCall,
 }
 
-// JSX patterns (same as JS)
+// JSX patterns (same as JS).
 var jsxPatterns = &LanguagePatterns{
 	Extension:    ".jsx",
 	Language:     "javascript",
@@ -146,7 +147,7 @@ var jsxPatterns = &LanguagePatterns{
 	MethodCall:   jsPatterns.MethodCall,
 }
 
-// TSX patterns (same as TS)
+// TSX patterns (same as TS).
 var tsxPatterns = &LanguagePatterns{
 	Extension:    ".tsx",
 	Language:     "typescript",
@@ -159,7 +160,7 @@ var tsxPatterns = &LanguagePatterns{
 	MethodCall:   tsPatterns.MethodCall,
 }
 
-// Python patterns
+// Python patterns.
 var pythonPatterns = &LanguagePatterns{
 	Extension: ".py",
 	Language:  "python",
@@ -209,7 +210,7 @@ var rubyPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([a-z_][A-Za-z0-9_]*[?!]?)`),
 }
 
-// PHP patterns
+// PHP patterns.
 var phpPatterns = &LanguagePatterns{
 	Extension: ".php",
 	Language:  "php",
@@ -233,7 +234,7 @@ var phpPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`(?:->|::)([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// GDScript patterns (Godot 4)
+// GDScript patterns (Godot 4).
 var gdscriptPatterns = &LanguagePatterns{
 	Extension: ".gd",
 	Language:  "gdscript",
@@ -259,7 +260,7 @@ var gdscriptPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// Lua patterns
+// Lua patterns.
 var luaPatterns = &LanguagePatterns{
 	Extension: ".lua",
 	Language:  "lua",
@@ -453,7 +454,7 @@ var languageKeywords = map[string]map[string]bool{
 	},
 }
 
-// C patterns
+// C patterns.
 var cPatterns = &LanguagePatterns{
 	Extension: ".c",
 	Language:  "c",
@@ -477,7 +478,7 @@ var cPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`(?:->|\.)\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// Zig patterns
+// Zig patterns.
 var zigPatterns = &LanguagePatterns{
 	Extension: ".zig",
 	Language:  "zig",
@@ -509,7 +510,7 @@ var zigPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// Rust patterns
+// Rust patterns.
 var rustPatterns = &LanguagePatterns{
 	Extension: ".rs",
 	Language:  "rust",
@@ -537,7 +538,7 @@ var rustPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// C++ patterns
+// C++ patterns.
 var cppPatterns = &LanguagePatterns{
 	Extension: ".cpp",
 	Language:  "cpp",
@@ -577,7 +578,7 @@ var cppPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`(?:->|\.|\:\:)([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// Java patterns
+// Java patterns.
 var javaPatterns = &LanguagePatterns{
 	Extension: ".java",
 	Language:  "java",
@@ -623,7 +624,7 @@ var javaPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// C# patterns
+// C# patterns.
 var csharpPatterns = &LanguagePatterns{
 	Extension: ".cs",
 	Language:  "csharp",
@@ -650,7 +651,7 @@ var csharpPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`(?:\.|\?\.|::)\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\(`),
 }
 
-// Pascal/Delphi patterns
+// Pascal/Delphi patterns.
 var pascalPatterns = &LanguagePatterns{
 	Extension: ".pas",
 	Language:  "pascal",
@@ -692,7 +693,7 @@ var pascalPatterns = &LanguagePatterns{
 	MethodCall:   regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)\s*\(`),
 }
 
-// F# patterns
+// F# patterns.
 var fsharpPatterns = &LanguagePatterns{
 	Extension: ".fs",
 	Language:  "fsharp",
@@ -729,5 +730,6 @@ func IsKeyword(name string, lang string) bool {
 	if kw, ok := languageKeywords[lang]; ok {
 		return kw[name]
 	}
+
 	return false
 }

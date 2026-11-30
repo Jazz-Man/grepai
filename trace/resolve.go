@@ -9,6 +9,7 @@ func symbolLess(a, b Symbol) bool {
 	if a.File != b.File {
 		return a.File < b.File
 	}
+
 	return a.Line < b.Line
 }
 
@@ -17,12 +18,14 @@ func firstSymbol(candidates []Symbol) *Symbol {
 	if len(candidates) == 0 {
 		return nil
 	}
+
 	best := 0
 	for i := 1; i < len(candidates); i++ {
 		if symbolLess(candidates[i], candidates[best]) {
 			best = i
 		}
 	}
+
 	return &candidates[best]
 }
 
@@ -33,21 +36,26 @@ func PickTargetSymbol(candidates []Symbol, refs []Reference) *Symbol {
 	if len(candidates) == 0 {
 		return nil
 	}
+
 	best := 0
 	bestScore := -1
+
 	for i, sym := range candidates {
 		score := 0
+
 		for _, ref := range refs {
 			// Prefer symbols referenced from their own file first (component-local/private usage).
 			if ref.File == sym.File || ref.CallerFile == sym.File {
 				score++
 			}
 		}
+
 		if score > bestScore || (score == bestScore && symbolLess(sym, candidates[best])) {
 			bestScore = score
 			best = i
 		}
 	}
+
 	return &candidates[best]
 }
 
@@ -59,23 +67,29 @@ func PickSymbolForFile(candidates []Symbol, preferredFile string, preferredLine 
 	if len(candidates) == 0 {
 		return nil
 	}
+
 	best := -1
+
 	if preferredFile != "" {
 		for i := range candidates {
 			if candidates[i].File != preferredFile {
 				continue
 			}
+
 			if preferredLine > 0 && candidates[i].Line == preferredLine {
 				return &candidates[i]
 			}
+
 			if best < 0 || candidates[i].Line < candidates[best].Line {
 				best = i
 			}
 		}
 	}
+
 	if best >= 0 {
 		return &candidates[best]
 	}
+
 	return firstSymbol(candidates)
 }
 
@@ -86,9 +100,11 @@ func ResolveCallerSymbol(ctx context.Context, ss SymbolStore, ref Reference) Sym
 	if ref.CallerName == "" || ref.CallerName == "<top-level>" {
 		return Symbol{Name: ref.CallerName, File: ref.CallerFile, Line: ref.CallerLine}
 	}
+
 	candidates, err := ss.LookupSymbol(ctx, ref.CallerName)
 	if err != nil || len(candidates) == 0 {
 		return Symbol{Name: ref.CallerName, File: ref.CallerFile, Line: ref.CallerLine}
 	}
+
 	return *PickSymbolForFile(candidates, ref.CallerFile, ref.CallerLine)
 }

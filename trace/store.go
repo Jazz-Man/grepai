@@ -1,12 +1,13 @@
 package trace
 
 import (
+	"cmp"
 	"context"
 	"encoding/gob"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -64,7 +65,9 @@ func NewGOBSymbolStore(indexPath string) *GOBSymbolStore {
 func (s *GOBSymbolStore) Load(ctx context.Context) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	loaded := false
+
 	defer func() {
 		if err == nil {
 			s.constructorPersistPending = false
@@ -77,18 +80,23 @@ func (s *GOBSymbolStore) Load(ctx context.Context) (err error) {
 	lockFile, err := os.OpenFile(s.lockPath, os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
 		loaded, err = s.loadUnlocked()
+
 		return err
 	}
 	defer lockFile.Close()
+
 	if err := fileutil.FlockShared(lockFile, false); err != nil {
 		loaded, err = s.loadUnlocked()
+
 		return err
 	}
+
 	defer func() {
 		_ = fileutil.Funlock(lockFile)
 	}()
 
 	loaded, err = s.loadUnlocked()
+
 	return err
 }
 
@@ -98,6 +106,7 @@ func (s *GOBSymbolStore) loadUnlocked() (bool, error) {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
+
 		return false, fmt.Errorf("failed to open symbol index: %w", err)
 	}
 	defer file.Close()
@@ -115,18 +124,23 @@ func (s *GOBSymbolStore) loadUnlocked() (bool, error) {
 	if s.index.Symbols == nil {
 		s.index.Symbols = make(map[string][]Symbol)
 	}
+
 	if s.index.References == nil {
 		s.index.References = make(map[string][]Reference)
 	}
+
 	if s.index.CallGraph == nil {
 		s.index.CallGraph = []CallEdge{}
 	}
+
 	if s.fileIndex == nil {
 		s.fileIndex = make(map[string]bool)
 	}
+
 	if s.fileContentHashes == nil {
 		s.fileContentHashes = make(map[string]string)
 	}
+
 	if s.fileExtractorVersions == nil {
 		s.fileExtractorVersions = make(map[string]string)
 	}
@@ -138,6 +152,7 @@ func (s *GOBSymbolStore) loadUnlocked() (bool, error) {
 func (s *GOBSymbolStore) Persist(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if !s.constructorPersistPending && s.mutationGeneration == 0 {
 		return nil
 	}
@@ -151,9 +166,11 @@ func (s *GOBSymbolStore) Persist(ctx context.Context) error {
 		return s.persistUnlocked()
 	}
 	defer lockFile.Close()
+
 	if err := fileutil.FlockExclusive(lockFile, false); err != nil {
 		return s.persistUnlocked()
 	}
+
 	defer func() {
 		_ = fileutil.Funlock(lockFile)
 	}()
@@ -176,6 +193,7 @@ func (s *GOBSymbolStore) persistUnlocked() error {
 	}
 
 	tmpPath := tmpFile.Name()
+
 	cleanupTemp := true
 	defer func() {
 		if cleanupTemp {
@@ -185,18 +203,24 @@ func (s *GOBSymbolStore) persistUnlocked() error {
 
 	if err := gob.NewEncoder(tmpFile).Encode(data); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to encode symbol index: %w", err)
 	}
+
 	if err := tmpFile.Sync(); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to sync symbol index temp file: %w", err)
 	}
+
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("failed to close symbol index temp file: %w", err)
 	}
+
 	if err := fileutil.ReplaceFileAtomically(tmpPath, s.indexPath); err != nil {
 		return fmt.Errorf("failed to replace symbol index file: %w", err)
 	}
+
 	cleanupTemp = false
 	s.constructorPersistPending = false
 	s.mutationGeneration = 0
@@ -216,8 +240,10 @@ func (s *GOBSymbolStore) SaveFile(ctx context.Context, filePath string, symbols 
 func (s *GOBSymbolStore) SaveFileWithContentHash(ctx context.Context, filePath string, contentHash string, symbols []Symbol, refs []Reference) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.mutationGeneration++
 	s.saveFileWithContentHashUnlocked(filePath, contentHash, symbols, refs)
+
 	return nil
 }
 
@@ -263,13 +289,16 @@ func (s *GOBSymbolStore) saveFileWithContentHashUnlocked(filePath string, conten
 func (s *GOBSymbolStore) SaveFileWithSignature(ctx context.Context, filePath string, contentHash, extractorVersion string, symbols []Symbol, refs []Reference) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.mutationGeneration++
 	s.saveFileWithContentHashUnlocked(filePath, contentHash, symbols, refs)
+
 	if extractorVersion != "" {
 		s.fileExtractorVersions[filePath] = extractorVersion
 	} else {
 		delete(s.fileExtractorVersions, filePath)
 	}
+
 	return nil
 }
 
@@ -277,14 +306,18 @@ func (s *GOBSymbolStore) SaveFileWithSignature(ctx context.Context, filePath str
 func (s *GOBSymbolStore) DeleteFile(ctx context.Context, filePath string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	removed := s.deleteFileUnlocked(filePath)
 	if _, ok := s.fileExtractorVersions[filePath]; ok {
 		delete(s.fileExtractorVersions, filePath)
+
 		removed = true
 	}
+
 	if removed {
 		s.mutationGeneration++
 	}
+
 	return nil
 }
 
@@ -300,6 +333,7 @@ func (s *GOBSymbolStore) deleteFileUnlocked(filePath string) bool {
 				removed = true
 			}
 		}
+
 		if len(filtered) == 0 {
 			delete(s.index.Symbols, name)
 		} else {
@@ -317,6 +351,7 @@ func (s *GOBSymbolStore) deleteFileUnlocked(filePath string) bool {
 				removed = true
 			}
 		}
+
 		if len(filtered) == 0 {
 			delete(s.index.References, name)
 		} else {
@@ -333,16 +368,21 @@ func (s *GOBSymbolStore) deleteFileUnlocked(filePath string) bool {
 			removed = true
 		}
 	}
+
 	s.index.CallGraph = filtered
 
 	if _, ok := s.fileIndex[filePath]; ok {
 		delete(s.fileIndex, filePath)
+
 		removed = true
 	}
+
 	if _, ok := s.fileContentHashes[filePath]; ok {
 		delete(s.fileContentHashes, filePath)
+
 		removed = true
 	}
+
 	return removed
 }
 
@@ -357,8 +397,12 @@ func (s *GOBSymbolStore) LookupSymbol(ctx context.Context, name string) ([]Symbo
 	if symbols == nil {
 		return []Symbol{}, nil
 	}
+
 	result := append([]Symbol(nil), symbols...)
-	sort.SliceStable(result, func(i, j int) bool { return symbolLess(result[i], result[j]) })
+	slices.SortStableFunc(result, func(a, b Symbol) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
+	})
+
 	return result, nil
 }
 
@@ -371,6 +415,7 @@ func (s *GOBSymbolStore) LookupCallers(ctx context.Context, symbolName string) (
 	if refs == nil {
 		return []Reference{}, nil
 	}
+
 	return filterByReferenceKinds(refs, RefKindCall, ""), nil
 }
 
@@ -381,6 +426,7 @@ func (s *GOBSymbolStore) LookupCallees(ctx context.Context, symbolName string, f
 	defer s.mu.RUnlock()
 
 	var callees []Reference
+
 	type calleeKey struct {
 		callee, file string
 		line         int
@@ -393,16 +439,19 @@ func (s *GOBSymbolStore) LookupCallees(ctx context.Context, symbolName string, f
 		if edge.Caller != symbolName {
 			continue
 		}
+
 		key := calleeKey{edge.Callee, edge.File, edge.Line}
 		if seen[key] {
 			continue
 		}
+
 		seen[key] = true
 
 		if ref, ok := callRefs.lookup(edge); ok && !s.isDeclarationSelfEdgeUnlocked(edge, ref.Context) {
 			callees = append(callees, ref)
 		}
 	}
+
 	return callees, nil
 }
 
@@ -413,23 +462,30 @@ func hasLaterCall(line, name string) bool {
 	if name == "" {
 		return false
 	}
+
 	seenFirst := false
+
 	for i := 0; ; {
 		j := strings.Index(line[i:], name)
 		if j < 0 {
 			return false
 		}
+
 		start := i + j
 		end := start + len(name)
 		i = end
+
 		if start > 0 && isIdentByte(line[start-1]) {
 			continue
 		}
+
 		if end < len(line) && isIdentByte(line[end]) {
 			continue
 		}
+
 		if !seenFirst {
 			seenFirst = true
+
 			continue
 		}
 		// "(" or explicit type arguments: Map[T](...), execute<T>(...).
@@ -479,8 +535,10 @@ func (x *callRefIndex) lookup(edge CallEdge) (Reference, bool) {
 	refs, built := x.byEdge[edge.Callee]
 	if !built {
 		refs = make(map[edgeRefKey]edgeRef)
+
 		for _, ref := range x.s.index.References[edge.Callee] {
 			key := edgeRefKey{ref.CallerName, ref.File, ref.Line}
+
 			current, seen := refs[key]
 			switch {
 			case isCallReference(ref):
@@ -491,8 +549,10 @@ func (x *callRefIndex) lookup(edge CallEdge) (Reference, bool) {
 				refs[key] = edgeRef{}
 			}
 		}
+
 		x.byEdge[edge.Callee] = refs
 	}
+
 	match, found := refs[edgeRefKey{edge.Caller, edge.File, edge.Line}]
 	if !found {
 		return Reference{
@@ -502,6 +562,7 @@ func (x *callRefIndex) lookup(edge CallEdge) (Reference, bool) {
 			CallerName: edge.Caller,
 		}, true
 	}
+
 	return match.ref, match.isCall
 }
 
@@ -515,14 +576,17 @@ func (s *GOBSymbolStore) isDeclarationSelfEdgeUnlocked(edge CallEdge, lineContex
 	if edge.Caller != edge.Callee {
 		return false
 	}
+
 	if lineContext != "" && (hasLaterCall(lineContext, edge.Callee) || isTruncatedContext(lineContext)) {
 		return false
 	}
+
 	for _, sym := range s.index.Symbols[edge.Caller] {
 		if sym.File == edge.File && sym.Line == edge.Line {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -535,6 +599,7 @@ func (s *GOBSymbolStore) LookupReaders(ctx context.Context, symbolName string) (
 	if refs == nil {
 		return []Reference{}, nil
 	}
+
 	return filterByReferenceKinds(refs, RefKindRead), nil
 }
 
@@ -547,6 +612,7 @@ func (s *GOBSymbolStore) LookupWriters(ctx context.Context, symbolName string) (
 	if refs == nil {
 		return []Reference{}, nil
 	}
+
 	return filterByReferenceKinds(refs, RefKindWrite), nil
 }
 
@@ -564,6 +630,7 @@ func filterByReferenceKinds(refs []Reference, kinds ...string) []Reference {
 	for _, ref := range refs {
 		if allowed[ref.Kind] {
 			filtered = append(filtered, ref)
+
 			continue
 		}
 		// Backward compatibility with older indices where kind wasn't persisted.
@@ -593,10 +660,12 @@ func (s *GOBSymbolStore) GetCallGraph(ctx context.Context, symbolName string, de
 
 	// BFS to build graph up to depth
 	visited := make(map[string]bool)
+
 	type queueItem struct {
 		name  string
 		depth int
 	}
+
 	queue := []queueItem{{symbolName, 0}}
 	edgeSeen := make(map[string]bool)
 
@@ -618,6 +687,7 @@ func (s *GOBSymbolStore) GetCallGraph(ctx context.Context, symbolName string, de
 	// declaration line (graph behavior unchanged for one-line bodies).
 	skipEdge := func(edge CallEdge) bool {
 		_, isCall := callRefs.lookup(edge)
+
 		return !isCall || s.isDeclarationSelfEdgeUnlocked(edge, "")
 	}
 
@@ -628,6 +698,7 @@ func (s *GOBSymbolStore) GetCallGraph(ctx context.Context, symbolName string, de
 		if visited[current.name] || current.depth > depth {
 			continue
 		}
+
 		visited[current.name] = true
 
 		// Add node
@@ -641,19 +712,23 @@ func (s *GOBSymbolStore) GetCallGraph(ctx context.Context, symbolName string, de
 				if skipEdge(edge) {
 					continue
 				}
+
 				edgeKey := fmt.Sprintf("%s->%s", edge.Caller, edge.Callee)
 				if !edgeSeen[edgeKey] {
 					graph.Edges = append(graph.Edges, edge)
 					edgeSeen[edgeKey] = true
 				}
+
 				if !visited[edge.Callee] && shouldTraverse(edge.Callee, false) {
 					queue = append(queue, queueItem{edge.Callee, current.depth + 1})
 				}
 			}
+
 			if current.depth == 0 && edge.Callee == current.name {
 				if skipEdge(edge) {
 					continue
 				}
+
 				edgeKey := fmt.Sprintf("%s->%s", edge.Caller, edge.Callee)
 				if !edgeSeen[edgeKey] {
 					graph.Edges = append(graph.Edges, edge)
@@ -678,6 +753,7 @@ func (s *GOBSymbolStore) GetSymbolsForFile(ctx context.Context, filePath string)
 	defer s.mu.RUnlock()
 
 	var result []Symbol
+
 	for _, symbols := range s.index.Symbols {
 		for _, sym := range symbols {
 			if sym.File == filePath {
@@ -685,6 +761,7 @@ func (s *GOBSymbolStore) GetSymbolsForFile(ctx context.Context, filePath string)
 			}
 		}
 	}
+
 	return result, nil
 }
 
@@ -695,6 +772,7 @@ func (s *GOBSymbolStore) GetCallEdges(ctx context.Context) ([]CallEdge, error) {
 
 	edges := make([]CallEdge, len(s.index.CallGraph))
 	copy(edges, s.index.CallGraph)
+
 	return edges, nil
 }
 
@@ -736,6 +814,7 @@ func (s *GOBSymbolStore) GetStats(ctx context.Context) (*SymbolStats, error) {
 func (s *GOBSymbolStore) IsFileIndexed(filePath string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return s.fileIndex[filePath]
 }
 
@@ -743,7 +822,9 @@ func (s *GOBSymbolStore) IsFileIndexed(filePath string) bool {
 func (s *GOBSymbolStore) GetFileContentHash(filePath string) (string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	hash, ok := s.fileContentHashes[filePath]
+
 	return hash, ok
 }
 
@@ -755,6 +836,8 @@ func (s *GOBSymbolStore) GetFileContentHash(filePath string) (string, bool) {
 func (s *GOBSymbolStore) GetFileExtractorVersion(filePath string) (string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	version, ok := s.fileExtractorVersions[filePath]
+
 	return version, ok
 }

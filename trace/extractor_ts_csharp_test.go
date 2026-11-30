@@ -71,6 +71,8 @@ public static class Util {
 			foundTypes[sym.Name] = true
 		case KindInterface:
 			foundInterfaces[sym.Name] = true
+		default:
+			// The other kinds are not checked here.
 		}
 	}
 
@@ -117,6 +119,7 @@ func TestTreeSitterExtractor_ExtractReferences_CSharp(t *testing.T) {
 	}
 
 	callers := make(map[string]string)
+
 	for _, ref := range refs {
 		if ref.SymbolName == "Helper" {
 			callers[ref.CallerName] = ref.SymbolName
@@ -126,6 +129,7 @@ func TestTreeSitterExtractor_ExtractReferences_CSharp(t *testing.T) {
 	if callers["SayHello"] != "Helper" {
 		t.Error("expected Helper reference attributed to SayHello")
 	}
+
 	if callers["CallHelper"] != "Helper" {
 		t.Error("expected Helper reference attributed to CallHelper")
 	}
