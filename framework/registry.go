@@ -16,12 +16,15 @@ func NewProcessorRegistry(cfg RegistryConfig, processors ...FrameworkProcessor) 
 	if cfg.Mode == "" {
 		cfg.Mode = ModeAuto
 	}
+
 	if cfg.NodePath == "" {
 		cfg.NodePath = DefaultNodePath
 	}
+
 	if !cfg.Enabled {
 		cfg.Mode = ModeOff
 	}
+
 	return &ProcessorRegistry{cfg: cfg, processors: processors}
 }
 
@@ -52,19 +55,24 @@ func (r *ProcessorRegistry) transform(ctx context.Context, filePath, source stri
 	} else {
 		res, err = p.TransformForTrace(ctx, filePath, source)
 	}
+
 	if err == nil {
 		if res.FilePath == "" {
 			res.FilePath = filePath
 		}
+
 		if res.VirtualPath == "" {
 			res.VirtualPath = filePath
 		}
+
 		if res.Processor == "" {
 			res.Processor = p.Name()
 		}
+
 		if res.Text == "" {
 			res.Text = source
 		}
+
 		return res, nil
 	}
 
@@ -72,14 +80,18 @@ func (r *ProcessorRegistry) transform(ctx context.Context, filePath, source stri
 		if r.cfg.Mode == ModeRequire {
 			return TransformResult{}, fmt.Errorf("%s processor failed for %s: %w", p.Name(), filePath, err)
 		}
+
 		if res.Text != "" {
 			if len(res.Warnings) == 0 {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s processor fallback: %v", p.Name(), err))
 			}
+
 			return res, nil
 		}
+
 		out := passthrough(filePath, source)
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%s processor fallback: %v", p.Name(), err))
+
 		return out, nil
 	}
 
@@ -91,10 +103,12 @@ func (r *ProcessorRegistry) findProcessor(filePath string) FrameworkProcessor {
 		if !r.processorEnabled(p.Name()) {
 			continue
 		}
+
 		if p.Supports(filePath) {
 			return p
 		}
 	}
+
 	return nil
 }
 

@@ -85,16 +85,20 @@ function getBg() { return '#fff' }
 				if err == nil {
 					t.Fatalf("expected error, got result: %+v", res)
 				}
+
 				return
 			}
+
 			if err != nil {
 				t.Fatalf("fallback failed: %v", err)
 			}
+
 			for _, s := range tt.wantContains {
 				if !strings.Contains(res.Text, s) {
 					t.Fatalf("fallback text missing %q in %q", s, res.Text)
 				}
 			}
+
 			if len(res.GeneratedToSourceLine) == 0 {
 				t.Fatal("expected generated->source line map")
 			}
@@ -115,9 +119,11 @@ const value = 123
 	if err != nil {
 		t.Fatalf("auto mode should not fail on unavailable compiler: %v", err)
 	}
+
 	if !strings.Contains(res.Text, "const value = 123") {
 		t.Fatalf("expected fallback script content, got: %q", res.Text)
 	}
+
 	if len(res.Warnings) == 0 {
 		t.Fatal("expected warning about compiler fallback")
 	}

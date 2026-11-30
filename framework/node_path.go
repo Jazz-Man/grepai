@@ -33,6 +33,7 @@ func ValidateNodePath(nodePath string, roots ...string) (string, error) {
 	if nodePath == "" {
 		return DefaultNodePath, nil
 	}
+
 	if !strings.ContainsAny(nodePath, `/\:`) {
 		// Bare command name: exec resolves it through PATH and refuses
 		// results relative to the current directory (exec.ErrDot). A ':'
@@ -44,28 +45,35 @@ func ValidateNodePath(nodePath string, roots ...string) (string, error) {
 		if !nodeCommandName.MatchString(nodePath) {
 			return "", fmt.Errorf("framework_processing.node_path %q is not a Node.js command: use \"node\" or an absolute path outside the project", nodePath)
 		}
+
 		return nodePath, nil
 	}
+
 	if isNetworkPath(nodePath) {
 		// Windows UNC path: do not run, or even stat, a file on a network share.
 		return "", fmt.Errorf("framework_processing.node_path %q is a network path: use \"node\" or a local absolute path outside the project", nodePath)
 	}
+
 	if !filepath.IsAbs(nodePath) {
 		return "", fmt.Errorf("framework_processing.node_path %q is a relative path: use \"node\" or an absolute path outside the project", nodePath)
 	}
+
 	if clean := filepath.ToSlash(filepath.Clean(nodePath)); strings.HasPrefix(clean, "/proc/") || strings.HasPrefix(clean, "/dev/") {
 		// /proc/self/cwd, /proc/self/fd/N, /dev/fd/N: their target depends on
 		// the process state when node is started, not when it is checked.
 		return "", fmt.Errorf("framework_processing.node_path %q depends on the process state: use \"node\" or a regular absolute path outside the project", nodePath)
 	}
+
 	if _, err := filepath.EvalSymlinks(nodePath); err != nil {
-		return "", fmt.Errorf("framework_processing.node_path %q cannot be resolved (%v): use \"node\" or an existing absolute path outside the project", nodePath, err)
+		return "", fmt.Errorf("framework_processing.node_path %q cannot be resolved (%w): use \"node\" or an existing absolute path outside the project", nodePath, err)
 	}
+
 	for _, root := range roots {
 		if isInsideDir(nodePath, root) {
 			return "", fmt.Errorf("framework_processing.node_path %q points inside the project or its repository: use \"node\" or an absolute path outside the project", nodePath)
 		}
 	}
+
 	return nodePath, nil
 }
 
@@ -77,6 +85,7 @@ func isNetworkPath(path string) bool {
 	if !strings.HasPrefix(vol, `\\`) && !strings.HasPrefix(vol, `\??\`) {
 		return false
 	}
+
 	return !localDeviceVolume.MatchString(vol)
 }
 
@@ -87,14 +96,17 @@ func isInsideDir(path, dir string) bool {
 	if dir == "" {
 		return false
 	}
+
 	candidates := []string{filepath.Clean(path)}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		candidates = append(candidates, resolved)
 	}
+
 	dirs := []string{filepath.Clean(dir)}
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dirs = append(dirs, resolved)
 	}
+
 	dirInfo, dirErr := os.Stat(dir)
 
 	for _, candidate := range candidates {
@@ -103,20 +115,25 @@ func isInsideDir(path, dir string) bool {
 				return true
 			}
 		}
+
 		if dirErr != nil {
 			continue
 		}
+
 		for p := candidate; ; {
 			if info, err := os.Stat(p); err == nil && os.SameFile(info, dirInfo) {
 				return true
 			}
+
 			parent := filepath.Dir(p)
 			if parent == p {
 				break
 			}
+
 			p = parent
 		}
 	}
+
 	return false
 }
 
@@ -134,12 +151,15 @@ func RepositoryRoots(dir string) []string {
 					roots = append(roots, main)
 				}
 			}
+
 			return roots
 		}
+
 		parent := filepath.Dir(d)
 		if parent == d {
 			return nil
 		}
+
 		d = parent
 	}
 }
@@ -151,18 +171,23 @@ func mainWorktreeFromGitFile(gitFile string) string {
 	if err != nil {
 		return ""
 	}
+
 	line := strings.TrimSpace(string(data))
 	if !strings.HasPrefix(line, "gitdir:") {
 		return ""
 	}
+
 	gitDir := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
 	if !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(filepath.Dir(gitFile), gitDir)
 	}
+
 	sep := string(filepath.Separator)
+
 	marker := sep + ".git" + sep + "worktrees" + sep
 	if i := strings.LastIndex(filepath.Clean(gitDir), marker); i > 0 {
 		return filepath.Clean(gitDir)[:i]
 	}
+
 	return ""
 }

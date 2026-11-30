@@ -13,9 +13,11 @@ func LogWarningsOnce(warnings []string) {
 		if warning == "" {
 			continue
 		}
+
 		if _, loaded := loggedFrameworkWarnings.LoadOrStore(warning, struct{}{}); loaded {
 			continue
 		}
+
 		log.Printf("Warning: %s", warning)
 	}
 }

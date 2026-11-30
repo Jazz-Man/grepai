@@ -26,15 +26,19 @@ const b = 2
 	if err != nil {
 		t.Fatalf("fallback failed: %v", err)
 	}
+
 	if !strings.Contains(res.Text, "export function a") {
 		t.Fatalf("missing first script block in fallback text: %q", res.Text)
 	}
+
 	if !strings.Contains(res.Text, "const b = 2") {
 		t.Fatalf("missing script setup block in fallback text: %q", res.Text)
 	}
+
 	if len(res.GeneratedToSourceLine) == 0 {
 		t.Fatal("expected generated->source map")
 	}
+
 	if got := RemapLine(res.GeneratedToSourceLine, 1); got < 3 {
 		t.Fatalf("expected mapped line to point into script block, got %d", got)
 	}
@@ -43,16 +47,20 @@ const b = 2
 func TestExtractStyleVBindRefs(t *testing.T) {
 	style := `.a { color: v-bind(color); background: v-bind(getBg()); }
 .b { border-color: v-bind("borderColor"); }`
+
 	refs := extractStyleVBindRefs(style, 12)
 	if len(refs) != 3 {
 		t.Fatalf("expected 3 refs, got %d", len(refs))
 	}
+
 	if refs[0].expr != "color" || refs[0].line != 12 {
 		t.Fatalf("unexpected first ref: %+v", refs[0])
 	}
+
 	if refs[1].expr != "getBg()" || refs[1].line != 12 {
 		t.Fatalf("unexpected second ref: %+v", refs[1])
 	}
+
 	if refs[2].expr != "borderColor" || refs[2].line != 13 {
 		t.Fatalf("unexpected third ref: %+v", refs[2])
 	}
@@ -66,15 +74,19 @@ func TestAppendTemplateCtxReadCalls(t *testing.T) {
 	if !strings.Contains(out, "function __vue_template_reads__() {") {
 		t.Fatalf("missing synthetic template caller function: %q", out)
 	}
+
 	if !strings.Contains(out, "isAdmin();") {
 		t.Fatalf("missing isAdmin synthetic read caller: %q", out)
 	}
+
 	if !strings.Contains(out, "store();") {
 		t.Fatalf("missing store synthetic read caller: %q", out)
 	}
+
 	if strings.Contains(out, "$slots();") || strings.Contains(out, "_hidden();") {
 		t.Fatalf("unexpected internal ctx symbols emitted: %q", out)
 	}
+
 	if len(outMap) <= len(mapping) {
 		t.Fatalf("expected extended line map, got %d <= %d", len(outMap), len(mapping))
 	}
@@ -89,6 +101,7 @@ func TestVueProcessorTransform_ResolvesCompilerFromFileHierarchy(t *testing.T) {
 	if err := os.MkdirAll(nodeModuleDir, 0o755); err != nil {
 		t.Fatalf("mkdir node module dir: %v", err)
 	}
+
 	if err := os.MkdirAll(filepath.Dir(componentPath), 0o755); err != nil {
 		t.Fatalf("mkdir component dir: %v", err)
 	}
@@ -121,10 +134,12 @@ export function compileTemplate() {
 	}
 
 	p := NewVueProcessor("node")
+
 	res, err := p.TransformForEmbedding(context.Background(), componentPath, "<template><div/></template>")
 	if err != nil {
 		t.Fatalf("transform failed: %v", err)
 	}
+
 	if !strings.Contains(res.Text, "export const resolved = 1") {
 		t.Fatalf("expected resolved compiler output, got %q", res.Text)
 	}
