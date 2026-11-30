@@ -1,73 +1,248 @@
 version: "2"
+
 run:
   modules-download-mode: readonly
+  # Report paths relative to the git root, so the path rules below mean the
+  # same wherever the config file is picked up from.
+  relative-path-mode: gitroot
+
 output:
   formats:
     text:
       path: stdout
+
+severity:
+  # Every finding fails the run whatever its label; this only sets the label.
+  # The owner's rule is that nothing stays a warning or an info.
+  default: error
+
 linters:
-  enable:
-    - bodyclose
-    - gosec
-    - misspell
-    - unconvert
+  # Everything runs unless it is disabled below, each with its reason.
+  default: all
+  disable:
+    # Deprecated in golangci-lint 2.15.
+    - exhaustruct # replaced by exhaustruct_v5
+    - gomodguard # replaced by gomodguard_v2
+    - wsl # replaced by wsl_v5
+    # The library they check is not used in this module.
+    - arangolint # arangodb client
+    - clickhouselint # ClickHouse driver
+    - ginkgolinter # ginkgo
+    - promlinter # Prometheus metrics
+    - sloglint # log/slog
+    - spancheck # OpenTelemetry spans
+    - testifylint # testify
+    - zerologlint # zerolog
+    # Need a policy the project does not have.
+    - depguard # import allow-list
+    - goheader # file header
+    - gomodguard_v2 # dependency allow-list
+    - grouper # expression groups
+    - importas # import aliases
+    # Style that encodes taste and has no fixer.
+    - cyclop
+    - decorder
+    - dogsled
+    - dupl
+    - errchkjson
+    - errname
+    - exhaustruct_v5
+    - funcorder
+    - funlen
+    - gochecknoglobals
+    - gochecknoinits
+    - goconst
+    - gocognit
+    - gocyclo
+    - godox
+    - inamedparam
+    - interfacebloat
+    - ireturn
+    - lll
+    - maintidx
+    - mnd
+    - nestif
+    - nonamedreturns
+    - paralleltest
+    - tagliatelle # the JSON output uses snake_case by contract
+    - testpackage
+    - unparam
+    - varnamelen
+    - wrapcheck
+    # Measured: every finding is one kind of false positive.
+    - contextcheck # 27: helpers that take no context parameter
+    - containedctx # 1: a loop-state struct that holds its context
+    - err113 # 200 of 203 findings need a new sentinel error; 3 carry a fix
+    - musttag # 2: YAML-first config structs that are also read from JSON
+    - nilnil # 16: (nil, nil) means "not found" in this module
+    - noinlineerr # its fixer redeclares err and breaks the build; 880 of 1,430 findings carry no fix
+    - recvcheck # 4: Bubble Tea models mix receiver types
+    - testableexamples # 6: daemon start-up examples that have no output
   settings:
     errcheck:
       check-type-assertions: true
       check-blank: false
+    exhaustive:
+      # A switch with a default case is exhaustive for this check.
+      default-signifies-exhaustive: true
     gosec:
       excludes:
+        # errcheck owns unchecked errors. The 42 findings outside tests were
+        # Close and Remove calls on cleanup paths.
         - G104
+        # A local tool opens the paths its user or their agent passes; no
+        # privilege boundary is crossed. Measured: 40 sites outside tests,
+        # all config, index, lock, pid and log files of the tool.
         - G304
-        - G122
+        # 4 findings, each index guarded by a length check or a loop bound.
         - G602
-        - G703
+      config:
+        # The tool's directories, index and log files are not secrets. The
+        # rules still reject modes that the group or others can write.
+        G301: "0755"
+        G302: "0755"
+        G306: "0644"
     govet:
-      disable:
-        - shadow
-        - fieldalignment
       enable-all: true
+      disable:
+        # 202 findings: err redeclared inside if statements, the common Go form.
+        - shadow
+        # 171 findings: struct layout. Its fix reorders fields, which silently
+        # changes the meaning of unkeyed struct literals.
+        - fieldalignment
     misspell:
       locale: US
     staticcheck:
+      # Every check. ST1000 and ST1020 to ST1022 are hidden by the comments
+      # exclusion preset.
       checks:
         - all
-        - -QF1001
-        - -QF1003
-        - -QF1012
-        - -ST1005
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+      disabled-checks:
+        # Taste: rewrite if-else as switch, or the other way round.
+        - ifElseChain
+        - singleCaseSwitch
+      settings:
+        # Copies under half a kilobyte are not worth a pointer in this code.
+        hugeParam:
+          sizeThreshold: 512
+        rangeValCopy:
+          sizeThreshold: 512
+    revive:
+      enable-default-rules: true
+      rules:
+        # Taste: fixing it changes function signatures.
+        - name: unused-parameter
+          disabled: true
+        # Renaming exported types is an API change.
+        - name: exported
+          arguments:
+            - disableStutteringCheck
+        # Correctness and API misuse.
+        - name: atomic
+        - name: call-to-gc
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: datarace
+        - name: deep-exit
+        - name: defer
+        - name: duplicated-imports
+        - name: forbidden-call-in-wg-go
+        - name: identical-ifelseif-branches
+        - name: identical-ifelseif-conditions
+        - name: identical-switch-branches
+        - name: identical-switch-conditions
+        - name: inefficient-map-lookup
+        - name: marshal-receiver
+        - name: modifies-value-receiver
+        - name: range-val-address
+        - name: string-of-int
+        - name: struct-tag
+        - name: time-equal
+        - name: unconditional-recursion
+        - name: unreachable-code
+        - name: unsecure-url-scheme
+        - name: waitgroup-by-value
+        # Objective, fixed by hand.
+        - name: comment-spacings
+        - name: confusing-naming
+        - name: constant-logical-expr
+        - name: bool-literal-in-expr
+        - name: redundant-build-tag
+        - name: redundant-import-alias
+        - name: unnecessary-format
+        - name: use-any
+        - name: use-slices-concat
+        - name: use-slices-sort
+        - name: useless-break
+        - name: useless-fallthrough
+    nolintlint:
+      # A directive must name its linter and say why.
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
   exclusions:
     generated: lax
     warn-unused: true
     presets:
+      # Hides the doc-comment rules: staticcheck ST1000 and ST1020 to ST1022,
+      # and the exported and package comments rules of revive.
       - comments
-      - common-false-positives
-      - legacy
+      # Hides errcheck for writes to stdout and stderr, for Close and Flush
+      # calls, for os.Remove and os.RemoveAll, for print calls and for
+      # os.Setenv. Unchecked errors everywhere else are still reported.
       - std-error-handling
     rules:
-      - linters:
-          - errcheck
+      # Test fixtures: file modes, a git call and a random value are not
+      # security decisions there.
+      - path: _test\.go
+        linters:
           - gosec
-        path: _test\.go
-      - linters:
-          - gochecknoinits
-        path: cmd/
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+        text: "G(204|301|302|306|404|702|704): "
+      # A test server without a context, or a panic on a wrong type, is the
+      # failure itself.
+      - path: _test\.go
+        linters:
+          - noctx
+          - forcetypeassert
+      # The CLI prints to stdout by design. In library packages a stray print
+      # would corrupt JSON output and the MCP stdio protocol, so the rule
+      # stays on there.
+      - path: ^cli/
+        linters:
+          - forbidigo
+      # Bubble Tea passes models by value.
+      - path: ^cli/tui_
+        linters:
+          - gocritic
+        text: "(hugeParam|rangeValCopy): "
+      # A failed type assertion in a test panics and fails the test.
+      - path: _test\.go
+        linters:
+          - errcheck
+        text: '^Error return value is not checked$'
+      # The only findings are `return nil` inside a filepath.WalkDir
+      # callback, where nil means "skip this entry".
+      - path: ^indexer/(scanner|gitignore)\.go
+        linters:
+          - nilerr
+        text: 'error is not nil'
+
 issues:
-  max-issues-per-linter: 50
-  max-same-issues: 10
+  # An issue hidden behind another one on the same line reappears after the
+  # first is fixed. Show everything at once.
+  uniq-by-line: false
+  # A cut list hides how much is left.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
 formatters:
   enable:
-    - gofmt
-  settings:
-    gofmt:
-      simplify: true
+    # gofmt plus imports: after `--fix` it adds the imports that the
+    # errorlint and perfsprint fixers leave out.
+    - goimports
   exclusions:
     generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
