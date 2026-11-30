@@ -26,6 +26,7 @@ func TestOutputSearchJSON(t *testing.T) {
 
 	// Capture stdout by temporarily reassigning
 	var buf bytes.Buffer
+
 	encoder := json.NewEncoder(&buf)
 	encoder.SetIndent("", "  ")
 
@@ -39,6 +40,7 @@ func TestOutputSearchJSON(t *testing.T) {
 			Content:   r.Chunk.Content,
 		}
 	}
+
 	if err := encoder.Encode(jsonResults); err != nil {
 		t.Fatalf("failed to encode JSON: %v", err)
 	}
@@ -76,6 +78,7 @@ func TestOutputSearchCompactJSON(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
+
 	encoder := json.NewEncoder(&buf)
 	encoder.SetIndent("", "  ")
 
@@ -88,12 +91,13 @@ func TestOutputSearchCompactJSON(t *testing.T) {
 			Score:     r.Score,
 		}
 	}
+
 	if err := encoder.Encode(jsonResults); err != nil {
 		t.Fatalf("failed to encode JSON: %v", err)
 	}
 
 	// Verify content field is NOT present
-	var decoded []map[string]interface{}
+	var decoded []map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatalf("failed to decode JSON: %v", err)
 	}
@@ -216,7 +220,7 @@ func TestSearchResultJSONStruct(t *testing.T) {
 	}
 
 	// Verify all fields are present in JSON
-	var decoded map[string]interface{}
+	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatalf("failed to unmarshal: %v", err)
 	}
@@ -243,7 +247,7 @@ func TestSearchResultCompactJSONStruct(t *testing.T) {
 	}
 
 	// Verify expected fields are present and content is NOT present
-	var decoded map[string]interface{}
+	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatalf("failed to unmarshal: %v", err)
 	}
@@ -382,8 +386,10 @@ func TestTOONSmallerThanJSON(t *testing.T) {
 
 	// Encode as JSON
 	var jsonBuf bytes.Buffer
+
 	encoder := json.NewEncoder(&jsonBuf)
 	encoder.SetIndent("", "  ")
+
 	if err := encoder.Encode(jsonResults); err != nil {
 		t.Fatalf("failed to encode JSON: %v", err)
 	}
@@ -413,6 +419,7 @@ func TestFindBestOverlappingSymbolNode(t *testing.T) {
 	if best == nil {
 		t.Fatal("expected overlapping symbol node, got nil")
 	}
+
 	if best.ID != "sym:two" {
 		t.Fatalf("expected best overlap to pick sym:two, got %s", best.ID)
 	}
@@ -440,6 +447,7 @@ func TestFindFileNode_PrefersExactPath(t *testing.T) {
 	if fileNode == nil {
 		t.Fatal("expected file node, got nil")
 	}
+
 	if fileNode.Path != "b.go" {
 		t.Fatalf("expected exact path b.go, got %s", fileNode.Path)
 	}
