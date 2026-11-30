@@ -47,6 +47,7 @@ func GetWorkspaceIndexMetaPath(workspaceName, projectName string) (string, error
 	if err != nil {
 		return "", err
 	}
+
 	return filepath.Join(globalDir, "index-meta", workspaceName, projectName+".json"), nil
 }
 
@@ -57,13 +58,16 @@ func LoadIndexMeta(path string) (*IndexMeta, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to read index metadata: %w", err)
 	}
+
 	var meta IndexMeta
 	if err := json.Unmarshal(data, &meta); err != nil {
 		return nil, fmt.Errorf("failed to parse index metadata %s: %w", path, err)
 	}
+
 	return &meta, nil
 }
 
@@ -72,18 +76,23 @@ func SaveIndexMeta(path string, meta IndexMeta) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("failed to create index metadata directory: %w", err)
 	}
+
 	data, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
 		return err
 	}
+
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
 		return fmt.Errorf("failed to write index metadata: %w", err)
 	}
+
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
+
 		return fmt.Errorf("failed to write index metadata: %w", err)
 	}
+
 	return nil
 }
 
@@ -104,9 +113,11 @@ func CheckIndexMeta(path string, cfg EmbedderConfig) error {
 	if err != nil || meta == nil {
 		return err
 	}
+
 	if current := EmbedderIndexMeta(cfg); *meta != current {
 		return &ErrEmbedderChanged{Index: *meta, Current: current}
 	}
+
 	return nil
 }
 
@@ -116,21 +127,26 @@ func CheckWorkspaceIndexMeta(ws *Workspace, selectedProjects []string) error {
 	if ws == nil {
 		return nil
 	}
+
 	selected := make(map[string]bool, len(selectedProjects))
 	for _, name := range selectedProjects {
 		selected[name] = true
 	}
+
 	for _, p := range ws.Projects {
 		if len(selected) > 0 && !selected[p.Name] {
 			continue
 		}
+
 		path, err := GetWorkspaceIndexMetaPath(ws.Name, p.Name)
 		if err != nil {
 			return err
 		}
+
 		if err := CheckIndexMeta(path, ws.Embedder); err != nil {
 			return fmt.Errorf("project %s: %w", p.Name, err)
 		}
 	}
+
 	return nil
 }

@@ -52,12 +52,15 @@ func TestDefaultConfig(t *testing.T) {
 	if !cfg.Framework.Enabled {
 		t.Error("expected framework_processing.enabled=true by default")
 	}
+
 	if cfg.Framework.Mode != "auto" {
 		t.Errorf("expected framework_processing.mode=auto, got %s", cfg.Framework.Mode)
 	}
+
 	if !cfg.Framework.Frameworks.Vue.Enabled {
 		t.Error("expected framework_processing.frameworks.vue.enabled=true by default")
 	}
+
 	if cfg.Framework.Frameworks.Svelte.Enabled || cfg.Framework.Frameworks.Astro.Enabled || cfg.Framework.Frameworks.Solid.Enabled {
 		t.Error("expected non-vue framework scaffolds disabled by default")
 	}
@@ -65,18 +68,23 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Watch.DebounceMs != 500 {
 		t.Errorf("expected debounce 500ms, got %d", cfg.Watch.DebounceMs)
 	}
+
 	if cfg.Watch.RPGPersistIntervalMs != DefaultWatchRPGPersistIntervalMs {
 		t.Errorf("expected watch.rpg_persist_interval_ms=%d, got %d", DefaultWatchRPGPersistIntervalMs, cfg.Watch.RPGPersistIntervalMs)
 	}
+
 	if cfg.Watch.RPGDerivedDebounceMs != DefaultWatchRPGDerivedDebounceMs {
 		t.Errorf("expected watch.rpg_derived_debounce_ms=%d, got %d", DefaultWatchRPGDerivedDebounceMs, cfg.Watch.RPGDerivedDebounceMs)
 	}
+
 	if cfg.Watch.RPGFullReconcileIntervalSec != DefaultWatchRPGFullReconcileIntervalS {
 		t.Errorf("expected watch.rpg_full_reconcile_interval_sec=%d, got %d", DefaultWatchRPGFullReconcileIntervalS, cfg.Watch.RPGFullReconcileIntervalSec)
 	}
+
 	if cfg.Watch.RPGMaxDirtyFilesPerBatch != DefaultWatchRPGMaxDirtyFilesPerBatch {
 		t.Errorf("expected watch.rpg_max_dirty_files_per_batch=%d, got %d", DefaultWatchRPGMaxDirtyFilesPerBatch, cfg.Watch.RPGMaxDirtyFilesPerBatch)
 	}
+
 	for _, ext := range []string{".cxx", ".hxx"} {
 		if !slices.Contains(cfg.Trace.EnabledLanguages, ext) {
 			t.Errorf("expected trace.enabled_languages to contain %s", ext)
@@ -89,6 +97,7 @@ func TestDefaultEmbedderForProvider(t *testing.T) {
 	if ollama.Endpoint != DefaultOllamaEndpoint || ollama.Model != DefaultOllamaEmbeddingModel {
 		t.Fatalf("unexpected ollama defaults: %+v", ollama)
 	}
+
 	if ollama.Dimensions == nil || *ollama.Dimensions != DefaultLocalEmbeddingDimensions {
 		t.Fatalf("unexpected ollama dimensions: %v", ollama.Dimensions)
 	}
@@ -97,6 +106,7 @@ func TestDefaultEmbedderForProvider(t *testing.T) {
 	if lmstudio.Endpoint != DefaultLMStudioEndpoint || lmstudio.Model != DefaultLMStudioEmbeddingModel {
 		t.Fatalf("unexpected lmstudio defaults: %+v", lmstudio)
 	}
+
 	if lmstudio.Dimensions == nil || *lmstudio.Dimensions != DefaultLocalEmbeddingDimensions {
 		t.Fatalf("unexpected lmstudio dimensions: %v", lmstudio.Dimensions)
 	}
@@ -105,9 +115,11 @@ func TestDefaultEmbedderForProvider(t *testing.T) {
 	if openai.Endpoint != DefaultOpenAIEndpoint || openai.Model != DefaultOpenAIEmbeddingModel {
 		t.Fatalf("unexpected openai defaults: %+v", openai)
 	}
+
 	if openai.Dimensions != nil {
 		t.Fatalf("openai dimensions should be nil, got %v", openai.Dimensions)
 	}
+
 	if openai.Parallelism != DefaultOpenAIParallelism {
 		t.Fatalf("openai parallelism = %d, want %d", openai.Parallelism, DefaultOpenAIParallelism)
 	}
@@ -123,6 +135,7 @@ func TestEmbedderConfigCacheNamespace(t *testing.T) {
 	}
 
 	got := cfg.CacheNamespace()
+
 	want := "embedding-cache-v2:provider=openai:model=text-embedding-3-small:dimensions=2048:endpoint=https://api.openai.com/v1"
 	if got != want {
 		t.Fatalf("CacheNamespace() = %q, want %q", got, want)
@@ -159,6 +172,7 @@ func TestDefaultStoreForBackend(t *testing.T) {
 	if qdrant.Backend != "qdrant" {
 		t.Fatalf("unexpected qdrant backend: %q", qdrant.Backend)
 	}
+
 	if qdrant.Qdrant.Endpoint != DefaultQdrantEndpoint || qdrant.Qdrant.Port != DefaultQdrantPort {
 		t.Fatalf("unexpected qdrant defaults: %+v", qdrant.Qdrant)
 	}
@@ -169,6 +183,7 @@ func TestConfigLoad_FrameworkProcessingDefaultsRespectExplicitFalseAndNestedDefa
 	if err := os.MkdirAll(filepath.Join(tmpDir, ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	cfgPath := GetConfigPath(tmpDir)
 
 	tests := []struct {
@@ -206,16 +221,20 @@ func TestConfigLoad_FrameworkProcessingDefaultsRespectExplicitFalseAndNestedDefa
 			if err := os.WriteFile(cfgPath, []byte(strings.TrimSpace(tt.yaml)+"\n"), 0o644); err != nil {
 				t.Fatalf("write config: %v", err)
 			}
+
 			cfg, err := Load(tmpDir)
 			if err != nil {
 				t.Fatalf("Load failed: %v", err)
 			}
+
 			if cfg.Framework.Enabled != tt.wantEnabled {
 				t.Fatalf("framework enabled = %v, want %v", cfg.Framework.Enabled, tt.wantEnabled)
 			}
+
 			if cfg.Framework.Frameworks.Vue.Enabled != tt.wantVueEnabled {
 				t.Fatalf("framework vue enabled = %v, want %v", cfg.Framework.Frameworks.Vue.Enabled, tt.wantVueEnabled)
 			}
+
 			if cfg.Framework.Frameworks.Svelte.Enabled != tt.wantSvelteEnabled {
 				t.Fatalf("framework svelte enabled = %v, want %v", cfg.Framework.Frameworks.Svelte.Enabled, tt.wantSvelteEnabled)
 			}
@@ -228,6 +247,7 @@ func TestConfigLoad_ChunkingStrategy(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmpDir, ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	cfgPath := GetConfigPath(tmpDir)
 
 	tests := []struct {
@@ -245,10 +265,12 @@ func TestConfigLoad_ChunkingStrategy(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(tt.yaml), 0o644); err != nil {
 				t.Fatalf("write config: %v", err)
 			}
+
 			cfg, err := Load(tmpDir)
 			if err != nil {
 				t.Fatalf("Load failed: %v", err)
 			}
+
 			if cfg.Chunking.Strategy != tt.want {
 				t.Fatalf("chunking strategy = %q, want %q", cfg.Chunking.Strategy, tt.want)
 			}
@@ -261,6 +283,7 @@ func TestConfigLoad_ChunkingMaxFileSize(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmpDir, ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	cfgPath := GetConfigPath(tmpDir)
 
 	tests := []struct {
@@ -278,10 +301,12 @@ func TestConfigLoad_ChunkingMaxFileSize(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(tt.yaml), 0o644); err != nil {
 				t.Fatalf("write config: %v", err)
 			}
+
 			cfg, err := Load(tmpDir)
 			if err != nil {
 				t.Fatalf("Load failed: %v", err)
 			}
+
 			if cfg.Chunking.MaxFileSizeBytes != tt.want {
 				t.Fatalf("chunking.max_file_size_bytes = %d, want %d", cfg.Chunking.MaxFileSizeBytes, tt.want)
 			}
@@ -327,6 +352,7 @@ func TestConfigSaveAndLoad(t *testing.T) {
 	if loaded.Store.Backend != "postgres" {
 		t.Errorf("expected backend postgres, got %s", loaded.Store.Backend)
 	}
+
 	if loaded.Embedder.Endpoint != endpoints {
 		t.Errorf("expected endpoint %s, got %s", endpoints, loaded.Embedder.Endpoint)
 	}
@@ -353,8 +379,8 @@ func TestConfigExists(t *testing.T) {
 }
 
 func TestGetConfigDir(t *testing.T) {
-	result := GetConfigDir("/test/path")
-	expected := filepath.Join("/test/path", ConfigDir)
+	result := GetConfigDir("testroot")
+	expected := filepath.Join("testroot", ConfigDir)
 
 	if result != expected {
 		t.Errorf("expected %s, got %s", expected, result)
@@ -362,8 +388,8 @@ func TestGetConfigDir(t *testing.T) {
 }
 
 func TestGetConfigPath(t *testing.T) {
-	result := GetConfigPath("/test/path")
-	expected := filepath.Join("/test/path", ConfigDir, ConfigFileName)
+	result := GetConfigPath("testroot")
+	expected := filepath.Join("testroot", ConfigDir, ConfigFileName)
 
 	if result != expected {
 		t.Errorf("expected %s, got %s", expected, result)
@@ -371,15 +397,15 @@ func TestGetConfigPath(t *testing.T) {
 }
 
 func TestGetIndexPath(t *testing.T) {
-	result := GetIndexPath("/test/path")
-	expected := filepath.Join("/test/path", ConfigDir, IndexFileName)
+	result := GetIndexPath("testroot")
+	expected := filepath.Join("testroot", ConfigDir, IndexFileName)
 
 	if result != expected {
 		t.Errorf("expected %s, got %s", expected, result)
 	}
 }
 
-// TestParallelismConfig verifies parallelism defaults and validation
+// TestParallelismConfig verifies parallelism defaults and validation.
 func TestParallelismConfig(t *testing.T) {
 	tests := []struct {
 		name                string
@@ -455,6 +481,7 @@ store:
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
+
 			configDir := filepath.Join(tmpDir, ConfigDir)
 			if err := os.MkdirAll(configDir, 0755); err != nil {
 				t.Fatalf("failed to create config dir: %v", err)
@@ -481,6 +508,7 @@ store:
 func TestFindProjectRootWithSymlink(t *testing.T) {
 	// Create a real directory with grepai config
 	realDir := t.TempDir()
+
 	configDir := filepath.Join(realDir, ConfigDir)
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		t.Fatalf("failed to create config dir: %v", err)
@@ -493,29 +521,18 @@ func TestFindProjectRootWithSymlink(t *testing.T) {
 
 	// Create a symlink to the real directory
 	symlinkParent := t.TempDir()
+
 	symlinkPath := filepath.Join(symlinkParent, "symlink-project")
 	if err := os.Symlink(realDir, symlinkPath); err != nil {
 		if runtime.GOOS == "windows" {
 			t.Skipf("skipping: symlink creation requires elevated privileges on Windows: %v", err)
 		}
+
 		t.Fatalf("failed to create symlink: %v", err)
 	}
 
-	// Save original working directory
-	originalWd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get original working directory: %v", err)
-	}
-	defer func() {
-		if err := os.Chdir(originalWd); err != nil {
-			t.Logf("warning: failed to restore working directory: %v", err)
-		}
-	}()
-
-	// Change to the symlink directory
-	if err := os.Chdir(symlinkPath); err != nil {
-		t.Fatalf("failed to change to symlink directory: %v", err)
-	}
+	// Change to the symlink directory (restored automatically by the test)
+	t.Chdir(symlinkPath)
 
 	// Call FindProjectRoot - it should return the resolved (real) path
 	projectRoot, err := FindProjectRoot()
@@ -618,6 +635,7 @@ store:
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
+
 			configDir := filepath.Join(tmpDir, ConfigDir)
 			if err := os.MkdirAll(configDir, 0755); err != nil {
 				t.Fatalf("failed to create config dir: %v", err)
@@ -709,6 +727,7 @@ store:
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
+
 			configDir := filepath.Join(tmpDir, ConfigDir)
 			if err := os.MkdirAll(configDir, 0755); err != nil {
 				t.Fatalf("failed to create config dir: %v", err)
@@ -763,6 +782,7 @@ func TestValidateRPGConfig_FeatureGroupStrategy(t *testing.T) {
 				FeatureMode:          DefaultRPGFeatureMode,
 				FeatureGroupStrategy: tt.strategy,
 			}
+
 			err := ValidateRPGConfig(cfg)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("ValidateRPGConfig() error = %v, wantErr %v", err, tt.wantErr)
@@ -775,6 +795,7 @@ func TestApplyDefaults_FeatureGroupStrategy(t *testing.T) {
 	// When FeatureGroupStrategy is empty, applyDefaults should set it to "sample"
 	cfg := &Config{}
 	cfg.applyDefaults()
+
 	if cfg.RPG.FeatureGroupStrategy != DefaultRPGFeatureGroupStrategy {
 		t.Errorf("expected FeatureGroupStrategy=%q, got %q", DefaultRPGFeatureGroupStrategy, cfg.RPG.FeatureGroupStrategy)
 	}
@@ -787,12 +808,15 @@ func TestApplyDefaults_WatchRealtimeFields(t *testing.T) {
 	if cfg.Watch.RPGPersistIntervalMs != DefaultWatchRPGPersistIntervalMs {
 		t.Errorf("expected watch.rpg_persist_interval_ms=%d, got %d", DefaultWatchRPGPersistIntervalMs, cfg.Watch.RPGPersistIntervalMs)
 	}
+
 	if cfg.Watch.RPGDerivedDebounceMs != DefaultWatchRPGDerivedDebounceMs {
 		t.Errorf("expected watch.rpg_derived_debounce_ms=%d, got %d", DefaultWatchRPGDerivedDebounceMs, cfg.Watch.RPGDerivedDebounceMs)
 	}
+
 	if cfg.Watch.RPGFullReconcileIntervalSec != DefaultWatchRPGFullReconcileIntervalS {
 		t.Errorf("expected watch.rpg_full_reconcile_interval_sec=%d, got %d", DefaultWatchRPGFullReconcileIntervalS, cfg.Watch.RPGFullReconcileIntervalSec)
 	}
+
 	if cfg.Watch.RPGMaxDirtyFilesPerBatch != DefaultWatchRPGMaxDirtyFilesPerBatch {
 		t.Errorf("expected watch.rpg_max_dirty_files_per_batch=%d, got %d", DefaultWatchRPGMaxDirtyFilesPerBatch, cfg.Watch.RPGMaxDirtyFilesPerBatch)
 	}
@@ -871,6 +895,7 @@ func TestConfigLoad_EmbedderBatchLimits(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmpDir, ConfigDir), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	cfgPath := GetConfigPath(tmpDir)
 
 	tests := []struct {
@@ -888,10 +913,12 @@ func TestConfigLoad_EmbedderBatchLimits(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(tt.yaml), 0o644); err != nil {
 				t.Fatalf("write config: %v", err)
 			}
+
 			cfg, err := Load(tmpDir)
 			if err != nil {
 				t.Fatalf("Load failed: %v", err)
 			}
+
 			if cfg.Embedder.MaxBatchSize != tt.wantSize || cfg.Embedder.MaxBatchTokens != tt.wantTokens {
 				t.Fatalf("batch limits = (%d, %d), want (%d, %d)",
 					cfg.Embedder.MaxBatchSize, cfg.Embedder.MaxBatchTokens, tt.wantSize, tt.wantTokens)
@@ -903,10 +930,12 @@ func TestConfigLoad_EmbedderBatchLimits(t *testing.T) {
 	if err := DefaultConfig().Save(tmpDir); err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}
+
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
 		t.Fatalf("read config: %v", err)
 	}
+
 	if strings.Contains(string(data), "max_batch") {
 		t.Fatalf("default config should not write batch limit keys, got:\n%s", data)
 	}

@@ -49,14 +49,15 @@ const (
 	DefaultQdrantEndpoint = "localhost"
 	DefaultQdrantPort     = 6334
 
-	// RPG default configuration values.
+	// DefaultRPGDriftThreshold and the other RPG defaults.
 	DefaultRPGDriftThreshold       = 0.35
 	DefaultRPGMaxTraversalDepth    = 3
 	DefaultRPGLLMTimeoutMs         = 8000
 	DefaultRPGFeatureMode          = "local"
 	DefaultRPGFeatureGroupStrategy = "sample"
 
-	// Watch defaults for RPG realtime updates.
+	// DefaultWatchRPGPersistIntervalMs and the other watch defaults for the
+	// realtime updates of the RPG.
 	DefaultWatchRPGPersistIntervalMs      = 1000
 	DefaultWatchRPGDerivedDebounceMs      = 300
 	DefaultWatchRPGFullReconcileIntervalS = 300
@@ -140,6 +141,7 @@ func (e *EmbedderConfig) GetDimensions() int {
 	if e.Dimensions != nil {
 		return *e.Dimensions
 	}
+
 	switch e.Provider {
 	case "openai", "openrouter", "requesty":
 		switch strings.TrimSpace(e.Model) {
@@ -171,6 +173,7 @@ func DefaultEmbedderForProvider(provider string) EmbedderConfig {
 	switch provider {
 	case "synthetic":
 		dim := DefaultLocalEmbeddingDimensions
+
 		return EmbedderConfig{
 			Provider:   "synthetic",
 			Model:      DefaultSyntheticEmbeddingModel,
@@ -193,6 +196,7 @@ func DefaultEmbedderForProvider(provider string) EmbedderConfig {
 		}
 	case "lmstudio":
 		dim := DefaultLocalEmbeddingDimensions
+
 		return EmbedderConfig{
 			Provider:   "lmstudio",
 			Model:      DefaultLMStudioEmbeddingModel,
@@ -211,6 +215,7 @@ func DefaultEmbedderForProvider(provider string) EmbedderConfig {
 		fallthrough
 	default:
 		dim := DefaultLocalEmbeddingDimensions
+
 		return EmbedderConfig{
 			Provider:   providerOrDefault(provider),
 			Model:      DefaultOllamaEmbeddingModel,
@@ -266,6 +271,7 @@ func DefaultStoreForBackend(backend string) StoreConfig {
 			Port:     DefaultQdrantPort,
 		}
 	}
+
 	return cfg
 }
 
@@ -274,8 +280,8 @@ type FrameworkConfig struct {
 	Mode       string                `yaml:"mode"` // auto | require | off
 	NodePath   string                `yaml:"node_path,omitempty"`
 	Frameworks FrameworkFeatureFlags `yaml:"frameworks"`
-	isSet      bool                  `yaml:"-"`
-	enabledSet bool                  `yaml:"-"`
+	isSet      bool
+	enabledSet bool
 }
 
 type FrameworkFeatureFlags struct {
@@ -287,41 +293,51 @@ type FrameworkFeatureFlags struct {
 
 type FrameworkFeatureConfig struct {
 	Enabled    bool `yaml:"enabled"`
-	isSet      bool `yaml:"-"`
-	enabledSet bool `yaml:"-"`
+	isSet      bool
+	enabledSet bool
 }
 
 func (c *FrameworkConfig) UnmarshalYAML(value *yaml.Node) error {
 	type raw FrameworkConfig
+
 	var aux raw
 	if err := value.Decode(&aux); err != nil {
 		return err
 	}
+
 	*c = FrameworkConfig(aux)
 	c.isSet = true
+
 	for i := 0; i+1 < len(value.Content); i += 2 {
 		if value.Content[i].Value == "enabled" {
 			c.enabledSet = true
+
 			break
 		}
 	}
+
 	return nil
 }
 
 func (c *FrameworkFeatureConfig) UnmarshalYAML(value *yaml.Node) error {
 	type raw FrameworkFeatureConfig
+
 	var aux raw
 	if err := value.Decode(&aux); err != nil {
 		return err
 	}
+
 	*c = FrameworkFeatureConfig(aux)
 	c.isSet = true
+
 	for i := 0; i+1 < len(value.Content); i += 2 {
 		if value.Content[i].Value == "enabled" {
 			c.enabledSet = true
+
 			break
 		}
 	}
+
 	return nil
 }
 
@@ -367,6 +383,7 @@ func ValidateRPGConfig(cfg RPGConfig) error {
 	if problems := rpgProblems(cfg); len(problems) > 0 {
 		return errors.New(problems[0])
 	}
+
 	return nil
 }
 
@@ -376,21 +393,25 @@ func rpgProblems(cfg RPGConfig) []string {
 	if cfg.DriftThreshold < 0.0 || cfg.DriftThreshold > 1.0 {
 		problems = append(problems, fmt.Sprintf("rpg.drift_threshold must be between 0.0 and 1.0, got %.2f", cfg.DriftThreshold))
 	}
+
 	if cfg.MaxTraversalDepth < 1 || cfg.MaxTraversalDepth > 10 {
 		problems = append(problems, fmt.Sprintf("rpg.max_traversal_depth must be between 1 and 10, got %d", cfg.MaxTraversalDepth))
 	}
+
 	switch cfg.FeatureMode {
 	case "local", "hybrid", "llm":
 		// valid
 	default:
 		problems = append(problems, fmt.Sprintf("rpg.feature_mode must be one of: local, hybrid, llm; got %q", cfg.FeatureMode))
 	}
+
 	switch cfg.FeatureGroupStrategy {
 	case "sample", "split":
 		// valid
 	default:
 		problems = append(problems, fmt.Sprintf("rpg.feature_group_strategy must be one of: sample, split; got %q", cfg.FeatureGroupStrategy))
 	}
+
 	return problems
 }
 
@@ -399,6 +420,7 @@ func ValidateWatchConfig(cfg WatchConfig) error {
 	if problems := watchProblems(cfg); len(problems) > 0 {
 		return errors.New(problems[0])
 	}
+
 	return nil
 }
 
@@ -408,15 +430,19 @@ func watchProblems(cfg WatchConfig) []string {
 	if cfg.RPGPersistIntervalMs < 200 {
 		problems = append(problems, fmt.Sprintf("watch.rpg_persist_interval_ms must be >= 200, got %d", cfg.RPGPersistIntervalMs))
 	}
+
 	if cfg.RPGDerivedDebounceMs < 100 {
 		problems = append(problems, fmt.Sprintf("watch.rpg_derived_debounce_ms must be >= 100, got %d", cfg.RPGDerivedDebounceMs))
 	}
+
 	if cfg.RPGFullReconcileIntervalSec < 30 {
 		problems = append(problems, fmt.Sprintf("watch.rpg_full_reconcile_interval_sec must be >= 30, got %d", cfg.RPGFullReconcileIntervalSec))
 	}
+
 	if cfg.RPGMaxDirtyFilesPerBatch < 1 {
 		problems = append(problems, fmt.Sprintf("watch.rpg_max_dirty_files_per_batch must be >= 1, got %d", cfg.RPGMaxDirtyFilesPerBatch))
 	}
+
 	return problems
 }
 
@@ -576,6 +602,7 @@ func Load(projectRoot string) (*Config, error) {
 	if len(problems) > 0 {
 		return nil, problemsError(configPath, problems)
 	}
+
 	return cfg, nil
 }
 
@@ -609,9 +636,11 @@ func (c *Config) applyDefaults() {
 	if c.Chunking.Size == 0 {
 		c.Chunking.Size = defaults.Chunking.Size
 	}
+
 	if c.Chunking.Overlap == 0 {
 		c.Chunking.Overlap = defaults.Chunking.Overlap
 	}
+
 	if c.Chunking.Strategy == "" {
 		c.Chunking.Strategy = defaults.Chunking.Strategy
 	}
@@ -624,21 +653,27 @@ func (c *Config) applyDefaults() {
 		if !c.Framework.enabledSet {
 			c.Framework.Enabled = defaults.Framework.Enabled
 		}
+
 		if c.Framework.Mode == "" {
 			c.Framework.Mode = defaults.Framework.Mode
 		}
+
 		if c.Framework.NodePath == "" {
 			c.Framework.NodePath = defaults.Framework.NodePath
 		}
+
 		if !c.Framework.Frameworks.Vue.enabledSet {
 			c.Framework.Frameworks.Vue.Enabled = defaults.Framework.Frameworks.Vue.Enabled
 		}
+
 		if !c.Framework.Frameworks.Svelte.enabledSet {
 			c.Framework.Frameworks.Svelte.Enabled = defaults.Framework.Frameworks.Svelte.Enabled
 		}
+
 		if !c.Framework.Frameworks.Astro.enabledSet {
 			c.Framework.Frameworks.Astro.Enabled = defaults.Framework.Frameworks.Astro.Enabled
 		}
+
 		if !c.Framework.Frameworks.Solid.enabledSet {
 			c.Framework.Frameworks.Solid.Enabled = defaults.Framework.Frameworks.Solid.Enabled
 		}
@@ -648,15 +683,19 @@ func (c *Config) applyDefaults() {
 	if c.Watch.DebounceMs == 0 {
 		c.Watch.DebounceMs = defaults.Watch.DebounceMs
 	}
+
 	if c.Watch.RPGPersistIntervalMs == 0 {
 		c.Watch.RPGPersistIntervalMs = defaults.Watch.RPGPersistIntervalMs
 	}
+
 	if c.Watch.RPGDerivedDebounceMs == 0 {
 		c.Watch.RPGDerivedDebounceMs = defaults.Watch.RPGDerivedDebounceMs
 	}
+
 	if c.Watch.RPGFullReconcileIntervalSec == 0 {
 		c.Watch.RPGFullReconcileIntervalSec = defaults.Watch.RPGFullReconcileIntervalSec
 	}
+
 	if c.Watch.RPGMaxDirtyFilesPerBatch == 0 {
 		c.Watch.RPGMaxDirtyFilesPerBatch = defaults.Watch.RPGMaxDirtyFilesPerBatch
 	}
@@ -670,12 +709,15 @@ func (c *Config) applyDefaults() {
 	if c.RPG.FeatureMode == "" {
 		c.RPG.FeatureMode = DefaultRPGFeatureMode
 	}
+
 	if c.RPG.DriftThreshold == 0 {
 		c.RPG.DriftThreshold = DefaultRPGDriftThreshold
 	}
+
 	if c.RPG.MaxTraversalDepth <= 0 {
 		c.RPG.MaxTraversalDepth = DefaultRPGMaxTraversalDepth
 	}
+
 	if c.RPG.LLMProvider == "" {
 		c.RPG.LLMProvider = "ollama"
 	}
@@ -685,9 +727,11 @@ func (c *Config) applyDefaults() {
 	if c.RPG.LLMEndpoint == "" {
 		c.RPG.LLMEndpoint = "http://localhost:11434/v1"
 	}
+
 	if c.RPG.LLMTimeoutMs <= 0 {
 		c.RPG.LLMTimeoutMs = DefaultRPGLLMTimeoutMs
 	}
+
 	if c.RPG.FeatureGroupStrategy == "" {
 		c.RPG.FeatureGroupStrategy = DefaultRPGFeatureGroupStrategy
 	}
@@ -697,6 +741,7 @@ func providerOrDefault(provider string) string {
 	if provider == "" {
 		return DefaultEmbedderProvider
 	}
+
 	return provider
 }
 
@@ -704,6 +749,7 @@ func backendOrDefault(backend string) string {
 	if backend == "" {
 		return "gob"
 	}
+
 	return backend
 }
 
@@ -730,6 +776,7 @@ func (c *Config) Save(projectRoot string) error {
 func Exists(projectRoot string) bool {
 	configPath := GetConfigPath(projectRoot)
 	_, err := os.Stat(configPath)
+
 	return err == nil
 }
 
@@ -755,6 +802,7 @@ func FindProjectRoot() (string, error) {
 		if parent == dir {
 			break
 		}
+
 		dir = parent
 	}
 
@@ -769,12 +817,13 @@ func FindProjectRoot() (string, error) {
 		if _, err := Load(gitInfo.MainWorktree); err != nil {
 			return "", fmt.Errorf("config of the main worktree cannot be used (%s): %w", GetConfigPath(gitInfo.MainWorktree), err)
 		}
+
 		if err := autoInitFromMainWorktree(gitInfo.GitRoot, gitInfo.MainWorktree); err == nil {
 			return gitInfo.GitRoot, nil
 		}
 	}
 
-	return "", fmt.Errorf("no grepai project found (run 'grepai init' first)")
+	return "", errors.New("no grepai project found (run 'grepai init' first)")
 }
 
 // AutoInitWorktree creates a local .grepai/ in worktreeRoot by copying config and
@@ -794,11 +843,13 @@ func autoInitFromMainWorktree(worktreeRoot, mainWorktree string) error {
 func autoInitFromMainWorktreeWithCopy(worktreeRoot, mainWorktree string, copyFile func(src, dst string) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	writerLock, err := fileutil.AcquireProjectWriterLockContext(ctx, worktreeRoot)
 	if err != nil {
 		return fmt.Errorf("failed to lock worktree auto-init: %w", err)
 	}
 	defer writerLock.Close()
+
 	worktreeRoot = writerLock.ProjectRoot()
 
 	// config.yaml is the completion marker and is copied last. If another
@@ -823,18 +874,22 @@ func autoInitFromMainWorktreeWithCopy(worktreeRoot, mainWorktree string, copyFil
 	// Copy index.gob as seed (search works immediately)
 	dstIndex := filepath.Join(localGrepai, "index.gob")
 	created = append(created, dstIndex)
+
 	_ = os.Remove(dstIndex)
 	if err := copyFile(filepath.Join(mainGrepai, "index.gob"), dstIndex); err != nil {
 		cleanup()
+
 		return err
 	}
 
 	// Copy symbols.gob as seed (trace works immediately)
 	dstSymbols := filepath.Join(localGrepai, "symbols.gob")
 	created = append(created, dstSymbols)
+
 	_ = os.Remove(dstSymbols)
 	if err := copyFile(filepath.Join(mainGrepai, "symbols.gob"), dstSymbols); err != nil {
 		cleanup()
+
 		return err
 	}
 
@@ -842,13 +897,17 @@ func autoInitFromMainWorktreeWithCopy(worktreeRoot, mainWorktree string, copyFil
 	srcConfig := filepath.Join(mainGrepai, "config.yaml")
 	dstConfig := filepath.Join(localGrepai, "config.yaml")
 	created = append(created, dstConfig)
+
 	_ = os.Remove(dstConfig)
 	if err := copyFile(srcConfig, dstConfig); err != nil {
 		cleanup()
+
 		return err
 	}
+
 	if _, err := Load(worktreeRoot); err != nil {
 		cleanup()
+
 		return fmt.Errorf("config of the main worktree cannot be used (%s): %w", srcConfig, err)
 	}
 
@@ -860,16 +919,18 @@ func autoInitFromMainWorktreeWithCopy(worktreeRoot, mainWorktree string, copyFil
 
 func projectConfigIsValid(projectRoot string) bool {
 	_, err := Load(projectRoot)
+
 	return err == nil
 }
 
 // ensureGitignoreEntry adds an entry to .gitignore if not already present.
 func ensureGitignoreEntry(dir, entry string) {
 	gitignorePath := filepath.Join(dir, ".gitignore")
+
 	content, err := os.ReadFile(gitignorePath)
 	if err == nil {
 		// Check if entry already exists
-		for _, line := range strings.Split(string(content), "\n") {
+		for line := range strings.SplitSeq(string(content), "\n") {
 			if strings.TrimSpace(line) == entry || strings.TrimSpace(line) == strings.TrimSuffix(entry, "/") {
 				return
 			}
@@ -881,11 +942,13 @@ func ensureGitignoreEntry(dir, entry string) {
 		return
 	}
 	defer f.Close()
+
 	if len(content) > 0 && content[len(content)-1] != '\n' {
 		if _, err := f.WriteString("\n"); err != nil {
 			return
 		}
 	}
+
 	if _, err := f.WriteString(entry + "\n"); err != nil {
 		return
 	}
@@ -910,6 +973,7 @@ func FindProjectRootWithGit() (string, *git.DetectInfo, error) {
 		if findErr == nil {
 			return projectRoot, nil, nil
 		}
+
 		return "", nil, findErr
 	}
 
@@ -919,6 +983,7 @@ func FindProjectRootWithGit() (string, *git.DetectInfo, error) {
 		if findErr == nil {
 			return projectRoot, nil, nil
 		}
+
 		return "", nil, findErr
 	}
 
@@ -929,6 +994,7 @@ func FindProjectRootWithGit() (string, *git.DetectInfo, error) {
 		if findErr == nil {
 			return projectRoot, nil, nil
 		}
+
 		return "", nil, findErr
 	}
 

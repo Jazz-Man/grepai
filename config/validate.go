@@ -23,6 +23,7 @@ func parseConfig(data []byte) (*Config, []string, error) {
 	if err := doc.Decode(cfg); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
+
 	return cfg, unknownOptions(&doc, reflect.TypeFor[Config](), ""), nil
 }
 
@@ -35,11 +36,13 @@ func unknownOptions(n *yaml.Node, t reflect.Type, prefix string) []string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+
 	if n.Kind == yaml.AliasNode {
 		n = n.Alias
 	}
 
 	var problems []string
+
 	switch n.Kind {
 	case yaml.DocumentNode:
 		if len(n.Content) > 0 {
@@ -55,26 +58,36 @@ func unknownOptions(n *yaml.Node, t reflect.Type, prefix string) []string {
 		if t.Kind() != reflect.Struct {
 			break
 		}
+
 		fields := yamlFields(t)
+
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, value := n.Content[i], n.Content[i+1]
 			if isMergeKey(key) {
 				// "<<: *anchor" copies the keys of another mapping into this one.
 				problems = append(problems, unknownOptions(value, t, prefix)...)
+
 				continue
 			}
+
 			path := key.Value
 			if prefix != "" {
 				path = prefix + "." + path
 			}
+
 			field, known := fields[key.Value]
 			if !known {
 				problems = append(problems, path+" is not a known option (misspelled, or written by a newer grepai version)")
+
 				continue
 			}
+
 			problems = append(problems, unknownOptions(value, field.Type, path)...)
 		}
+	default:
+		// The other kinds are not checked here.
 	}
+
 	return problems
 }
 
@@ -90,15 +103,19 @@ func yamlFields(t reflect.Type) map[string]reflect.StructField {
 		if field.PkgPath != "" {
 			continue // unexported
 		}
+
 		name, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if name == "-" {
 			continue
 		}
+
 		if name == "" {
 			name = strings.ToLower(field.Name)
 		}
+
 		fields[name] = field
 	}
+
 	return fields
 }
 
@@ -107,6 +124,7 @@ func yamlFields(t reflect.Type) map[string]reflect.StructField {
 // does not know: fail later, fall back to another behavior, or ignore it.
 func (c *Config) validate() []string {
 	var problems []string
+
 	problems = oneOf(problems, "embedder.provider", c.Embedder.Provider,
 		"ollama", "lmstudio", "openai", "synthetic", "openrouter", "requesty") // embedder.NewFromConfig
 	problems = oneOf(problems, "store.backend", c.Store.Backend,
@@ -135,6 +153,7 @@ func (c *Config) validate() []string {
 	if c.RPG.Enabled {
 		problems = append(problems, rpgProblems(c.RPG)...)
 	}
+
 	return problems
 }
 
@@ -144,6 +163,7 @@ func oneOf(problems []string, key, value string, allowed ...string) []string {
 	if value != "" && !slices.Contains(allowed, value) {
 		return append(problems, fmt.Sprintf("%s must be one of: %s; got %q", key, strings.Join(allowed, ", "), value))
 	}
+
 	return problems
 }
 

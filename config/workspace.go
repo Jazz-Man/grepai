@@ -14,7 +14,7 @@ const (
 )
 
 // WorkspaceConfig holds global workspace configuration.
-// Stored at ~/.grepai/workspace.yaml
+// Stored at ~/.grepai/workspace.yaml.
 type WorkspaceConfig struct {
 	Version    int                  `yaml:"version"`
 	Workspaces map[string]Workspace `yaml:"workspaces"`
@@ -39,12 +39,13 @@ type ProjectEntry struct {
 }
 
 // GetGlobalConfigDir returns the global grepai config directory path.
-// ~/.grepai on Unix-like systems
+// ~/.grepai on Unix-like systems.
 func GetGlobalConfigDir() (string, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("failed to get home directory: %w", err)
 	}
+
 	return filepath.Join(homeDir, ".grepai"), nil
 }
 
@@ -54,6 +55,7 @@ func GetWorkspaceConfigPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return filepath.Join(globalDir, WorkspaceConfigFileName), nil
 }
 
@@ -70,6 +72,7 @@ func LoadWorkspaceConfig() (*WorkspaceConfig, error) {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
+
 		return nil, fmt.Errorf("failed to read workspace config: %w", err)
 	}
 
@@ -137,6 +140,7 @@ func (c *WorkspaceConfig) AddWorkspace(ws Workspace) error {
 	}
 
 	c.Workspaces[ws.Name] = ws
+
 	return nil
 }
 
@@ -151,6 +155,7 @@ func (c *WorkspaceConfig) RemoveWorkspace(name string) error {
 	}
 
 	delete(c.Workspaces, name)
+
 	return nil
 }
 
@@ -166,6 +171,7 @@ func (c *WorkspaceConfig) AddProject(workspaceName string, project ProjectEntry)
 		if p.Name == project.Name {
 			return fmt.Errorf("project %q already exists in workspace %q", project.Name, workspaceName)
 		}
+
 		if p.Path == project.Path {
 			return fmt.Errorf("project path %q already exists in workspace %q", project.Path, workspaceName)
 		}
@@ -173,6 +179,7 @@ func (c *WorkspaceConfig) AddProject(workspaceName string, project ProjectEntry)
 
 	ws.Projects = append(ws.Projects, project)
 	c.Workspaces[workspaceName] = *ws
+
 	return nil
 }
 
@@ -184,12 +191,15 @@ func (c *WorkspaceConfig) RemoveProject(workspaceName, projectName string) error
 	}
 
 	found := false
+
 	projects := make([]ProjectEntry, 0, len(ws.Projects))
 	for _, p := range ws.Projects {
 		if p.Name == projectName {
 			found = true
+
 			continue
 		}
+
 		projects = append(projects, p)
 	}
 
@@ -199,6 +209,7 @@ func (c *WorkspaceConfig) RemoveProject(workspaceName, projectName string) error
 
 	ws.Projects = projects
 	c.Workspaces[workspaceName] = *ws
+
 	return nil
 }
 
@@ -234,6 +245,7 @@ func (c *WorkspaceConfig) ListWorkspaces() []string {
 	for name := range c.Workspaces {
 		names = append(names, name)
 	}
+
 	return names
 }
 
@@ -244,6 +256,7 @@ func FindWorkspaceForPath(targetPath string) (string, *Workspace, error) {
 	if err != nil {
 		return "", nil, err
 	}
+
 	if cfg == nil {
 		return "", nil, nil
 	}
@@ -259,12 +272,15 @@ func FindWorkspaceForPath(targetPath string) (string, *Workspace, error) {
 			if resolved, err := filepath.EvalSymlinks(projPath); err == nil {
 				projPath = resolved
 			}
+
 			rel, err := filepath.Rel(projPath, targetPath)
 			if err != nil {
 				continue
 			}
+
 			if !strings.HasPrefix(rel, "..") {
 				wsCopy := ws
+
 				return name, &wsCopy, nil
 			}
 		}

@@ -9,12 +9,15 @@ import (
 // writeConfigYAML writes a config file into root and returns root.
 func writeConfigYAML(t *testing.T, root, yaml string) string {
 	t.Helper()
+
 	if err := os.MkdirAll(GetConfigDir(root), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
+
 	if err := os.WriteFile(GetConfigPath(root), []byte(yaml), 0o644); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
+
 	return root
 }
 
@@ -66,6 +69,7 @@ trace:
 	if err == nil {
 		t.Fatal("Load() error = nil, want invalid configuration")
 	}
+
 	for _, want := range []string{
 		"invalid configuration (" + GetConfigPath(root) + "):",
 		`embedder.provider must be one of: ollama, lmstudio, openai, synthetic, openrouter, requesty; got "ollamaa"`,
@@ -118,8 +122,10 @@ func TestLoad_OptionValues(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Load() error = %v, want nil", err)
 				}
+
 				return
 			}
+
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("Load() error = %v, want it to contain %q", err, tt.wantErr)
 			}
@@ -139,6 +145,7 @@ func TestLoad_CustomExtensionsWithoutLeadingDotAreRejected(t *testing.T) {
 			t.Errorf("Load() error = %v, want it to contain %q", err, want)
 		}
 	}
+
 	for _, accepted := range []string{"custom_extensions[0]", "custom_extensions[1]"} {
 		if err != nil && strings.Contains(err.Error(), accepted) {
 			t.Errorf("Load() error = %v; entry %s is normalized by the scanner and must be accepted", err, accepted)
@@ -158,6 +165,7 @@ func TestLoad_TraceLanguagesMustMatchFileExtensions(t *testing.T) {
 			t.Errorf("Load() error = %v, want it to contain %q", err, want)
 		}
 	}
+
 	for _, accepted := range []string{"enabled_languages[0]", "enabled_languages[3]"} {
 		if err != nil && strings.Contains(err.Error(), accepted) {
 			t.Errorf("Load() error = %v; entry %s is written the way the scanner compares extensions", err, accepted)
