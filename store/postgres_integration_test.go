@@ -14,6 +14,7 @@ func TestPostgresStoreLookupByContentHashScopesCacheIdentity(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	victim, err := NewPostgresStore(ctx, dsn, "proj_victim", 3, "model=text-embedding-3-large")
 	if err != nil {
 		t.Fatalf("failed to create victim store: %v", err)
@@ -37,6 +38,7 @@ func TestPostgresStoreLookupByContentHashScopesCacheIdentity(t *testing.T) {
 	}
 
 	contentHash := "sha256:shared-content"
+
 	victimVector := []float32{9.9, 8.8, 7.7}
 	if err := victim.SaveChunks(ctx, []Chunk{{
 		ID:          "README.md_0",
@@ -74,12 +76,15 @@ func TestPostgresStoreLookupByContentHashScopesCacheIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("victim lookup failed: %v", err)
 	}
+
 	if !found {
 		t.Fatal("victim project should find its own cached vector")
 	}
+
 	if len(got) != len(victimVector) {
 		t.Fatalf("victim vector length mismatch: got %d, want %d", len(got), len(victimVector))
 	}
+
 	for i := range got {
 		if got[i] != victimVector[i] {
 			t.Fatalf("victim vector mismatch at %d: got %v, want %v", i, got, victimVector)
@@ -94,6 +99,7 @@ func TestPostgresStoreSearchPathPrefixIsLiteral(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	st, err := NewPostgresStore(ctx, dsn, "proj_like_escape", 3, "model=test")
 	if err != nil {
 		t.Fatalf("failed to create store: %v", err)
@@ -105,6 +111,7 @@ func TestPostgresStoreSearchPathPrefixIsLiteral(t *testing.T) {
 	}
 
 	paths := []string{"src/foo_bar.go", "src/fooXbar.go", "src/100%/a.go", "src/100x/a.go", `src/a\b.go`}
+
 	chunks := make([]Chunk, 0, len(paths))
 	for i, p := range paths {
 		chunks = append(chunks, Chunk{
@@ -118,6 +125,7 @@ func TestPostgresStoreSearchPathPrefixIsLiteral(t *testing.T) {
 			UpdatedAt: time.Now().UTC(),
 		})
 	}
+
 	if err := st.SaveChunks(ctx, chunks); err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
 	}
@@ -135,11 +143,13 @@ func TestPostgresStoreSearchPathPrefixIsLiteral(t *testing.T) {
 		if err != nil {
 			t.Fatalf("search with prefix %q failed: %v", tt.prefix, err)
 		}
+
 		if len(results) != 1 || results[0].Chunk.FilePath != tt.want {
 			got := make([]string, 0, len(results))
 			for _, r := range results {
 				got = append(got, r.Chunk.FilePath)
 			}
+
 			t.Errorf("prefix %q: got %v, want [%s]", tt.prefix, got, tt.want)
 		}
 	}
@@ -152,6 +162,7 @@ func TestPostgresStoreDeleteByFileClearsDocumentChunkIDs(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	st, err := NewPostgresStore(ctx, dsn, "proj_delete_by_file", 3, "model=test")
 	if err != nil {
 		t.Fatalf("failed to create store: %v", err)
@@ -168,6 +179,7 @@ func TestPostgresStoreDeleteByFileClearsDocumentChunkIDs(t *testing.T) {
 	if err := st.SaveChunks(ctx, []Chunk{chunk}); err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
 	}
+
 	if err := st.SaveDocument(ctx, Document{Path: "a.go", Hash: "filehash", ModTime: time.Now().UTC(), ChunkIDs: []string{chunk.ID}}); err != nil {
 		t.Fatalf("failed to save document: %v", err)
 	}
@@ -182,23 +194,29 @@ func TestPostgresStoreDeleteByFileClearsDocumentChunkIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDocument failed: %v", err)
 	}
+
 	if doc == nil || doc.Hash != "filehash" {
 		t.Fatalf("document = %+v, want it kept with its hash", doc)
 	}
+
 	if len(doc.ChunkIDs) != 0 {
 		t.Fatalf("document still lists %v after DeleteByFile", doc.ChunkIDs)
 	}
+
 	chunks, err := st.GetChunksForFile(ctx, "a.go")
 	if err != nil {
 		t.Fatalf("GetChunksForFile failed: %v", err)
 	}
+
 	if len(chunks) != 0 {
 		t.Fatalf("%d chunks left after DeleteByFile", len(chunks))
 	}
+
 	files, err := st.ListFilesWithStats(ctx)
 	if err != nil {
 		t.Fatalf("ListFilesWithStats failed: %v", err)
 	}
+
 	if len(files) != 1 || files[0].ChunkCount != 0 {
 		t.Fatalf("ListFilesWithStats = %+v, want one file with 0 chunks", files)
 	}

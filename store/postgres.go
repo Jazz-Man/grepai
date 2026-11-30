@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +27,7 @@ func NewPostgresStore(ctx context.Context, dsn string, projectID string, vectorD
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
+
 	cacheNamespace := fmt.Sprintf("embedding-cache-v2:dimensions=%d", vectorDimensions)
 	if len(embeddingCacheNamespace) > 0 {
 		cacheNamespace = embeddingCacheNamespace[0]
@@ -39,6 +42,7 @@ func NewPostgresStore(ctx context.Context, dsn string, projectID string, vectorD
 
 	if err := store.ensureSchema(ctx); err != nil {
 		pool.Close()
+
 		return nil, err
 	}
 
@@ -153,6 +157,7 @@ func (s *PostgresStore) DeleteByFile(ctx context.Context, filePath string) error
 	if err != nil {
 		return fmt.Errorf("failed to delete chunks: %w", err)
 	}
+
 	return nil
 }
 
@@ -164,18 +169,20 @@ func (s *PostgresStore) Search(ctx context.Context, queryVector []float32, limit
 	FROM chunks
 	WHERE project_id = $2`
 
-	args := []interface{}{vec, s.projectID}
+	args := []any{vec, s.projectID}
 	nextParam := 3
 
 	// Add path prefix filter if provided
 	if opts.PathPrefix != "" {
-		query += ` AND file_path LIKE $` + fmt.Sprintf("%d", nextParam) + ` ESCAPE '\'`
+		query += ` AND file_path LIKE $` + strconv.Itoa(nextParam) + ` ESCAPE '\'`
+
 		args = append(args, escapeLikePattern(opts.PathPrefix)+"%")
 		nextParam++
 	}
 
 	query += ` ORDER BY vector <=> $1
-	LIMIT $` + fmt.Sprintf("%d", nextParam)
+	LIMIT $` + strconv.Itoa(nextParam)
+
 	args = append(args, limit)
 
 	rows, err := s.pool.Query(ctx, query, args...)
@@ -185,10 +192,13 @@ func (s *PostgresStore) Search(ctx context.Context, queryVector []float32, limit
 	defer rows.Close()
 
 	var results []SearchResult
+
 	for rows.Next() {
-		var chunk Chunk
-		var vec pgvector.Vector
-		var score float32
+		var (
+			chunk Chunk
+			vec   pgvector.Vector
+			score float32
+		)
 
 		if err := rows.Scan(
 			&chunk.ID, &chunk.FilePath, &chunk.StartLine, &chunk.EndLine,
@@ -208,22 +218,26 @@ func (s *PostgresStore) Search(ctx context.Context, queryVector []float32, limit
 }
 
 func (s *PostgresStore) GetDocument(ctx context.Context, filePath string) (*Document, error) {
-	var doc Document
-	var modTime time.Time
+	var (
+		doc     Document
+		modTime time.Time
+	)
 
 	err := s.pool.QueryRow(ctx,
 		`SELECT path, hash, mod_time, chunk_ids FROM documents WHERE project_id = $1 AND path = $2`,
 		s.projectID, filePath,
 	).Scan(&doc.Path, &doc.Hash, &modTime, &doc.ChunkIDs)
 
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to get document: %w", err)
 	}
 
 	doc.ModTime = modTime
+
 	return &doc, nil
 }
 
@@ -240,6 +254,7 @@ func (s *PostgresStore) SaveDocument(ctx context.Context, doc Document) error {
 	if err != nil {
 		return fmt.Errorf("failed to save document: %w", err)
 	}
+
 	return nil
 }
 
@@ -251,6 +266,7 @@ func (s *PostgresStore) DeleteDocument(ctx context.Context, filePath string) err
 	if err != nil {
 		return fmt.Errorf("failed to delete document: %w", err)
 	}
+
 	return nil
 }
 
@@ -265,11 +281,13 @@ func (s *PostgresStore) ListDocuments(ctx context.Context) ([]string, error) {
 	defer rows.Close()
 
 	var paths []string
+
 	for rows.Next() {
 		var path string
 		if err := rows.Scan(&path); err != nil {
 			return nil, fmt.Errorf("failed to scan path: %w", err)
 		}
+
 		paths = append(paths, path)
 	}
 
@@ -288,6 +306,7 @@ func (s *PostgresStore) Persist(ctx context.Context) error {
 
 func (s *PostgresStore) Close() error {
 	s.pool.Close()
+
 	return nil
 }
 
@@ -329,15 +348,20 @@ func (s *PostgresStore) ListFilesWithStats(ctx context.Context) ([]FileStats, er
 	defer rows.Close()
 
 	var files []FileStats
+
 	for rows.Next() {
-		var f FileStats
-		var chunkCount *int
+		var (
+			f          FileStats
+			chunkCount *int
+		)
 		if err := rows.Scan(&f.Path, &f.ModTime, &chunkCount); err != nil {
 			return nil, fmt.Errorf("failed to scan file: %w", err)
 		}
+
 		if chunkCount != nil {
 			f.ChunkCount = *chunkCount
 		}
+
 		files = append(files, f)
 	}
 
@@ -357,11 +381,13 @@ func (s *PostgresStore) GetChunksForFile(ctx context.Context, filePath string) (
 	defer rows.Close()
 
 	var chunks []Chunk
+
 	for rows.Next() {
 		var c Chunk
 		if err := rows.Scan(&c.ID, &c.FilePath, &c.StartLine, &c.EndLine, &c.Content, &c.Hash, &c.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("failed to scan chunk: %w", err)
 		}
+
 		chunks = append(chunks, c)
 	}
 
@@ -380,11 +406,13 @@ func (s *PostgresStore) GetAllChunks(ctx context.Context) ([]Chunk, error) {
 	defer rows.Close()
 
 	var chunks []Chunk
+
 	for rows.Next() {
 		var c Chunk
 		if err := rows.Scan(&c.ID, &c.FilePath, &c.StartLine, &c.EndLine, &c.Content, &c.Hash, &c.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("failed to scan chunk: %w", err)
 		}
+
 		chunks = append(chunks, c)
 	}
 
@@ -398,14 +426,16 @@ func (s *PostgresStore) LookupByContentHash(ctx context.Context, contentHash, co
 	}
 
 	var vec pgvector.Vector
+
 	err := s.pool.QueryRow(ctx,
 		lookupByContentHashSQL,
 		s.projectID, contentHash, s.embeddingCacheNamespace, contentPrefix,
 	).Scan(&vec)
 
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
+
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to lookup by content hash: %w", err)
 	}

@@ -20,16 +20,20 @@ import (
 
 func TestQdrantFileHashPayload(t *testing.T) {
 	s := &QdrantStore{}
+
 	for _, hash := range []string{"", strings.Repeat("a", 64)} {
 		chunk := Chunk{FilePath: "file.go", FileHash: hash, Hash: "chunk-hash", ContentHash: "content-hash"}
+
 		payload, err := s.buildChunkPayload(chunk)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		value, present := payload["file_hash"]
 		if present != (hash != "") || value.GetStringValue() != hash {
 			t.Fatalf("file_hash = %v, present=%v, want %q", value, present, hash)
 		}
+
 		parsed := s.parseChunkPayload(payload)
 		if parsed.FileHash != hash || parsed.Hash != chunk.Hash || parsed.ContentHash != chunk.ContentHash {
 			t.Fatalf("hashes did not round-trip: %+v", parsed)
@@ -39,6 +43,7 @@ func TestQdrantFileHashPayload(t *testing.T) {
 
 type fileHashPointsServer struct {
 	qdrant.UnimplementedPointsServer
+
 	scroll func(*qdrant.ScrollPoints) (*qdrant.ScrollResponse, error)
 	query  func(*qdrant.QueryPoints) (*qdrant.QueryResponse, error)
 	upsert func(*qdrant.UpsertPoints) (*qdrant.PointsOperationResponse, error)
@@ -49,6 +54,7 @@ func (s *fileHashPointsServer) Upsert(ctx context.Context, request *qdrant.Upser
 	if s.upsert == nil {
 		return s.UnimplementedPointsServer.Upsert(ctx, request)
 	}
+
 	return s.upsert(request)
 }
 
@@ -56,6 +62,7 @@ func (s *fileHashPointsServer) Delete(ctx context.Context, request *qdrant.Delet
 	if s.delete == nil {
 		return s.UnimplementedPointsServer.Delete(ctx, request)
 	}
+
 	return s.delete(request)
 }
 
@@ -63,6 +70,7 @@ func (s *fileHashPointsServer) Scroll(ctx context.Context, request *qdrant.Scrol
 	if s.scroll == nil {
 		return s.UnimplementedPointsServer.Scroll(ctx, request)
 	}
+
 	return s.scroll(request)
 }
 
@@ -70,6 +78,7 @@ func (s *fileHashPointsServer) Query(ctx context.Context, request *qdrant.QueryP
 	if s.query == nil {
 		return s.UnimplementedPointsServer.Query(ctx, request)
 	}
+
 	return s.query(request)
 }
 
@@ -91,6 +100,7 @@ func TestQdrantGetDocumentFileHash(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			server := grpc.NewServer()
 			qdrant.RegisterPointsServer(server, &fileHashPointsServer{scroll: func(request *qdrant.ScrollPoints) (*qdrant.ScrollResponse, error) {
 				if request.GetCollectionName() != "test_grepai_filehash" || request.GetLimit() != 1000 ||
@@ -98,57 +108,73 @@ func TestQdrantGetDocumentFileHash(t *testing.T) {
 					!proto.Equal(request.GetWithPayload(), qdrant.NewWithPayloadInclude("file_path", "file_hash")) {
 					t.Errorf("unexpected scroll request: %v", request)
 				}
+
 				if tc.fail {
 					return nil, status.Error(codes.Unavailable, "test scroll failure")
 				}
+
 				points := make([]*qdrant.RetrievedPoint, len(tc.hashes))
 				for i, hash := range tc.hashes {
 					payload := map[string]*qdrant.Value{"hash": mustCreateValue(t, "not-a-file-hash")}
 					if hash != "" {
 						payload["file_hash"] = mustCreateValue(t, hash)
 					}
+
 					points[i] = &qdrant.RetrievedPoint{Id: qdrant.NewIDNum(uint64(i + 1)), Payload: payload}
 				}
+
 				return &qdrant.ScrollResponse{Result: points}, nil
 			}})
+
 			t.Cleanup(server.Stop)
 			go func() {
 				if err := server.Serve(listener); err != nil {
 					t.Errorf("serve: %v", err)
 				}
 			}()
+
 			client, err := qdrant.NewClient(&qdrant.Config{Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, SkipCompatibilityCheck: true})
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			t.Cleanup(func() {
 				if err := client.Close(); err != nil {
 					t.Error(err)
 				}
 			})
+
 			s := &QdrantStore{client: client, collectionName: "test_grepai_filehash"}
+
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
+
 			doc, err := s.GetDocument(ctx, "file.go")
 			if tc.fail {
 				if err == nil || !strings.Contains(err.Error(), "test scroll failure") || doc != nil {
 					t.Fatalf("doc=%v err=%v", doc, err)
 				}
+
 				return
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if len(tc.hashes) == 0 {
 				if doc != nil {
 					t.Fatalf("missing file returned %+v", doc)
 				}
+
 				return
 			}
+
 			wantIDs := make([]string, len(tc.hashes))
 			for i := range wantIDs {
 				wantIDs[i] = qdrant.NewIDNum(uint64(i + 1)).String()
 			}
+
 			if doc == nil || doc.Path != "file.go" || doc.Hash != tc.wantHash || !reflect.DeepEqual(doc.ChunkIDs, wantIDs) {
 				t.Fatalf("unexpected document: %+v", doc)
 			}
@@ -164,6 +190,7 @@ func TestQdrantGetChunksForFileSetsIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	ids := []string{uuid.NewString(), uuid.NewString()}
 	server := grpc.NewServer()
 	qdrant.RegisterPointsServer(server, &fileHashPointsServer{scroll: func(*qdrant.ScrollPoints) (*qdrant.ScrollResponse, error) {
@@ -174,33 +201,42 @@ func TestQdrantGetChunksForFileSetsIDs(t *testing.T) {
 				"start_line": mustCreateValue(t, int64(i*10+1)),
 			}}
 		}
+
 		return &qdrant.ScrollResponse{Result: points}, nil
 	}})
+
 	t.Cleanup(server.Stop)
 	go func() {
 		if err := server.Serve(listener); err != nil {
 			t.Errorf("serve: %v", err)
 		}
 	}()
+
 	client, err := qdrant.NewClient(&qdrant.Config{Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, SkipCompatibilityCheck: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		if err := client.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+
 	s := &QdrantStore{client: client, collectionName: "test_grepai_chunks"}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	chunks, err := s.GetChunksForFile(ctx, "file.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(chunks) != len(ids) {
 		t.Fatalf("got %d chunks, want %d", len(chunks), len(ids))
 	}
+
 	for i, chunk := range chunks {
 		if chunk.ID != ids[i] || chunk.FilePath != "file.go" || chunk.StartLine != i*10+1 {
 			t.Errorf("chunk %d = %+v, want ID %s", i, chunk, ids[i])
@@ -224,6 +260,7 @@ func TestQdrantLookupByContentHashMatchesContentPrefix(t *testing.T) {
 			request.GetLimit() != qdrantLookupLimit {
 			t.Errorf("unexpected scroll request: %v", request)
 		}
+
 		points := make([]*qdrant.RetrievedPoint, len(contents))
 		for i, content := range contents {
 			id := uint64(i + 1)
@@ -235,24 +272,30 @@ func TestQdrantLookupByContentHashMatchesContentPrefix(t *testing.T) {
 				}}},
 			}
 		}
+
 		return &qdrant.ScrollResponse{Result: points}, nil
 	}})
+
 	t.Cleanup(server.Stop)
 	go func() {
 		if err := server.Serve(listener); err != nil {
 			t.Errorf("serve: %v", err)
 		}
 	}()
+
 	client, err := qdrant.NewClient(&qdrant.Config{Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, SkipCompatibilityCheck: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		if err := client.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+
 	s := &QdrantStore{client: client, collectionName: "test_grepai_lookup"}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -269,6 +312,7 @@ func TestQdrantLookupByContentHashMatchesContentPrefix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if found != (tc.want != nil) || !reflect.DeepEqual(vec, tc.want) {
 			t.Fatalf("prefix %q: got %v, %v; want %v", tc.prefix, vec, found, tc.want)
 		}
@@ -280,43 +324,56 @@ func TestQdrantFileHashIntegration(t *testing.T) {
 	if err != nil {
 		t.Skipf("local Qdrant unavailable: %v", err)
 	}
+
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
 	client, err := qdrant.NewClient(&qdrant.Config{Host: "127.0.0.1", Port: 6334})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		if err := client.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+
 	const collection = "test_grepai_filehash"
+
 	exists, err := client.CollectionExists(ctx, collection)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if exists {
 		t.Fatal("test collection already exists; refusing to change an unowned collection")
 	}
+
 	if err := client.CreateCollection(ctx, &qdrant.CreateCollection{
 		CollectionName: collection,
 		VectorsConfig:  qdrant.NewVectorsConfig(&qdrant.VectorParams{Size: 3, Distance: qdrant.Distance_Cosine}),
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
+
 		if err := client.DeleteCollection(cleanupCtx, collection); err != nil {
 			t.Error(err)
 		}
 	})
+
 	s := &QdrantStore{client: client, collectionName: collection}
+
 	var points []*qdrant.PointStruct
+
 	for _, fixture := range []struct {
 		path, hash string
 		count      int
@@ -327,17 +384,20 @@ func TestQdrantFileHashIntegration(t *testing.T) {
 	} {
 		for i := 0; i < fixture.count; i++ {
 			chunk := Chunk{ID: fmt.Sprintf("%s_%d", fixture.path, i), FilePath: fixture.path, FileHash: fixture.hash, Hash: "chunk-hash"}
+
 			payload, err := s.buildChunkPayload(chunk)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			points = append(points, &qdrant.PointStruct{Id: qdrant.NewID(s.getUUIDForChunk(chunk.ID).String()), Payload: payload, Vectors: qdrant.NewVectors(1, 0, 0)})
 		}
 	}
 	// Wait for application, not just acknowledgement, before reading the fixtures.
-	if _, err := client.Upsert(ctx, &qdrant.UpsertPoints{CollectionName: collection, Wait: qdrant.PtrOf(true), Points: points}); err != nil {
+	if _, err := client.Upsert(ctx, &qdrant.UpsertPoints{CollectionName: collection, Wait: new(true), Points: points}); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct {
 		path, hash string
 		count      int
@@ -349,6 +409,7 @@ func TestQdrantFileHashIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if tc.count == 0 {
 			if doc != nil {
 				t.Fatalf("missing file: %+v", doc)
@@ -359,16 +420,18 @@ func TestQdrantFileHashIntegration(t *testing.T) {
 	}
 }
 
-func mustCreateValue(t *testing.T, value interface{}) *qdrant.Value {
+func mustCreateValue(t *testing.T, value any) *qdrant.Value {
 	t.Helper()
+
 	val, err := qdrant.NewValue(value)
 	if err != nil {
 		t.Fatalf("failed to create qdrant value: %v", err)
 	}
+
 	return val
 }
 
-// TestSanitizeCollectionName tests the exported SanitizeCollectionName function
+// TestSanitizeCollectionName tests the exported SanitizeCollectionName function.
 func TestSanitizeCollectionName(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -395,7 +458,7 @@ func TestSanitizeCollectionName(t *testing.T) {
 	}
 }
 
-// TestParseHost tests the parseHost function with various endpoint formats
+// TestParseHost tests the parseHost function with various endpoint formats.
 func TestParseHost(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -425,7 +488,7 @@ func TestParseHost(t *testing.T) {
 	}
 }
 
-// TestGetUUIDForChunk tests that UUID generation is deterministic for the same chunk ID
+// TestGetUUIDForChunk tests that UUID generation is deterministic for the same chunk ID.
 func TestGetUUIDForChunk(t *testing.T) {
 	store := &QdrantStore{}
 
@@ -440,7 +503,7 @@ func TestGetUUIDForChunk(t *testing.T) {
 	// Different chunk IDs should produce different UUIDs
 	uuid3 := store.getUUIDForChunk("other-file.go:5-15")
 	if uuid1 == uuid3 {
-		t.Errorf("expected different UUIDs for different chunk IDs")
+		t.Error("expected different UUIDs for different chunk IDs")
 	}
 
 	// Verify it's a valid UUID
@@ -449,7 +512,7 @@ func TestGetUUIDForChunk(t *testing.T) {
 	}
 }
 
-// TestParseChunkPayload tests parsing of Qdrant point payloads
+// TestParseChunkPayload tests parsing of Qdrant point payloads.
 func TestParseChunkPayload(t *testing.T) {
 	store := &QdrantStore{}
 
@@ -531,15 +594,19 @@ func TestParseChunkPayload(t *testing.T) {
 			if result.FilePath != tt.expected.FilePath {
 				t.Errorf("expected FilePath %s, got %s", tt.expected.FilePath, result.FilePath)
 			}
+
 			if result.StartLine != tt.expected.StartLine {
 				t.Errorf("expected StartLine %d, got %d", tt.expected.StartLine, result.StartLine)
 			}
+
 			if result.EndLine != tt.expected.EndLine {
 				t.Errorf("expected EndLine %d, got %d", tt.expected.EndLine, result.EndLine)
 			}
+
 			if result.Content != tt.expected.Content {
 				t.Errorf("expected Content %s, got %s", tt.expected.Content, result.Content)
 			}
+
 			if result.Hash != tt.expected.Hash {
 				t.Errorf("expected Hash %s, got %s", tt.expected.Hash, result.Hash)
 			}
@@ -553,7 +620,7 @@ func TestParseChunkPayload(t *testing.T) {
 	}
 }
 
-// TestBuildChunkPayload tests building of Qdrant payloads from chunks
+// TestBuildChunkPayload tests building of Qdrant payloads from chunks.
 func TestBuildChunkPayload(t *testing.T) {
 	store := &QdrantStore{}
 
@@ -598,6 +665,7 @@ func TestBuildChunkPayload(t *testing.T) {
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("buildChunkPayload() error = %v, wantErr %v", err, tt.wantErr)
+
 				return
 			}
 
@@ -636,7 +704,7 @@ func TestBuildChunkPayload(t *testing.T) {
 	}
 }
 
-// TestSearch_InvalidLimit tests that Search returns error for invalid limits
+// TestSearch_InvalidLimit tests that Search returns error for invalid limits.
 func TestSearch_InvalidLimit(t *testing.T) {
 	store := &QdrantStore{
 		client:         nil, // Not used for validation
@@ -666,7 +734,7 @@ func TestSearch_InvalidLimit(t *testing.T) {
 	}
 }
 
-// TestSaveChunks_EmptySlice tests that SaveChunks handles empty chunks slice
+// TestSaveChunks_EmptySlice tests that SaveChunks handles empty chunks slice.
 func TestSaveChunks_EmptySlice(t *testing.T) {
 	store := &QdrantStore{
 		client:         nil, // Not used for empty slice
@@ -683,27 +751,33 @@ func TestSaveChunks_EmptySlice(t *testing.T) {
 // newFakeQdrantStore serves points from a fake gRPC Points service.
 func newFakeQdrantStore(t *testing.T, points *fileHashPointsServer) *QdrantStore {
 	t.Helper()
+
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	server := grpc.NewServer()
 	qdrant.RegisterPointsServer(server, points)
+
 	t.Cleanup(server.Stop)
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 			t.Errorf("serve: %v", err)
 		}
 	}()
+
 	client, err := qdrant.NewClient(&qdrant.Config{Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, SkipCompatibilityCheck: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		if err := client.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+
 	return &QdrantStore{client: client, collectionName: "test_grepai_ids"}
 }
 
@@ -725,6 +799,7 @@ func TestQdrantSearchAndGetAllChunksSetIDs(t *testing.T) {
 			for i, id := range ids {
 				points[i] = &qdrant.RetrievedPoint{Id: qdrant.NewID(id), Payload: payload(i)}
 			}
+
 			return &qdrant.ScrollResponse{Result: points}, nil
 		},
 		query: func(*qdrant.QueryPoints) (*qdrant.QueryResponse, error) {
@@ -732,9 +807,11 @@ func TestQdrantSearchAndGetAllChunksSetIDs(t *testing.T) {
 			for i, id := range ids {
 				points[i] = &qdrant.ScoredPoint{Id: qdrant.NewID(id), Payload: payload(i), Score: 1 - float32(i)/10}
 			}
+
 			return &qdrant.QueryResponse{Result: points}, nil
 		},
 	})
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -742,9 +819,11 @@ func TestQdrantSearchAndGetAllChunksSetIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(results) != len(ids) {
 		t.Fatalf("Search returned %d results, want %d", len(results), len(ids))
 	}
+
 	for i, r := range results {
 		if r.Chunk.ID != ids[i] || r.Chunk.FilePath != fmt.Sprintf("file%d.go", i) {
 			t.Errorf("Search result %d = %+v, want ID %s", i, r.Chunk, ids[i])
@@ -755,9 +834,11 @@ func TestQdrantSearchAndGetAllChunksSetIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(chunks) != len(ids) {
 		t.Fatalf("GetAllChunks returned %d chunks, want %d", len(chunks), len(ids))
 	}
+
 	for i, chunk := range chunks {
 		if chunk.ID != ids[i] || chunk.FilePath != fmt.Sprintf("file%d.go", i) {
 			t.Errorf("GetAllChunks chunk %d = %+v, want ID %s", i, chunk, ids[i])
@@ -771,31 +852,38 @@ func TestQdrantSearchAndGetAllChunksSetIDs(t *testing.T) {
 // no chunks for the file.
 func TestQdrantWritesWait(t *testing.T) {
 	var upsertWait, deleteWait bool
+
 	ack := &qdrant.PointsOperationResponse{Result: &qdrant.UpdateResult{Status: qdrant.UpdateStatus_Completed}}
 	s := newFakeQdrantStore(t, &fileHashPointsServer{
 		upsert: func(request *qdrant.UpsertPoints) (*qdrant.PointsOperationResponse, error) {
 			upsertWait = request.GetWait()
+
 			return ack, nil
 		},
 		delete: func(request *qdrant.DeletePoints) (*qdrant.PointsOperationResponse, error) {
 			deleteWait = request.GetWait()
+
 			return ack, nil
 		},
 	})
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
 	if err := s.DeleteByFile(ctx, "file.go"); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := s.SaveChunks(ctx, []Chunk{{ID: "file.go_0", FilePath: "file.go", Vector: []float32{1, 0}}}); err != nil {
 		t.Fatal(err)
 	}
+
 	if !deleteWait || !upsertWait {
 		t.Fatalf("writes do not wait: delete wait=%v, upsert wait=%v", deleteWait, upsertWait)
 	}
 }
 
-// TestQdrantStore_StructFields verifies struct has all expected fields
+// TestQdrantStore_StructFields verifies struct has all expected fields.
 func TestQdrantStore_StructFields(t *testing.T) {
 	store := &QdrantStore{
 		collectionName: "test-collection",
@@ -805,11 +893,11 @@ func TestQdrantStore_StructFields(t *testing.T) {
 
 	// Use all fields to avoid unused variable warnings
 	if store.collectionName != "test-collection" || store.dimensions != 768 || store.apiKey != "test-key" {
-		t.Errorf("expected collectionName 'test-collection', dimensions 768, and apiKey 'test-key'")
+		t.Error("expected collectionName 'test-collection', dimensions 768, and apiKey 'test-key'")
 	}
 }
 
-// TestQdrantStore_CollectionNameSanitization verifies / \ : replacement with _
+// TestQdrantStore_CollectionNameSanitization verifies / \ : replacement with _.
 func TestQdrantStore_CollectionNameSanitization(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -828,7 +916,7 @@ func TestQdrantStore_CollectionNameSanitization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := sanitizeCollectionName(tt.input)
+			result := sanitizeQdrantCollectionName(tt.input)
 			if result != tt.expected {
 				t.Errorf("expected %s, got %s", tt.expected, result)
 			}
@@ -836,7 +924,7 @@ func TestQdrantStore_CollectionNameSanitization(t *testing.T) {
 	}
 }
 
-// TestQdrantStore_DimensionsField verifies dimension field values
+// TestQdrantStore_DimensionsField verifies dimension field values.
 func TestQdrantStore_DimensionsField(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -858,6 +946,7 @@ func TestQdrantStore_DimensionsField(t *testing.T) {
 			if store.dimensions != tt.dimensions {
 				t.Errorf("expected dimensions %d, got %d", tt.dimensions, store.dimensions)
 			}
+
 			if store.collectionName != "test" {
 				t.Errorf("expected collectionName 'test', got %s", store.collectionName)
 			}
@@ -865,7 +954,7 @@ func TestQdrantStore_DimensionsField(t *testing.T) {
 	}
 }
 
-// TestQdrantStore_ConfigurationVariants tests different config combinations
+// TestQdrantStore_ConfigurationVariants tests different config combinations.
 func TestQdrantStore_ConfigurationVariants(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -909,9 +998,11 @@ func TestQdrantStore_ConfigurationVariants(t *testing.T) {
 			if store.collectionName != tt.collection {
 				t.Errorf("expected collectionName %s, got %s", tt.collection, store.collectionName)
 			}
+
 			if store.dimensions != tt.dimensions {
 				t.Errorf("expected dimensions %d, got %d", tt.dimensions, store.dimensions)
 			}
+
 			if store.apiKey != tt.apiKey {
 				t.Errorf("expected apiKey %s, got %s", tt.apiKey, store.apiKey)
 			}

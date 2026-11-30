@@ -26,6 +26,7 @@ func sanitizeUTF8(s string) string {
 	if utf8.ValidString(s) {
 		return s
 	}
+
 	return strings.ToValidUTF8(s, "\uFFFD")
 }
 
@@ -72,19 +73,24 @@ func QdrantProjectNamespace(configuredCollection, projectRoot string) string {
 	if configuredCollection == "" {
 		return ""
 	}
+
 	if resolved, err := filepath.EvalSymlinks(projectRoot); err == nil {
 		projectRoot = resolved
 	}
+
 	if abs, err := filepath.Abs(projectRoot); err == nil {
 		projectRoot = abs
 	}
+
 	projectRoot = filepath.Clean(projectRoot)
 	if cached, ok := qdrantNamespaces.Load(projectRoot); ok {
 		if namespace, ok := cached.(string); ok {
 			return namespace
 		}
 	}
+
 	namespace := projectRoot
+
 	identity, ok, err := git.RepoIdentity(projectRoot)
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
@@ -93,11 +99,14 @@ func QdrantProjectNamespace(configuredCollection, projectRoot string) string {
 		// Refusing to start would break setups that worked before (e.g. a
 		// container running as another user than the repository owner).
 		log.Printf("Warning: cannot identify the git repository of %s (%v): the shared Qdrant collection %q keeps it apart by its path, so grepai processes that can read the repository use another namespace", projectRoot, err, configuredCollection)
+
 		return namespace // not cached: the next store retries git
 	case ok:
 		namespace = identity
 	}
+
 	qdrantNamespaces.Store(projectRoot, namespace)
+
 	return namespace
 }
 
@@ -170,15 +179,19 @@ func NewQdrantStoreWithNamespace(ctx context.Context, endpoint string, port int,
 	if err := store.ensureCollection(ctx); err != nil {
 		return nil, err
 	}
+
 	if namespace != "" {
 		empty, err := store.namespaceEmpty(ctx)
 		if err != nil {
 			_ = client.Close()
+
 			return nil, fmt.Errorf("failed to check project namespace: %w", err)
 		}
+
 		store.readLegacy = legacyReadFallback && empty
 		store.migrating = empty
 	}
+
 	store.warnLegacyPoints(ctx, legacyReadFallback)
 
 	return store, nil
@@ -194,43 +207,52 @@ func (s *QdrantStore) warnLegacyPoints(ctx context.Context, readOnly bool) {
 	if s.namespace == "" || (readOnly && !s.readLegacy) {
 		return
 	}
+
 	key := s.address + "/" + s.collectionName + "\x00" + s.namespace
 	if _, done := qdrantLegacyWarned.LoadOrStore(key, true); done {
 		return
 	}
+
 	legacy := &qdrant.Filter{Must: []*qdrant.Condition{qdrant.NewIsEmpty(qdrantNamespaceField)}}
 	// Most opens find none: test for one point before saying anything.
 	points, err := s.client.Scroll(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         legacy,
-		Limit:          qdrant.PtrOf(uint32(1)),
+		Limit:          new(uint32(1)),
 	})
 	if err != nil {
 		qdrantLegacyWarned.Delete(key)
 		log.Printf("Warning: failed to check Qdrant collection %q for points without a project namespace: %v", s.collectionName, err)
+
 		return
 	}
+
 	switch {
 	case len(points) == 0:
 		return
 	case s.readLegacy:
 		log.Printf("Warning: Qdrant collection %q has no points for this project yet: searching the points written by an earlier grepai version until 'grepai index' or 'grepai watch' re-indexes the project (unchanged chunks reuse their vectors).", s.collectionName)
+
 		return
 	case s.migrating:
 		// Index and watch are about to replace them: nothing is left over yet.
 		log.Printf("Qdrant collection %q has no points for this project yet: indexing replaces the points an earlier grepai version wrote for its files, reusing their vectors for unchanged chunks.", s.collectionName)
+
 		return
 	}
+
 	count, err := s.client.Count(ctx, &qdrant.CountPoints{
 		CollectionName: s.collectionName,
 		Filter:         legacy,
-		Exact:          qdrant.PtrOf(true),
+		Exact:          new(true),
 	})
 	if err != nil {
 		qdrantLegacyWarned.Delete(key)
 		log.Printf("Warning: failed to count Qdrant points without a project namespace in collection %q: %v", s.collectionName, err)
+
 		return
 	}
+
 	if count > 0 {
 		log.Printf("Warning: Qdrant collection %q holds %d points from an earlier grepai version, which are no longer searched. "+
 			"'grepai index' or 'grepai watch' re-indexes this project and replaces its own (unchanged chunks reuse their vectors); "+
@@ -245,9 +267,11 @@ func (s *QdrantStore) filter(conditions ...*qdrant.Condition) *qdrant.Filter {
 	if s.namespace != "" {
 		conditions = append(conditions, qdrant.NewMatch(qdrantNamespaceField, s.namespace))
 	}
+
 	if len(conditions) == 0 {
 		return nil
 	}
+
 	return &qdrant.Filter{Must: conditions}
 }
 
@@ -257,6 +281,7 @@ func (s *QdrantStore) readFilter(conditions ...*qdrant.Condition) *qdrant.Filter
 	if s.readLegacy {
 		return &qdrant.Filter{Must: append(conditions, qdrant.NewIsEmpty(qdrantNamespaceField))}
 	}
+
 	return s.filter(conditions...)
 }
 
@@ -265,11 +290,12 @@ func (s *QdrantStore) namespaceEmpty(ctx context.Context) (bool, error) {
 	points, err := s.client.Scroll(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.filter(),
-		Limit:          qdrant.PtrOf(uint32(1)),
+		Limit:          new(uint32(1)),
 	})
 	if err != nil {
 		return false, err
 	}
+
 	return len(points) == 0, nil
 }
 
@@ -280,6 +306,7 @@ func (s *QdrantStore) filterWithLegacy(conditions ...*qdrant.Condition) *qdrant.
 	if s.namespace == "" {
 		return &qdrant.Filter{Must: conditions}
 	}
+
 	return &qdrant.Filter{
 		Must: conditions,
 		Should: []*qdrant.Condition{
@@ -293,12 +320,14 @@ func (s *QdrantStore) filterWithLegacy(conditions ...*qdrant.Condition) *qdrant.
 // Qdrant not running, or grepai pointed at the REST port instead of gRPC (#177).
 func (s *QdrantStore) connectionError(err error) error {
 	hint := ""
+
 	switch {
 	case strings.Contains(err.Error(), "HTTP/1.1"):
 		hint = "\nThe server answered with HTTP/1.1: grepai talks to Qdrant over gRPC, so use the gRPC port (6334 by default), not the REST port (6333)."
 	case status.Code(err) == codes.Unavailable || status.Code(err) == codes.DeadlineExceeded:
 		hint = "\nIs Qdrant running? Start it with: docker run -p 6334:6334 qdrant/qdrant\nOtherwise check store.qdrant.endpoint and store.qdrant.port in .grepai/config.yaml."
 	}
+
 	return fmt.Errorf("cannot reach Qdrant at %s: %w%s", s.address, err, hint)
 }
 
@@ -312,6 +341,7 @@ func (s *QdrantStore) ensureCollection(ctx context.Context) error {
 		if s.dimensions <= 0 {
 			return fmt.Errorf("dimensions must be positive, got: %d", s.dimensions)
 		}
+
 		err = s.client.CreateCollection(ctx, &qdrant.CreateCollection{
 			CollectionName: s.collectionName,
 			VectorsConfig: qdrant.NewVectorsConfig(&qdrant.VectorParams{
@@ -349,18 +379,19 @@ func (s *QdrantStore) ensureCollection(ctx context.Context) error {
 	return nil
 }
 
-func sanitizeCollectionName(path string) string {
+func sanitizeQdrantCollectionName(path string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
 		case '\\', ':', '/':
 			return '_'
 		}
+
 		return r
 	}, path)
 }
 
 func SanitizeCollectionName(path string) string {
-	return sanitizeCollectionName(path)
+	return sanitizeQdrantCollectionName(path)
 }
 
 func (s *QdrantStore) getUUIDForChunk(chunkID string) uuid.UUID {
@@ -370,6 +401,7 @@ func (s *QdrantStore) getUUIDForChunk(chunkID string) uuid.UUID {
 		// project namespace two projects overwrite each other's points (#247).
 		return uuid.NewSHA1(namespace, []byte(s.namespace+"\x00"+chunkID))
 	}
+
 	return uuid.NewSHA1(namespace, []byte(chunkID))
 }
 
@@ -398,7 +430,7 @@ func (s *QdrantStore) SaveChunks(ctx context.Context, chunks []Chunk) error {
 		CollectionName: s.collectionName,
 		// Wait until the points are applied, so a read that follows (RPG
 		// chunk linking, document lookup) sees them.
-		Wait:   qdrant.PtrOf(true),
+		Wait:   new(true),
 		Points: points,
 	})
 	if err != nil {
@@ -453,6 +485,7 @@ func (s *QdrantStore) buildChunkPayload(chunk Chunk) (map[string]*qdrant.Value, 
 		if err != nil {
 			return nil, fmt.Errorf("failed to create %s value: %w", qdrantNamespaceField, err)
 		}
+
 		payload[qdrantNamespaceField] = namespaceVal
 	}
 
@@ -461,6 +494,7 @@ func (s *QdrantStore) buildChunkPayload(chunk Chunk) (map[string]*qdrant.Value, 
 		if err != nil {
 			return nil, fmt.Errorf("failed to create file_hash value: %w", err)
 		}
+
 		payload["file_hash"] = fileHashVal
 	}
 
@@ -469,6 +503,7 @@ func (s *QdrantStore) buildChunkPayload(chunk Chunk) (map[string]*qdrant.Value, 
 		if err != nil {
 			return nil, fmt.Errorf("failed to create content_hash value: %w", err)
 		}
+
 		payload["content_hash"] = contentHashVal
 	}
 
@@ -483,7 +518,7 @@ func (s *QdrantStore) DeleteByFile(ctx context.Context, filePath string) error {
 
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
 		CollectionName: s.collectionName,
-		Wait:           qdrant.PtrOf(true),
+		Wait:           new(true),
 		Points:         qdrant.NewPointsSelectorFilter(filter),
 	})
 	if err != nil {
@@ -508,19 +543,17 @@ func (s *QdrantStore) Search(ctx context.Context, queryVector []float32, limit i
 	// none) whenever the best matches were outside the path.
 	pageSize := limit
 	if opts.PathPrefix != "" {
-		pageSize = limit * 4
-		if pageSize < 64 {
-			pageSize = 64
-		}
+		pageSize = max(limit*4, 64)
 	}
 
 	results := make([]SearchResult, 0, limit)
+
 	for offset := 0; offset < qdrantPathSearchMaxScanned; offset += pageSize {
 		page, err := s.client.Query(ctx, &qdrant.QueryPoints{
 			CollectionName: s.collectionName,
 			Query:          qdrant.NewQuery(queryVector...),
-			Limit:          qdrant.PtrOf(uint64(pageSize)),
-			Offset:         qdrant.PtrOf(uint64(offset)),
+			Limit:          new(uint64(pageSize)),
+			Offset:         new(uint64(offset)),
 			Filter:         s.readFilter(),
 			WithPayload:    qdrant.NewWithPayloadInclude("file_path", "start_line", "end_line", "content", "hash", "updated_at"),
 		})
@@ -529,14 +562,15 @@ func (s *QdrantStore) Search(ctx context.Context, queryVector []float32, limit i
 		}
 
 		for _, point := range page {
-			chunk := s.parseChunkPayload(point.Payload)
+			chunk := s.parseChunkPayload(point.GetPayload())
 			if opts.PathPrefix != "" && !strings.HasPrefix(chunk.FilePath, opts.PathPrefix) {
 				continue
 			}
 			// Hybrid search fuses results by chunk ID: use the point ID, as
 			// GetAllChunks does, so results stay distinct and match.
 			chunk.ID = point.GetId().GetUuid()
-			results = append(results, SearchResult{Chunk: *chunk, Score: point.Score})
+
+			results = append(results, SearchResult{Chunk: *chunk, Score: point.GetScore()})
 			if len(results) >= limit {
 				return results, nil
 			}
@@ -555,27 +589,34 @@ func (s *QdrantStore) parseChunkPayload(payload map[string]*qdrant.Value) *Chunk
 	if val, ok := payload["file_path"]; ok {
 		chunk.FilePath = val.GetStringValue()
 	}
+
 	if val, ok := payload["start_line"]; ok {
 		chunk.StartLine = int(val.GetIntegerValue())
 	}
+
 	if val, ok := payload["end_line"]; ok {
 		chunk.EndLine = int(val.GetIntegerValue())
 	}
+
 	if val, ok := payload["content"]; ok {
 		chunk.Content = val.GetStringValue()
 	}
+
 	if val, ok := payload["hash"]; ok {
 		chunk.Hash = val.GetStringValue()
 	}
+
 	if val, ok := payload["updated_at"]; ok {
 		t, err := time.Parse(time.RFC3339, val.GetStringValue())
 		if err == nil {
 			chunk.UpdatedAt = t
 		}
 	}
+
 	if val, ok := payload["file_hash"]; ok {
 		chunk.FileHash = val.GetStringValue()
 	}
+
 	if val, ok := payload["content_hash"]; ok {
 		chunk.ContentHash = val.GetStringValue()
 	}
@@ -594,33 +635,38 @@ const qdrantLookupLimit = 64
 // call returns at most one page, so reading only the first page silently
 // truncated results on collections with more points than the page size.
 func (s *QdrantStore) scrollEach(ctx context.Context, req *qdrant.ScrollPoints, visit func(*qdrant.RetrievedPoint)) error {
-	req.Limit = qdrant.PtrOf(uint32(qdrantScrollPageSize))
+	req.Limit = new(uint32(qdrantScrollPageSize))
 	for {
 		points, next, err := s.client.ScrollAndOffset(ctx, req)
 		if err != nil {
 			return err
 		}
+
 		for _, point := range points {
 			visit(point)
 		}
+
 		if next == nil || len(points) == 0 {
 			return nil
 		}
+
 		req.Offset = next
 	}
 }
 
 func pointVector(point *qdrant.RetrievedPoint) []float32 {
-	if point.Vectors != nil && point.Vectors.GetVector() != nil {
-		if dense := point.Vectors.GetVector().GetDense(); dense != nil {
+	if point.GetVectors() != nil && point.GetVectors().GetVector() != nil {
+		if dense := point.GetVectors().GetVector().GetDense(); dense != nil {
 			return dense.GetData()
 		}
 	}
+
 	return nil
 }
 
 func (s *QdrantStore) GetDocument(ctx context.Context, filePath string) (*Document, error) {
 	doc := &Document{Path: filePath}
+
 	err := s.scrollEach(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.filter(qdrant.NewMatch("file_path", filePath)),
@@ -636,9 +682,11 @@ func (s *QdrantStore) GetDocument(ctx context.Context, filePath string) (*Docume
 	if err != nil {
 		return nil, fmt.Errorf("failed to get document: %w", err)
 	}
+
 	if len(doc.ChunkIDs) == 0 {
 		return nil, nil
 	}
+
 	return doc, nil
 }
 
@@ -662,12 +710,13 @@ func (s *QdrantStore) DeleteDocument(ctx context.Context, filePath string) error
 
 func (s *QdrantStore) ListDocuments(ctx context.Context) ([]string, error) {
 	pathsMap := make(map[string]bool)
+
 	err := s.scrollEach(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.filter(),
 		WithPayload:    qdrant.NewWithPayloadInclude("file_path"),
 	}, func(point *qdrant.RetrievedPoint) {
-		if val, ok := point.Payload["file_path"]; ok {
+		if val, ok := point.GetPayload()["file_path"]; ok {
 			pathsMap[val.GetStringValue()] = true
 		}
 	})
@@ -679,6 +728,7 @@ func (s *QdrantStore) ListDocuments(ctx context.Context) ([]string, error) {
 	for path := range pathsMap {
 		paths = append(paths, path)
 	}
+
 	return paths, nil
 }
 
@@ -701,6 +751,7 @@ func (s *QdrantStore) GetStats(ctx context.Context) (*IndexStats, error) {
 	}
 
 	var totalChunks int
+
 	if s.namespace != "" {
 		// The collection may hold other projects' points: count only ours,
 		// which the namespaced file listing has already scrolled.
@@ -712,10 +763,12 @@ func (s *QdrantStore) GetStats(ctx context.Context) (*IndexStats, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get collection info: %w", err)
 		}
-		pointsCount := *collectionInfo.PointsCount
+
+		pointsCount := collectionInfo.GetPointsCount()
 		if pointsCount > uint64(^uint(0)>>1) {
 			return nil, fmt.Errorf("points count %d exceeds maximum int value", pointsCount)
 		}
+
 		totalChunks = int(pointsCount)
 	}
 
@@ -736,23 +789,26 @@ func (s *QdrantStore) GetStats(ctx context.Context) (*IndexStats, error) {
 
 func (s *QdrantStore) ListFilesWithStats(ctx context.Context) ([]FileStats, error) {
 	fileStats := make(map[string]*FileStats)
+
 	err := s.scrollEach(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.readFilter(),
 		WithPayload:    qdrant.NewWithPayloadInclude("file_path", "updated_at"),
 	}, func(point *qdrant.RetrievedPoint) {
-		filePath := point.Payload["file_path"].GetStringValue()
+		filePath := point.GetPayload()["file_path"].GetStringValue()
 		if filePath == "" {
 			return
 		}
+
 		stat, exists := fileStats[filePath]
 		if !exists {
 			stat = &FileStats{Path: filePath}
 			fileStats[filePath] = stat
 		}
+
 		stat.ChunkCount++
 		// Last update of the file = most recent chunk write.
-		if t, err := time.Parse(time.RFC3339, point.Payload["updated_at"].GetStringValue()); err == nil && t.After(stat.ModTime) {
+		if t, err := time.Parse(time.RFC3339, point.GetPayload()["updated_at"].GetStringValue()); err == nil && t.After(stat.ModTime) {
 			stat.ModTime = t
 		}
 	})
@@ -764,18 +820,20 @@ func (s *QdrantStore) ListFilesWithStats(ctx context.Context) ([]FileStats, erro
 	for _, stat := range fileStats {
 		result = append(result, *stat)
 	}
+
 	return result, nil
 }
 
 func (s *QdrantStore) GetChunksForFile(ctx context.Context, filePath string) ([]Chunk, error) {
 	var chunks []Chunk
+
 	err := s.scrollEach(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.readFilter(qdrant.NewMatch("file_path", filePath)),
 		WithPayload:    qdrant.NewWithPayloadInclude("file_path", "start_line", "end_line", "content", "hash", "updated_at"),
 		WithVectors:    qdrant.NewWithVectors(true),
 	}, func(point *qdrant.RetrievedPoint) {
-		chunk := s.parseChunkPayload(point.Payload)
+		chunk := s.parseChunkPayload(point.GetPayload())
 		chunk.Vector = pointVector(point)
 		// The payload has no chunk ID: use the point ID, so each chunk keeps a
 		// distinct ID (RPG chunk nodes are keyed by it).
@@ -785,17 +843,19 @@ func (s *QdrantStore) GetChunksForFile(ctx context.Context, filePath string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chunks: %w", err)
 	}
+
 	return chunks, nil
 }
 
 func (s *QdrantStore) GetAllChunks(ctx context.Context) ([]Chunk, error) {
 	var chunks []Chunk
+
 	err := s.scrollEach(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         s.readFilter(),
 		WithPayload:    qdrant.NewWithPayloadInclude("file_path", "start_line", "end_line", "content", "hash", "updated_at"),
 	}, func(point *qdrant.RetrievedPoint) {
-		chunk := s.parseChunkPayload(point.Payload)
+		chunk := s.parseChunkPayload(point.GetPayload())
 		chunk.Vector = pointVector(point)
 		chunk.ID = point.GetId().GetUuid()
 		chunks = append(chunks, *chunk)
@@ -803,6 +863,7 @@ func (s *QdrantStore) GetAllChunks(ctx context.Context) ([]Chunk, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get all chunks: %w", err)
 	}
+
 	return chunks, nil
 }
 
@@ -827,7 +888,7 @@ func (s *QdrantStore) LookupByContentHash(ctx context.Context, contentHash, cont
 	points, err := s.client.Scroll(ctx, &qdrant.ScrollPoints{
 		CollectionName: s.collectionName,
 		Filter:         filter,
-		Limit:          qdrant.PtrOf(uint32(qdrantLookupLimit)),
+		Limit:          new(uint32(qdrantLookupLimit)),
 		WithPayload:    qdrant.NewWithPayloadInclude("content"),
 		WithVectors:    qdrant.NewWithVectors(true),
 	})
@@ -840,9 +901,11 @@ func (s *QdrantStore) LookupByContentHash(ctx context.Context, contentHash, cont
 		if !strings.HasPrefix(point.GetPayload()["content"].GetStringValue(), contentPrefix) {
 			continue
 		}
+
 		if vec := pointVector(point); vec != nil {
 			return vec, true, nil
 		}
 	}
+
 	return nil, false, nil
 }

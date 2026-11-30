@@ -1,6 +1,9 @@
 package store
 
-import "sort"
+import (
+	"cmp"
+	"slices"
+)
 
 // SortResultsByScore orders results by descending score and breaks ties on the
 // chunk ID.
@@ -15,10 +18,10 @@ import "sort"
 // Chunk IDs are unique within a store, so the comparator is a total order and
 // the output no longer depends on the order the caller happened to build.
 func SortResultsByScore(results []SearchResult) {
-	sort.Slice(results, func(i, j int) bool {
-		if results[i].Score == results[j].Score {
-			return results[i].Chunk.ID < results[j].Chunk.ID
-		}
-		return results[i].Score > results[j].Score
+	slices.SortFunc(results, func(a, b SearchResult) int {
+		return cmp.Or(
+			cmp.Compare(b.Score, a.Score),
+			cmp.Compare(a.Chunk.ID, b.Chunk.ID),
+		)
 	})
 }

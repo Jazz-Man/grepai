@@ -38,6 +38,7 @@ func TestPostgresStore_DimensionsField(t *testing.T) {
 			if got := s.dimensions; got != tt.dimensions {
 				t.Errorf("expected dimensions %d, got %d", tt.dimensions, got)
 			}
+
 			if s.projectID != "test" {
 				t.Errorf("expected projectID 'test', got %s", s.projectID)
 			}
@@ -45,7 +46,7 @@ func TestPostgresStore_DimensionsField(t *testing.T) {
 	}
 }
 
-// TestPostgresStore_ProjectID verifies project ID is properly set
+// TestPostgresStore_ProjectID verifies project ID is properly set.
 func TestPostgresStore_ProjectID(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -66,6 +67,7 @@ func TestPostgresStore_ProjectID(t *testing.T) {
 			if got := s.projectID; got != tt.projectID {
 				t.Errorf("expected projectID %s, got %s", tt.projectID, got)
 			}
+
 			if s.dimensions != 768 {
 				t.Errorf("expected dimensions 768, got %d", s.dimensions)
 			}

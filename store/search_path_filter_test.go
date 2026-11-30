@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestGOBStoreSearchWithPathPrefix tests path prefix filtering in GOB store
+// TestGOBStoreSearchWithPathPrefix tests path prefix filtering in GOB store.
 func TestGOBStoreSearchWithPathPrefix(t *testing.T) {
 	ctx := context.Background()
 	store := NewGOBStore(t.TempDir() + "/test.gob")
@@ -121,7 +121,7 @@ func TestGOBStoreSearchWithPathPrefix(t *testing.T) {
 	}
 }
 
-// TestPostgresStoreSearchWithPathPrefix tests path prefix filtering in PostgreSQL store
+// TestPostgresStoreSearchWithPathPrefix tests path prefix filtering in PostgreSQL store.
 func TestPostgresStoreSearchWithPathPrefix(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping PostgreSQL test in short mode")
@@ -133,6 +133,7 @@ func TestPostgresStoreSearchWithPathPrefix(t *testing.T) {
 	}
 
 	ctx := context.Background()
+
 	store, err := NewPostgresStore(ctx, dsn, "test-project-"+randomString(8), 3, "test-cache-namespace")
 	if err != nil {
 		t.Skip("could not connect to PostgreSQL:", err)
@@ -229,25 +230,28 @@ func TestPostgresStoreSearchWithPathPrefix(t *testing.T) {
 	}
 }
 
-// hasPrefix is a helper function for string prefix matching
+// hasPrefix is a helper function for string prefix matching.
 func hasPrefix(s, prefix string) bool {
 	if len(prefix) > len(s) {
 		return false
 	}
+
 	return s[:len(prefix)] == prefix
 }
 
-// randomString generates a random string for test isolation
+// randomString generates a random string for test isolation.
 func randomString(length int) string {
 	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
 	b := make([]byte, length)
 	for i := range b {
 		b[i] = charset[i%len(charset)]
 	}
+
 	return string(b)
 }
 
-// testGetPostgresDSN retrieves PostgreSQL DSN from environment or returns empty string
+// testGetPostgresDSN retrieves PostgreSQL DSN from environment or returns empty string.
 func testGetPostgresDSN(_ *testing.T) string {
 	return os.Getenv("GREPAI_POSTGRES_TEST_DSN")
 }

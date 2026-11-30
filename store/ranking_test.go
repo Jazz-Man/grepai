@@ -11,6 +11,7 @@ func resultIDs(results []SearchResult) []string {
 	for _, r := range results {
 		ids = append(ids, r.Chunk.ID)
 	}
+
 	return ids
 }
 
@@ -18,11 +19,13 @@ func equalIDs(got, want []string) bool {
 	if len(got) != len(want) {
 		return false
 	}
+
 	for i := range got {
 		if got[i] != want[i] {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -72,6 +75,7 @@ func tiedScoreChunks(ids ...string) []Chunk {
 			Hash:      id,
 		})
 	}
+
 	return chunks
 }
 
@@ -87,11 +91,13 @@ func TestGOBStore_SearchTiedScoresAreDeterministic(t *testing.T) {
 	}
 
 	want := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
-	for i := 0; i < 20; i++ {
+
+	for i := range 20 {
 		results, err := st.Search(ctx, []float32{1, 0, 0}, 0, SearchOptions{})
 		if err != nil {
 			t.Fatalf("search failed: %v", err)
 		}
+
 		if got := resultIDs(results); !equalIDs(got, want) {
 			t.Fatalf("call %d returned %v, want %v", i, got, want)
 		}
@@ -110,11 +116,13 @@ func TestGOBStore_SearchTiedScoresKeepSameSubsetUnderLimit(t *testing.T) {
 	}
 
 	want := []string{"a", "b", "c"}
-	for i := 0; i < 20; i++ {
+
+	for i := range 20 {
 		results, err := st.Search(ctx, []float32{1, 0, 0}, 3, SearchOptions{})
 		if err != nil {
 			t.Fatalf("search failed: %v", err)
 		}
+
 		if got := resultIDs(results); !equalIDs(got, want) {
 			t.Fatalf("call %d returned %v, want %v", i, got, want)
 		}

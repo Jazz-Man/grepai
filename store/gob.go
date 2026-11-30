@@ -45,6 +45,7 @@ func NewGOBStore(indexPath string) *GOBStore {
 func (s *GOBStore) SaveChunks(ctx context.Context, chunks []Chunk) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.mutationGeneration++
 
 	for _, chunk := range chunks {
@@ -66,6 +67,7 @@ func (s *GOBStore) DeleteByFile(ctx context.Context, filePath string) error {
 	if len(doc.ChunkIDs) == 0 {
 		return nil
 	}
+
 	for _, chunkID := range doc.ChunkIDs {
 		delete(s.chunks, chunkID)
 	}
@@ -90,6 +92,7 @@ func (s *GOBStore) Search(ctx context.Context, queryVector []float32, limit int,
 		if opts.PathPrefix != "" && !strings.HasPrefix(chunk.FilePath, opts.PathPrefix) {
 			continue
 		}
+
 		score := cosineSimilarity(queryVector, chunk.Vector)
 		results = append(results, SearchResult{
 			Chunk: cloneChunk(chunk),
@@ -118,6 +121,7 @@ func (s *GOBStore) GetDocument(ctx context.Context, filePath string) (*Document,
 	}
 
 	cloned := cloneDocument(doc)
+
 	return &cloned, nil
 }
 
@@ -127,6 +131,7 @@ func (s *GOBStore) SaveDocument(ctx context.Context, doc Document) error {
 
 	s.documents[doc.Path] = cloneDocument(doc)
 	s.mutationGeneration++
+
 	return nil
 }
 
@@ -138,6 +143,7 @@ func (s *GOBStore) DeleteDocument(ctx context.Context, filePath string) error {
 		delete(s.documents, filePath)
 		s.mutationGeneration++
 	}
+
 	return nil
 }
 
@@ -156,7 +162,9 @@ func (s *GOBStore) ListDocuments(ctx context.Context) ([]string, error) {
 func (s *GOBStore) Load(ctx context.Context) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	loaded := false
+
 	defer func() {
 		if err == nil {
 			s.constructorPersistPending = false
@@ -171,6 +179,7 @@ func (s *GOBStore) Load(ctx context.Context) (err error) {
 	if err != nil {
 		// If we can't create lock file, proceed without locking (backward compat)
 		loaded, err = s.loadUnlocked()
+
 		return err
 	}
 	defer lockFile.Close()
@@ -178,6 +187,7 @@ func (s *GOBStore) Load(ctx context.Context) (err error) {
 	if err := fileutil.FlockShared(lockFile, false); err != nil {
 		// If locking fails, proceed without locking (backward compat)
 		loaded, err = s.loadUnlocked()
+
 		return err
 	}
 	defer func() {
@@ -185,6 +195,7 @@ func (s *GOBStore) Load(ctx context.Context) (err error) {
 	}()
 
 	loaded, err = s.loadUnlocked()
+
 	return err
 }
 
@@ -195,11 +206,13 @@ func (s *GOBStore) loadUnlocked() (bool, error) {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
+
 		return false, fmt.Errorf("failed to open index file: %w", err)
 	}
 	defer file.Close()
 
 	var data gobData
+
 	decoder := gob.NewDecoder(file)
 	if err := decoder.Decode(&data); err != nil {
 		// A truncated/corrupted index (e.g. after an unclean shutdown) must not
@@ -219,6 +232,7 @@ func (s *GOBStore) loadUnlocked() (bool, error) {
 			_ = os.Remove(corruptPath)
 			renameErr = os.Rename(s.indexPath, corruptPath)
 		}
+
 		switch {
 		case renameErr == nil:
 			log.Printf("Warning: index file %s is corrupted (%v); moved it to %s and starting with an empty index — it will be rebuilt on the next scan", s.indexPath, err, corruptPath)
@@ -230,10 +244,12 @@ func (s *GOBStore) loadUnlocked() (bool, error) {
 		default:
 			// Self-heal failed (e.g. read-only directory): keep the fatal
 			// behavior but surface the failed quarantine so it is diagnosable.
-			return false, fmt.Errorf("failed to decode index: %w (quarantine to %s failed: %v)", err, corruptPath, renameErr)
+			return false, fmt.Errorf("failed to decode index: %w (quarantine to %s failed: %w)", err, corruptPath, renameErr)
 		}
+
 		s.chunks = make(map[string]Chunk)
 		s.documents = make(map[string]Document)
+
 		return false, nil
 	}
 
@@ -243,6 +259,7 @@ func (s *GOBStore) loadUnlocked() (bool, error) {
 	if s.chunks == nil {
 		s.chunks = make(map[string]Chunk)
 	}
+
 	if s.documents == nil {
 		s.documents = make(map[string]Document)
 	}
@@ -253,6 +270,7 @@ func (s *GOBStore) loadUnlocked() (bool, error) {
 func (s *GOBStore) Persist(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if !s.constructorPersistPending && s.mutationGeneration == 0 {
 		return nil
 	}
@@ -295,6 +313,7 @@ func (s *GOBStore) persistUnlocked() error {
 	}
 
 	tmpPath := tmpFile.Name()
+
 	cleanupTemp := true
 	defer func() {
 		if cleanupTemp {
@@ -304,18 +323,24 @@ func (s *GOBStore) persistUnlocked() error {
 
 	if err := gob.NewEncoder(tmpFile).Encode(data); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to encode index: %w", err)
 	}
+
 	if err := tmpFile.Sync(); err != nil {
 		_ = tmpFile.Close()
+
 		return fmt.Errorf("failed to sync index temp file: %w", err)
 	}
+
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("failed to close index temp file: %w", err)
 	}
+
 	if err := fileutil.ReplaceFileAtomically(tmpPath, s.indexPath); err != nil {
 		return fmt.Errorf("failed to replace index file: %w", err)
 	}
+
 	cleanupTemp = false
 	s.constructorPersistPending = false
 	s.mutationGeneration = 0
@@ -330,6 +355,7 @@ func (s *GOBStore) Close() error {
 func (s *GOBStore) Stats() (numDocs int, numChunks int) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return len(s.documents), len(s.chunks)
 }
 
@@ -370,6 +396,7 @@ func (s *GOBStore) ListFilesWithStats(ctx context.Context) ([]FileStats, error) 
 			ModTime:    doc.ModTime,
 		})
 	}
+
 	return stats, nil
 }
 
@@ -388,6 +415,7 @@ func (s *GOBStore) GetChunksForFile(ctx context.Context, filePath string) ([]Chu
 			chunks = append(chunks, cloneChunk(chunk))
 		}
 	}
+
 	return chunks, nil
 }
 
@@ -399,6 +427,7 @@ func (s *GOBStore) GetAllChunks(ctx context.Context) ([]Chunk, error) {
 	for _, chunk := range s.chunks {
 		chunks = append(chunks, cloneChunk(chunk))
 	}
+
 	return chunks, nil
 }
 
@@ -411,6 +440,7 @@ func (s *GOBStore) LookupByContentHash(ctx context.Context, contentHash, content
 		if chunk.ContentHash == contentHash && len(chunk.Vector) > 0 && strings.HasPrefix(chunk.Content, contentPrefix) {
 			vec := make([]float32, len(chunk.Vector))
 			copy(vec, chunk.Vector)
+
 			return vec, true, nil
 		}
 	}
@@ -418,7 +448,7 @@ func (s *GOBStore) LookupByContentHash(ctx context.Context, contentHash, content
 	return nil, false, nil
 }
 
-// cosineSimilarity calculates the cosine similarity between two vectors
+// cosineSimilarity calculates the cosine similarity between two vectors.
 func cosineSimilarity(a, b []float32) float32 {
 	if len(a) != len(b) {
 		return 0

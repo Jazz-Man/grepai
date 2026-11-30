@@ -27,11 +27,14 @@ func TestGOBStore_FileHashCompatibility(t *testing.T) {
 		Vector                                   []float32
 		UpdatedAt                                time.Time
 	}
+
 	path := filepath.Join(t.TempDir(), "index.gob")
+
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	legacy := struct {
 		Chunks    map[string]legacyChunk
 		Documents map[string]Document
@@ -41,39 +44,50 @@ func TestGOBStore_FileHashCompatibility(t *testing.T) {
 	}
 	encodeErr := gob.NewEncoder(file).Encode(legacy)
 	closeErr := file.Close()
+
 	if encodeErr != nil {
 		t.Fatal(encodeErr)
 	}
+
 	if closeErr != nil {
 		t.Fatal(closeErr)
 	}
+
 	ctx := context.Background()
+
 	s := NewGOBStore(path)
 	if err := s.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	chunks, err := s.GetChunksForFile(ctx, "file.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(chunks) != 1 || chunks[0].FileHash != "" || chunks[0].Hash != "chunk-hash" || chunks[0].ContentHash != "content-hash" {
 		t.Fatalf("legacy chunks: %+v", chunks)
 	}
+
 	chunks[0].FileHash = "file-hash"
 	if err := s.SaveChunks(ctx, chunks); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := s.Persist(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	reloaded := NewGOBStore(path)
 	if err := reloaded.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	chunks, err = reloaded.GetChunksForFile(ctx, "file.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(chunks) != 1 || chunks[0].FileHash != "file-hash" {
 		t.Fatalf("reloaded chunks: %+v", chunks)
 	}
@@ -118,6 +132,7 @@ func TestGOBStore_SaveAndSearchChunks(t *testing.T) {
 
 	// Search with a query vector similar to first chunk
 	queryVector := []float32{0.9, 0.1, 0.0}
+
 	results, err := store.Search(ctx, queryVector, 10, SearchOptions{})
 	if err != nil {
 		t.Fatalf("search failed: %v", err)
@@ -147,6 +162,7 @@ func TestGOBStore_DeleteByFile(t *testing.T) {
 		ModTime:  time.Now(),
 		ChunkIDs: []string{"chunk1", "chunk2"},
 	}
+
 	err := store.SaveDocument(ctx, doc)
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
@@ -157,6 +173,7 @@ func TestGOBStore_DeleteByFile(t *testing.T) {
 		{ID: "chunk1", FilePath: "test.go", Vector: []float32{1.0, 0.0}},
 		{ID: "chunk2", FilePath: "test.go", Vector: []float32{0.0, 1.0}},
 	}
+
 	err = store.SaveChunks(ctx, chunks)
 	if err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
@@ -185,9 +202,11 @@ func TestGOBStore_DeleteByFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get document: %v", err)
 	}
+
 	if got == nil || got.Hash != "abc123" {
 		t.Fatalf("document = %+v, want it kept with its hash", got)
 	}
+
 	if len(got.ChunkIDs) != 0 {
 		t.Errorf("document still lists %v after DeleteByFile", got.ChunkIDs)
 	}
@@ -204,12 +223,14 @@ func TestGOBStore_PersistAndLoad(t *testing.T) {
 	chunks := []Chunk{
 		{ID: "chunk1", FilePath: "test.go", Content: "test content", Vector: []float32{1.0, 0.0}},
 	}
+
 	err := store1.SaveChunks(ctx, chunks)
 	if err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
 	}
 
 	doc := Document{Path: "test.go", Hash: "abc", ChunkIDs: []string{"chunk1"}}
+
 	err = store1.SaveDocument(ctx, doc)
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
@@ -223,6 +244,7 @@ func TestGOBStore_PersistAndLoad(t *testing.T) {
 
 	// Create new store and load
 	store2 := NewGOBStore(indexPath)
+
 	err = store2.Load(ctx)
 	if err != nil {
 		t.Fatalf("failed to load: %v", err)
@@ -251,6 +273,7 @@ func TestGOBStore_CleanPersistIsNoOp(t *testing.T) {
 	if err := seed.SaveDocument(ctx, Document{Path: "main.go"}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
+
 	if err := seed.Persist(ctx); err != nil {
 		t.Fatalf("seed Persist failed: %v", err)
 	}
@@ -259,20 +282,25 @@ func TestGOBStore_CleanPersistIsNoOp(t *testing.T) {
 	if err := store.Load(ctx); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
+
 	oldTime := time.Unix(1, 0)
 	if err := os.Chtimes(indexPath, oldTime, oldTime); err != nil {
 		t.Fatalf("Chtimes failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("first clean Persist failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("second clean Persist failed: %v", err)
 	}
+
 	info, err := os.Stat(indexPath)
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if !info.ModTime().Equal(oldTime) {
 		t.Fatal("clean Persist rewrote index")
 	}
@@ -286,9 +314,11 @@ func TestGOBStore_LoadMissingIndexPreservesPendingChanges(t *testing.T) {
 	if err := store.SaveDocument(ctx, Document{Path: "main.go", Hash: "hash"}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
+
 	if err := store.Load(ctx); err != nil {
 		t.Fatalf("Load missing index failed: %v", err)
 	}
+
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
@@ -297,10 +327,12 @@ func TestGOBStore_LoadMissingIndexPreservesPendingChanges(t *testing.T) {
 	if err := reloaded.Load(ctx); err != nil {
 		t.Fatalf("reload failed: %v", err)
 	}
+
 	doc, err := reloaded.GetDocument(ctx, "main.go")
 	if err != nil {
 		t.Fatalf("GetDocument failed: %v", err)
 	}
+
 	if doc == nil || doc.Hash != "hash" {
 		t.Fatalf("pending document was lost: %#v", doc)
 	}
@@ -308,13 +340,16 @@ func TestGOBStore_LoadMissingIndexPreservesPendingChanges(t *testing.T) {
 
 func TestGOBStore_UntouchedMissingReaderCloseWritesNothing(t *testing.T) {
 	indexPath := filepath.Join(t.TempDir(), "index.gob")
+
 	store := NewGOBStore(indexPath)
 	if err := store.Load(context.Background()); err != nil {
 		t.Fatalf("Load missing index failed: %v", err)
 	}
+
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
+
 	if _, err := os.Stat(indexPath); !os.IsNotExist(err) {
 		t.Fatalf("untouched missing-index reader wrote %s: %v", indexPath, err)
 	}
@@ -323,6 +358,7 @@ func TestGOBStore_UntouchedMissingReaderCloseWritesNothing(t *testing.T) {
 func TestGOBStore_MissingReaderCannotOverwriteLaterWriter(t *testing.T) {
 	indexPath := filepath.Join(t.TempDir(), "index.gob")
 	ctx := context.Background()
+
 	reader := NewGOBStore(indexPath)
 	if err := reader.Load(ctx); err != nil {
 		t.Fatalf("reader Load failed: %v", err)
@@ -332,9 +368,11 @@ func TestGOBStore_MissingReaderCannotOverwriteLaterWriter(t *testing.T) {
 	if err := writer.SaveDocument(ctx, Document{Path: "writer.go", Hash: "writer"}); err != nil {
 		t.Fatalf("writer SaveDocument failed: %v", err)
 	}
+
 	if err := writer.Close(); err != nil {
 		t.Fatalf("writer Close failed: %v", err)
 	}
+
 	if err := reader.Close(); err != nil {
 		t.Fatalf("reader Close failed: %v", err)
 	}
@@ -343,6 +381,7 @@ func TestGOBStore_MissingReaderCannotOverwriteLaterWriter(t *testing.T) {
 	if err := check.Load(ctx); err != nil {
 		t.Fatalf("check Load failed: %v", err)
 	}
+
 	doc, err := check.GetDocument(ctx, "writer.go")
 	if err != nil || doc == nil || doc.Hash != "writer" {
 		t.Fatalf("writer document was overwritten: doc=%#v err=%v", doc, err)
@@ -355,12 +394,15 @@ func TestGOBStoreOwnsMutableInputsAndReturnsCopies(t *testing.T) {
 	store := NewGOBStore(indexPath)
 	inputChunk := Chunk{ID: "chunk", FilePath: "main.go", Vector: []float32{1, 2}}
 	inputDoc := Document{Path: "main.go", ChunkIDs: []string{"chunk"}}
+
 	if err := store.SaveChunks(ctx, []Chunk{inputChunk}); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := store.SaveDocument(ctx, inputDoc); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -375,15 +417,19 @@ func TestGOBStoreOwnsMutableInputsAndReturnsCopies(t *testing.T) {
 	all[0].Vector[1] = 77
 	results, _ := store.Search(ctx, []float32{1, 2}, 1, SearchOptions{})
 	results[0].Chunk.Vector[0] = 66
+
 	vector, ok, _ := store.LookupByContentHash(ctx, "", "")
 	if ok && len(vector) > 0 {
 		vector[0] = 55
 	}
+
 	doc, _ = store.GetDocument(ctx, "main.go")
+
 	chunks, _ = store.GetChunksForFile(ctx, "main.go")
 	if doc.ChunkIDs[0] != "chunk" || chunks[0].Vector[0] != 1 || chunks[0].Vector[1] != 2 {
 		t.Fatalf("store state changed through alias before close: doc=%#v chunks=%#v", doc, chunks)
 	}
+
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -392,11 +438,14 @@ func TestGOBStoreOwnsMutableInputsAndReturnsCopies(t *testing.T) {
 	if err := reloaded.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	doc, _ = reloaded.GetDocument(ctx, "main.go")
 	chunks, _ = reloaded.GetChunksForFile(ctx, "main.go")
+
 	if doc == nil || len(doc.ChunkIDs) != 1 || doc.ChunkIDs[0] != "chunk" {
 		t.Fatalf("persisted document was mutated through alias: %#v", doc)
 	}
+
 	if len(chunks) != 1 || len(chunks[0].Vector) != 2 || chunks[0].Vector[0] != 1 || chunks[0].Vector[1] != 2 {
 		t.Fatalf("persisted chunk was mutated through alias: %#v", chunks)
 	}
@@ -405,10 +454,12 @@ func TestGOBStoreOwnsMutableInputsAndReturnsCopies(t *testing.T) {
 func TestGOBStore_DeleteByFileWithoutChunksDoesNotRewrite(t *testing.T) {
 	indexPath := filepath.Join(t.TempDir(), "index.gob")
 	ctx := context.Background()
+
 	seed := NewGOBStore(indexPath)
 	if err := seed.SaveDocument(ctx, Document{Path: "main.go"}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
+
 	if err := seed.Persist(ctx); err != nil {
 		t.Fatalf("seed Persist failed: %v", err)
 	}
@@ -417,20 +468,25 @@ func TestGOBStore_DeleteByFileWithoutChunksDoesNotRewrite(t *testing.T) {
 	if err := store.Load(ctx); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
+
 	oldTime := time.Unix(1, 0)
 	if err := os.Chtimes(indexPath, oldTime, oldTime); err != nil {
 		t.Fatalf("Chtimes failed: %v", err)
 	}
+
 	if err := store.DeleteByFile(ctx, "main.go"); err != nil {
 		t.Fatalf("DeleteByFile failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
+
 	info, err := os.Stat(indexPath)
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if !info.ModTime().Equal(oldTime) {
 		t.Fatal("no-op DeleteByFile rewrote index")
 	}
@@ -439,10 +495,12 @@ func TestGOBStore_DeleteByFileWithoutChunksDoesNotRewrite(t *testing.T) {
 func TestGOBStore_DeleteDocumentMarksDirty(t *testing.T) {
 	indexPath := filepath.Join(t.TempDir(), "index.gob")
 	ctx := context.Background()
+
 	seed := NewGOBStore(indexPath)
 	if err := seed.SaveDocument(ctx, Document{Path: "main.go", Hash: "hash"}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
+
 	if err := seed.Persist(ctx); err != nil {
 		t.Fatalf("seed Persist failed: %v", err)
 	}
@@ -451,20 +509,25 @@ func TestGOBStore_DeleteDocumentMarksDirty(t *testing.T) {
 	if err := store.Load(ctx); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
+
 	if err := store.DeleteDocument(ctx, "main.go"); err != nil {
 		t.Fatalf("DeleteDocument failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
+
 	reloaded := NewGOBStore(indexPath)
 	if err := reloaded.Load(ctx); err != nil {
 		t.Fatalf("reload failed: %v", err)
 	}
+
 	doc, err := reloaded.GetDocument(ctx, "main.go")
 	if err != nil {
 		t.Fatalf("GetDocument failed: %v", err)
 	}
+
 	if doc != nil {
 		t.Fatalf("deleted document survived persist: %#v", doc)
 	}
@@ -474,19 +537,23 @@ func TestGOBStore_LoadFallsBackWhenLockFileCannotOpen(t *testing.T) {
 	dir := t.TempDir()
 	indexPath := filepath.Join(dir, "index.gob")
 	ctx := context.Background()
+
 	seed := NewGOBStore(indexPath)
 	if err := seed.SaveDocument(ctx, Document{Path: "main.go", Hash: "hash"}); err != nil {
 		t.Fatalf("SaveDocument failed: %v", err)
 	}
+
 	if err := seed.Persist(ctx); err != nil {
 		t.Fatalf("seed Persist failed: %v", err)
 	}
 
 	store := NewGOBStore(indexPath)
+
 	store.lockPath = dir // OpenFile(O_RDWR) on a directory fails; Load must use its fallback.
 	if err := store.Load(ctx); err != nil {
 		t.Fatalf("fallback Load failed: %v", err)
 	}
+
 	doc, err := store.GetDocument(ctx, "main.go")
 	if err != nil || doc == nil || doc.Hash != "hash" {
 		t.Fatalf("fallback Load document = %#v, %v", doc, err)
@@ -497,15 +564,22 @@ func TestGOBStore_LoadUnreadableIndexReturnsError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX directory permissions required")
 	}
+
 	dir := t.TempDir()
+
 	indexPath := filepath.Join(dir, "index.gob")
 	if err := os.WriteFile(indexPath, []byte("index"), 0o600); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
+
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatalf("Chmod failed: %v", err)
 	}
-	defer os.Chmod(dir, 0o700)
+	defer func() {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatalf("Chmod restore failed: %v", err)
+		}
+	}()
 
 	store := NewGOBStore(indexPath)
 	if err := store.Load(context.Background()); err == nil {
@@ -517,18 +591,27 @@ func TestGOBStore_LoadCorruptIndexInReadOnlyDirReturnsError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX directory permissions required")
 	}
+
 	dir := t.TempDir()
+
 	indexPath := filepath.Join(dir, "index.gob")
 	if err := os.WriteFile(indexPath, []byte("not gob"), 0o600); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
+
 	if err := os.WriteFile(indexPath+".lock", nil, 0o600); err != nil {
 		t.Fatalf("lock WriteFile failed: %v", err)
 	}
+
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatalf("Chmod failed: %v", err)
 	}
-	defer os.Chmod(dir, 0o700)
+
+	defer func() {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatalf("Chmod restore failed: %v", err)
+		}
+	}()
 
 	store := NewGOBStore(indexPath)
 	if err := store.Load(context.Background()); err == nil {
@@ -544,33 +627,42 @@ func TestGOBStore_DirtyPersistWritesOnce(t *testing.T) {
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("initial Persist failed: %v", err)
 	}
+
 	oldTime := time.Unix(1, 0)
 	if err := os.Chtimes(indexPath, oldTime, oldTime); err != nil {
 		t.Fatalf("Chtimes failed: %v", err)
 	}
+
 	if err := store.SaveChunks(ctx, []Chunk{{ID: "chunk-1", FilePath: "main.go"}}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("dirty Persist failed: %v", err)
 	}
+
 	info, err := os.Stat(indexPath)
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if info.ModTime().Equal(oldTime) {
 		t.Fatal("dirty Persist did not rewrite index")
 	}
+
 	if err := os.Chtimes(indexPath, oldTime, oldTime); err != nil {
 		t.Fatalf("Chtimes failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("clean Persist failed: %v", err)
 	}
+
 	info, err = os.Stat(indexPath)
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if !info.ModTime().Equal(oldTime) {
 		t.Fatal("clean Persist rewrote index")
 	}
@@ -585,25 +677,32 @@ func TestGOBStore_FailedPersistStaysDirty(t *testing.T) {
 	if err := store.SaveChunks(ctx, []Chunk{{ID: "chunk-1", FilePath: "main.go"}}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := os.Mkdir(indexPath, 0o755); err != nil {
 		t.Fatalf("Mkdir failed: %v", err)
 	}
+
 	blocker := filepath.Join(indexPath, "blocker")
 	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err == nil {
 		t.Fatal("Persist should fail when target is a non-empty directory")
 	}
+
 	if err := os.Remove(blocker); err != nil {
 		t.Fatalf("Remove blocker failed: %v", err)
 	}
+
 	if err := os.Remove(indexPath); err != nil {
 		t.Fatalf("Remove target directory failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("retry Persist failed: %v", err)
 	}
+
 	if _, err := os.Stat(indexPath); err != nil {
 		t.Fatalf("retry Persist did not write index: %v", err)
 	}
@@ -617,17 +716,21 @@ func TestGOBStore_CleanCloseIsNoOp(t *testing.T) {
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
+
 	oldTime := time.Unix(1, 0)
 	if err := os.Chtimes(indexPath, oldTime, oldTime); err != nil {
 		t.Fatalf("Chtimes failed: %v", err)
 	}
+
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
+
 	info, err := os.Stat(indexPath)
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if !info.ModTime().Equal(oldTime) {
 		t.Fatal("clean Close rewrote index")
 	}
@@ -726,6 +829,7 @@ func abs(x float32) float32 {
 	if x < 0 {
 		return -x
 	}
+
 	return x
 }
 
@@ -742,6 +846,7 @@ func TestGOBStore_GetStats(t *testing.T) {
 		{ID: "2", FilePath: "file1.go", Content: "test2", UpdatedAt: time.Now()},
 		{ID: "3", FilePath: "file2.go", Content: "test3", UpdatedAt: time.Now()},
 	}
+
 	err := store.SaveChunks(ctx, chunks)
 	if err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
@@ -751,6 +856,7 @@ func TestGOBStore_GetStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
 	}
+
 	err = store.SaveDocument(ctx, Document{Path: "file2.go", ChunkIDs: []string{"3"}})
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
@@ -764,6 +870,7 @@ func TestGOBStore_GetStats(t *testing.T) {
 	if stats.TotalFiles != 2 {
 		t.Errorf("expected 2 files, got %d", stats.TotalFiles)
 	}
+
 	if stats.TotalChunks != 3 {
 		t.Errorf("expected 3 chunks, got %d", stats.TotalChunks)
 	}
@@ -780,6 +887,7 @@ func TestGOBStore_ListFilesWithStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
 	}
+
 	err = store.SaveDocument(ctx, Document{Path: "b.go", ChunkIDs: []string{"3"}})
 	if err != nil {
 		t.Fatalf("failed to save document: %v", err)
@@ -799,6 +907,7 @@ func TestGOBStore_ListFilesWithStats(t *testing.T) {
 		if f.Path == "a.go" && f.ChunkCount != 2 {
 			t.Errorf("expected 2 chunks for a.go, got %d", f.ChunkCount)
 		}
+
 		if f.Path == "b.go" && f.ChunkCount != 1 {
 			t.Errorf("expected 1 chunk for b.go, got %d", f.ChunkCount)
 		}
@@ -816,6 +925,7 @@ func TestGOBStore_GetChunksForFile(t *testing.T) {
 		{ID: "1", FilePath: "file.go", StartLine: 1, EndLine: 10, Content: "chunk1"},
 		{ID: "2", FilePath: "file.go", StartLine: 11, EndLine: 20, Content: "chunk2"},
 	}
+
 	err := store.SaveChunks(ctx, chunks)
 	if err != nil {
 		t.Fatalf("failed to save chunks: %v", err)
@@ -840,6 +950,7 @@ func TestGOBStore_GetChunksForFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetChunksForFile failed: %v", err)
 	}
+
 	if result != nil {
 		t.Error("expected nil for non-existent file")
 	}
@@ -849,6 +960,7 @@ func TestGOBStore_GetChunksForFile(t *testing.T) {
 // a vector embedded under another path must not be reused (issue #366).
 func TestGOBStore_LookupByContentHashMatchesContentPrefix(t *testing.T) {
 	store := NewGOBStore(filepath.Join(t.TempDir(), "index.gob"))
+
 	ctx := context.Background()
 	if err := store.SaveChunks(ctx, []Chunk{
 		{ID: "a.go_0", FilePath: "a.go", Content: "File: a.go\n\nfunc f() {}", Vector: []float32{1, 0, 0}, ContentHash: "same-body"},
@@ -869,6 +981,7 @@ func TestGOBStore_LookupByContentHashMatchesContentPrefix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if found != (tc.want != nil) || !reflect.DeepEqual(vec, tc.want) {
 			t.Fatalf("prefix %q: got %v, %v; want %v", tc.prefix, vec, found, tc.want)
 		}
@@ -881,7 +994,7 @@ func TestGOBStore_LookupByContentHash(t *testing.T) {
 	ctx := context.Background()
 
 	// Add chunks with content hashes
-	store.SaveChunks(ctx, []Chunk{
+	if err := store.SaveChunks(ctx, []Chunk{
 		{
 			ID:          "chunk-1",
 			FilePath:    "main.go",
@@ -889,16 +1002,20 @@ func TestGOBStore_LookupByContentHash(t *testing.T) {
 			Vector:      []float32{0.1, 0.2, 0.3},
 			ContentHash: "abc123",
 		},
-	})
+	}); err != nil {
+		t.Fatalf("SaveChunks failed: %v", err)
+	}
 
 	// Lookup existing hash
 	vec, found, err := store.LookupByContentHash(ctx, "abc123", "")
 	if err != nil {
 		t.Fatalf("LookupByContentHash failed: %v", err)
 	}
+
 	if !found {
 		t.Fatal("Expected to find chunk by content hash")
 	}
+
 	if len(vec) != 3 || vec[0] != 0.1 {
 		t.Errorf("Unexpected vector: %v", vec)
 	}
@@ -908,6 +1025,7 @@ func TestGOBStore_LookupByContentHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LookupByContentHash failed: %v", err)
 	}
+
 	if found {
 		t.Fatal("Expected not found for non-existent hash")
 	}
@@ -919,9 +1037,12 @@ func TestGOBStore_FileLocking(t *testing.T) {
 
 	// Create and populate a store
 	s1 := NewGOBStore(indexPath)
-	s1.SaveChunks(ctx, []Chunk{
+	if err := s1.SaveChunks(ctx, []Chunk{
 		{ID: "c1", FilePath: "a.go", Content: "hello", Vector: []float32{1, 2, 3}},
-	})
+	}); err != nil {
+		t.Fatalf("SaveChunks failed: %v", err)
+	}
+
 	if err := s1.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
@@ -942,9 +1063,11 @@ func TestGOBStore_FileLocking(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAllChunks failed: %v", err)
 	}
+
 	if len(chunks) != 1 {
 		t.Fatalf("Expected 1 chunk, got %d", len(chunks))
 	}
+
 	if chunks[0].ID != "c1" {
 		t.Errorf("Expected chunk ID c1, got %s", chunks[0].ID)
 	}
@@ -971,6 +1094,7 @@ func TestGOBStore_LoadGarbageIndexRecovers(t *testing.T) {
 	if _, err := os.Stat(indexPath); !os.IsNotExist(err) {
 		t.Fatal("Expected corrupted index file to be moved aside")
 	}
+
 	if _, err := os.Stat(indexPath + ".corrupt"); err != nil {
 		t.Fatalf("Expected quarantined .corrupt file to exist: %v", err)
 	}
@@ -987,6 +1111,7 @@ func TestGOBStore_LoadTruncatedIndexRecovers(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := s1.Persist(ctx); err != nil {
 		t.Fatalf("Persist failed: %v", err)
 	}
@@ -998,6 +1123,7 @@ func TestGOBStore_LoadTruncatedIndexRecovers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat failed: %v", err)
 	}
+
 	if err := os.Truncate(indexPath, info.Size()/2); err != nil {
 		t.Fatalf("Truncate failed: %v", err)
 	}
@@ -1016,6 +1142,7 @@ func TestGOBStore_LoadTruncatedIndexRecovers(t *testing.T) {
 	if err := s2.Persist(ctx); err != nil {
 		t.Fatalf("Persist after recovery failed: %v", err)
 	}
+
 	s3 := NewGOBStore(indexPath)
 	if err := s3.Load(ctx); err != nil {
 		t.Fatalf("Load after recovery persist failed: %v", err)
@@ -1033,6 +1160,7 @@ func TestGOBStore_PersistLeavesNoTempFiles(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("First persist failed: %v", err)
 	}
@@ -1043,6 +1171,7 @@ func TestGOBStore_PersistLeavesNoTempFiles(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := store.Persist(ctx); err != nil {
 		t.Fatalf("Second persist failed: %v", err)
 	}
@@ -1051,6 +1180,7 @@ func TestGOBStore_PersistLeavesNoTempFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir failed: %v", err)
 	}
+
 	for _, e := range entries {
 		if e.Name() != "index.gob" && e.Name() != "index.gob.lock" {
 			t.Errorf("Unexpected leftover file after persist: %s", e.Name())
@@ -1061,6 +1191,7 @@ func TestGOBStore_PersistLeavesNoTempFiles(t *testing.T) {
 	if err := loaded.Load(ctx); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
+
 	if _, numChunks := loaded.Stats(); numChunks != 2 {
 		t.Fatalf("Expected 2 chunks after reload, got %d", numChunks)
 	}
@@ -1079,9 +1210,11 @@ func TestGOBStore_LoadZeroByteIndexRecovers(t *testing.T) {
 	if err := store.Load(context.Background()); err != nil {
 		t.Fatalf("Load should recover from a zero-byte index, got: %v", err)
 	}
+
 	if numDocs, numChunks := store.Stats(); numDocs != 0 || numChunks != 0 {
 		t.Fatalf("Expected empty store after recovery, got %d docs / %d chunks", numDocs, numChunks)
 	}
+
 	if _, err := os.Stat(indexPath + ".corrupt"); err != nil {
 		t.Fatalf("Expected quarantined .corrupt file to exist: %v", err)
 	}
@@ -1095,6 +1228,7 @@ func TestGOBStore_LoadCorruptIndexReplacesStaleQuarantine(t *testing.T) {
 	if err := os.WriteFile(corruptPath, []byte("stale quarantine"), 0644); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
+
 	if err := os.WriteFile(indexPath, []byte("fresh garbage"), 0644); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
@@ -1108,6 +1242,7 @@ func TestGOBStore_LoadCorruptIndexReplacesStaleQuarantine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile failed: %v", err)
 	}
+
 	if string(got) != "fresh garbage" {
 		t.Fatalf("Expected quarantine to hold the latest corrupt bytes, got %q", got)
 	}
@@ -1136,20 +1271,26 @@ func TestGOBStore_ConcurrentLoadsOfCorruptIndexAllRecover(t *testing.T) {
 	// the winner's recovery instead of failing, and must not delete the
 	// winner's .corrupt evidence.
 	const readers = 8
+
 	start := make(chan struct{})
+
 	errs := make(chan error, readers)
-	for i := 0; i < readers; i++ {
+	for range readers {
 		go func() {
 			<-start
+
 			errs <- NewGOBStore(indexPath).Load(context.Background())
 		}()
 	}
+
 	close(start)
-	for i := 0; i < readers; i++ {
+
+	for range readers {
 		if err := <-errs; err != nil {
 			t.Fatalf("Concurrent Load should recover, got: %v", err)
 		}
 	}
+
 	if _, err := os.Stat(indexPath + ".corrupt"); err != nil {
 		t.Fatalf("Expected .corrupt evidence to survive concurrent recovery: %v", err)
 	}
@@ -1159,6 +1300,7 @@ func TestGOBStore_FailedPersistPreservesPreviousIndex(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory write-permission semantics differ on Windows")
 	}
+
 	if os.Getuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}
@@ -1173,6 +1315,7 @@ func TestGOBStore_FailedPersistPreservesPreviousIndex(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := s1.Persist(ctx); err != nil {
 		t.Fatalf("First persist failed: %v", err)
 	}
@@ -1182,6 +1325,7 @@ func TestGOBStore_FailedPersistPreservesPreviousIndex(t *testing.T) {
 	if err := os.Chmod(tmpDir, 0o555); err != nil {
 		t.Fatalf("Chmod failed: %v", err)
 	}
+
 	t.Cleanup(func() { _ = os.Chmod(tmpDir, 0o755) })
 
 	if err := s1.SaveChunks(ctx, []Chunk{
@@ -1189,6 +1333,7 @@ func TestGOBStore_FailedPersistPreservesPreviousIndex(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveChunks failed: %v", err)
 	}
+
 	if err := s1.Persist(ctx); err == nil {
 		t.Fatal("Persist into a read-only directory should fail")
 	}
@@ -1196,14 +1341,17 @@ func TestGOBStore_FailedPersistPreservesPreviousIndex(t *testing.T) {
 	if err := os.Chmod(tmpDir, 0o755); err != nil {
 		t.Fatalf("Chmod failed: %v", err)
 	}
+
 	s2 := NewGOBStore(indexPath)
 	if err := s2.Load(ctx); err != nil {
 		t.Fatalf("Load after failed persist failed: %v", err)
 	}
+
 	chunks, err := s2.GetAllChunks(ctx)
 	if err != nil {
 		t.Fatalf("GetAllChunks failed: %v", err)
 	}
+
 	if len(chunks) != 1 || chunks[0].ID != "c1" {
 		t.Fatalf("Expected only the pre-failure chunk c1 to survive, got %+v", chunks)
 	}

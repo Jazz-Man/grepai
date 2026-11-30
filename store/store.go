@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Chunk represents a piece of code with its vector embedding
+// Chunk represents a piece of code with its vector embedding.
 type Chunk struct {
 	ID          string    `json:"id"`
 	FilePath    string    `json:"file_path"`
@@ -19,7 +19,7 @@ type Chunk struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// Document represents a file with its chunks
+// Document represents a file with its chunks.
 type Document struct {
 	Path     string    `json:"path"`
 	Hash     string    `json:"hash"`
@@ -27,7 +27,7 @@ type Document struct {
 	ChunkIDs []string  `json:"chunk_ids"`
 }
 
-// SearchResult represents a search match with its relevance score
+// SearchResult represents a search match with its relevance score.
 type SearchResult struct {
 	Chunk Chunk   `json:"chunk"`
 	Score float32 `json:"score"`
@@ -38,7 +38,7 @@ type SearchOptions struct {
 	PathPrefix string
 }
 
-// IndexStats contains statistics about the index
+// IndexStats contains statistics about the index.
 type IndexStats struct {
 	TotalFiles  int       `json:"total_files"`
 	TotalChunks int       `json:"total_chunks"`
@@ -46,14 +46,14 @@ type IndexStats struct {
 	LastUpdated time.Time `json:"last_updated"`
 }
 
-// FileStats contains statistics for a single file
+// FileStats contains statistics for a single file.
 type FileStats struct {
 	Path       string    `json:"path"`
 	ChunkCount int       `json:"chunk_count"`
 	ModTime    time.Time `json:"mod_time"`
 }
 
-// VectorStore defines the interface for vector storage backends
+// VectorStore defines the interface for vector storage backends.
 type VectorStore interface {
 	// SaveChunks stores multiple chunks atomically
 	SaveChunks(ctx context.Context, chunks []Chunk) error
