@@ -63,6 +63,7 @@ func GrepEquivalentTokens(resultCount int) int {
 	if resultCount == 0 {
 		return MinGrepTokens
 	}
+
 	return resultCount * DefaultChunkTokens * GrepExpansionFactor
 }
 

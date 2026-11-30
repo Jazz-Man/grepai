@@ -2,12 +2,13 @@ package stats
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -20,29 +21,38 @@ func ReadAll(statsPath string) ([]Entry, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
+
 		return nil, fmt.Errorf("stats: open: %w", err)
 	}
 	defer f.Close()
 
 	var entries []Entry
+
 	scanner := bufio.NewScanner(f)
+
 	lineNum := 0
 	for scanner.Scan() {
 		lineNum++
+
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
 			continue
 		}
+
 		var e Entry
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			fmt.Fprintf(os.Stderr, "stats: skipping malformed line %d: %v\n", lineNum, err)
+
 			continue
 		}
+
 		entries = append(entries, e)
 	}
+
 	if err := scanner.Err(); err != nil && !errors.Is(err, io.EOF) {
 		return entries, fmt.Errorf("stats: read: %w", err)
 	}
+
 	return entries, nil
 }
 
@@ -90,17 +100,17 @@ func HistoryByDay(entries []Entry) []DaySummary {
 	byDate := map[string]*DaySummary{}
 
 	for _, e := range entries {
-		day := ""
+		day := "unknown"
 		if len(e.Timestamp) >= 10 {
 			day = e.Timestamp[:10] // "YYYY-MM-DD"
-		} else {
-			day = "unknown"
 		}
+
 		d, ok := byDate[day]
 		if !ok {
 			d = &DaySummary{Date: day}
 			byDate[day] = d
 		}
+
 		d.QueryCount++
 		d.OutputTokens += e.OutputTokens
 		d.GrepTokens += e.GrepTokens
@@ -111,8 +121,10 @@ func HistoryByDay(entries []Entry) []DaySummary {
 	for _, d := range byDate {
 		days = append(days, *d)
 	}
-	sort.Slice(days, func(i, j int) bool {
-		return days[i].Date > days[j].Date
+
+	slices.SortFunc(days, func(a, b DaySummary) int {
+		return cmp.Compare(b.Date, a.Date)
 	})
+
 	return days
 }

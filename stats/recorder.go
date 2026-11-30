@@ -37,6 +37,7 @@ func (r *Recorder) Record(ctx context.Context, e Entry) error {
 	if err != nil {
 		return fmt.Errorf("stats: marshal entry: %w", err)
 	}
+
 	line = append(line, '\n')
 
 	lockFile, err := os.OpenFile(r.lockPath, os.O_CREATE|os.O_RDWR, 0o644)
@@ -58,6 +59,7 @@ func (r *Recorder) appendLine(line []byte) error {
 	if err := os.MkdirAll(filepath.Dir(r.statsPath), 0o755); err != nil {
 		return fmt.Errorf("stats: create dir: %w", err)
 	}
+
 	f, err := os.OpenFile(r.statsPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return fmt.Errorf("stats: open file: %w", err)
@@ -65,5 +67,6 @@ func (r *Recorder) appendLine(line []byte) error {
 	defer f.Close()
 
 	_, err = f.Write(line)
+
 	return err
 }
